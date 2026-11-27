@@ -58,11 +58,42 @@ export function readShellCapabilities(source: unknown): Capabilities {
   return CAPACIDADES_DE_ESCRITORIO
 }
 
-/** El valor que la cáscara deja en `window`, si lo hay. */
+/** Lo que la ventana dice de sí misma, sin preguntar por componentes. */
+export interface ShellHints {
+  readonly tauri: boolean
+  readonly protocol: string
+  readonly hostname: string
+}
+
+/**
+ * Las capacidades de una cáscara Tauri que no ha inyectado el global.
+ *
+ * El escritorio carga `http://127.0.0.1:<puerto>`; Android usa
+ * `http://tauri.localhost` y iOS `tauri://localhost`. La diferencia de origen es
+ * la única señal fiable que hay antes de que el WebView monte: el `userAgent` de
+ * una TV y el de un móvil pueden ser el mismo, y el tamaño de la ventana no dice
+ * nada del sistema. En cuanto la cáscara escribe `__RONA_CAPABILITIES__`, esto
+ * deja de usarse.
+ */
+export function capabilitiesForShell(source: unknown, hints: ShellHints): Capabilities {
+  if (source !== undefined && source !== null) return readShellCapabilities(source)
+
+  const movil = hints.tauri && (hints.protocol === 'tauri:' || hints.hostname === 'tauri.localhost')
+
+  return movil
+    ? resolveCapabilities({ platform: 'mobile', input: 'touch' })
+    : CAPACIDADES_DE_ESCRITORIO
+}
+
+/** El valor que la cáscara deja en `window`, o el origen si no lo dejó. */
 function capabilitiesFromWindow(): Capabilities {
   if (typeof window === 'undefined') return CAPACIDADES_DE_ESCRITORIO
 
-  return readShellCapabilities(window.__RONA_CAPABILITIES__)
+  return capabilitiesForShell(window.__RONA_CAPABILITIES__, {
+    tauri: window.__TAURI_INTERNALS__ !== undefined,
+    protocol: window.location.protocol,
+    hostname: window.location.hostname,
+  })
 }
 
 export interface CapabilitiesProviderProps {

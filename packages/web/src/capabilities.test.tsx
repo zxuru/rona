@@ -3,6 +3,7 @@ import { resolveCapabilities } from '@rona/core/capabilities'
 import { renderToStaticMarkup } from 'react-dom/server'
 import {
   CapabilitiesProvider,
+  capabilitiesForShell,
   readShellCapabilities,
   useCapabilities,
   useFeature,
@@ -46,6 +47,34 @@ describe('lo que llega de la cáscara', () => {
 
   test('un global incompleto no deja la app en un estado inventado', () => {
     const capabilities = readShellCapabilities({ platform: 'mobile' })
+
+    expect(capabilities.platform).toBe('desktop')
+    expect(capabilities.input).toBe('mouse')
+  })
+
+  test('el origen de Tauri móvil se reconoce sin global', () => {
+    const android = capabilitiesForShell(undefined, {
+      tauri: true,
+      protocol: 'http:',
+      hostname: 'tauri.localhost',
+    })
+    const ios = capabilitiesForShell(undefined, {
+      tauri: true,
+      protocol: 'tauri:',
+      hostname: 'localhost',
+    })
+
+    expect(android.platform).toBe('mobile')
+    expect(android.input).toBe('touch')
+    expect(ios.platform).toBe('mobile')
+  })
+
+  test('la ventana de escritorio sigue siendo escritorio', () => {
+    const capabilities = capabilitiesForShell(undefined, {
+      tauri: true,
+      protocol: 'http:',
+      hostname: '127.0.0.1',
+    })
 
     expect(capabilities.platform).toBe('desktop')
     expect(capabilities.input).toBe('mouse')
