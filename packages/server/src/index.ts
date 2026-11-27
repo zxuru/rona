@@ -140,6 +140,7 @@ export {
 } from './container'
 export { lanUrls } from './party/lan'
 export { isProtectedPath, PROTECTED_PREFIXES } from './paths'
+export { createPresenceService } from './presence/service'
 export {
   candidatesOf,
   enabledProviderFiles,

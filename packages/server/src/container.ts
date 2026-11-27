@@ -67,7 +67,8 @@ import {
   setPluginFetchFactory,
 } from '@rona/provider-sdk'
 import { type CacheOutcome, readThrough } from './cache-read'
-import { createPresenceService, type PresenceService } from './presence/service'
+import { createNoopPresence } from './presence/noop'
+import type { PresenceService } from './presence/service'
 
 /**
  * Cuántas entradas de un feed se guardan y se sirven, como mucho.
@@ -397,7 +398,7 @@ export interface ContainerOptions {
 export function createContainer(options: ContainerOptions): ServerContainer {
   const queue = options.queue ?? createWriteQueue()
   const revalidator = options.revalidator ?? createRevalidator({ concurrency: 2 })
-  const presence = options.presence ?? createPresenceService()
+  const presence = options.presence ?? createNoopPresence()
   const closers: (() => Promise<void>)[] = []
   const resource: RevalidateResource = 'search'
 

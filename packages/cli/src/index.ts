@@ -23,7 +23,12 @@ import {
 import { createLogger, DEFAULT_LOCALE, t } from '@rona/core'
 import { ALLOW_LOOPBACK_ENV, allowLoopbackFromEnv, hasMpv } from '@rona/media-proxy'
 import { loadProviders } from '@rona/provider-sdk'
-import { createBootToken, createContainer, createSession } from '@rona/server'
+import {
+  createBootToken,
+  createContainer,
+  createPresenceService,
+  createSession,
+} from '@rona/server'
 import { version } from '../package.json'
 import { boot, listenOnFreePort, type Migrate } from './boot'
 import { configEnvironment } from './env'
@@ -229,7 +234,11 @@ const code = await run(Bun.argv.slice(2), {
      * cierre del server supiera si le toca cerrarla o no.
      */
     openContainer: (config) =>
-      createContainer({ db: openDb(config.dbPath), mpvAvailable: mpvDisponible }),
+      createContainer({
+        db: openDb(config.dbPath),
+        mpvAvailable: mpvDisponible,
+        presence: createPresenceService(),
+      }),
     mpvVersion,
     allowLoopback,
     createSession,
