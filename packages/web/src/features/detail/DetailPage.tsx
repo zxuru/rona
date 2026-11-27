@@ -521,6 +521,7 @@ export function DetailPage(props: DetailPageProps): ReactNode {
 
   const modos = modesFor(capabilities)
   const modo = chosenMode(modos, preferido)
+  const descargas = capabilities.features.downloads
 
   /**
    * El título es una película.
@@ -587,16 +588,19 @@ export function DetailPage(props: DetailPageProps): ReactNode {
           </div>
 
           {/* La serie entera como objetivo de descarga. Va debajo de las marcas
-              porque es la misma clase de gesto —decidir qué hacer con la obra— y
-              no una preferencia de reproducción. */}
-          <section>
-            <h2>{t(DEFAULT_LOCALE, 'detail.download.title')}</h2>
-            <SeriesDownloadButton
-              providerId={props.providerId}
-              animeRef={{ providerId: props.providerId, value: props.ref }}
-              movie={esPelicula}
-            />
-          </section>
+              porque es la misma clase de gesto -decidir qué hacer con la obra- y
+              no una preferencia de reproducción. Sin motor de descargas no se
+              pinta la sección entera: un título sin botón es una promesa vacía. */}
+          {descargas ? (
+            <section>
+              <h2>{t(DEFAULT_LOCALE, 'detail.download.title')}</h2>
+              <SeriesDownloadButton
+                providerId={props.providerId}
+                animeRef={{ providerId: props.providerId, value: props.ref }}
+                movie={esPelicula}
+              />
+            </section>
+          ) : null}
 
           {/* Con un solo modo no hay nada que elegir: el componente no pinta la
               sección. El modo sigue viajando con cada episodio. */}
