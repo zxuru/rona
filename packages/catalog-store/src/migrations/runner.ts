@@ -14,7 +14,6 @@ import {
   MIGRATION_NAME,
   type MigrationFile,
   type MigrationReport,
-  schemaVersion,
 } from './apply'
 
 export {
