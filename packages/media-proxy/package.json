@@ -5,6 +5,9 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./hls": "./src/hls.ts",
+    "./mpv": "./src/mpv.ts",
+    "./plugin-fetch": "./src/plugin-fetch.ts",
     "./ticket-store": "./src/ticket-store.ts"
   },
   "scripts": {

@@ -21,7 +21,12 @@ import {
   shouldPrune,
 } from '@rona/catalog-store'
 import { createLogger, DEFAULT_LOCALE, t } from '@rona/core'
-import { ALLOW_LOOPBACK_ENV, allowLoopbackFromEnv, hasMpv } from '@rona/media-proxy'
+import {
+  ALLOW_LOOPBACK_ENV,
+  allowLoopbackFromEnv,
+  hasMpv,
+  pluginFetchFactory,
+} from '@rona/media-proxy'
 import { loadProviders } from '@rona/provider-sdk'
 import {
   createBootToken,
@@ -238,6 +243,7 @@ const code = await run(Bun.argv.slice(2), {
         db: openDb(config.dbPath),
         mpvAvailable: mpvDisponible,
         presence: createPresenceService(),
+        pluginFetch: pluginFetchFactory,
       }),
     mpvVersion,
     allowLoopback,

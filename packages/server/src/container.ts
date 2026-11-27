@@ -25,7 +25,7 @@ import {
   type StoredEpisodePage,
   type WriteQueue,
 } from '@rona/catalog-store'
-import type { FeedEntry, StreamRequest, StreamSource } from '@rona/core'
+import type { FeedEntry, PluginFetchFactory, StreamRequest, StreamSource } from '@rona/core'
 import {
   type AnimeDetail,
   type Episode,
@@ -40,18 +40,14 @@ import {
   type SearchResult,
   seasonOf,
 } from '@rona/core'
+import { createPlaylistCache, type PlaylistCache } from '@rona/media-proxy/hls'
 import {
   createMpvPlayer,
-  createPlaylistCache,
-  createTicketStore,
-  DEFAULT_TTL_S,
   type MpvPlayer,
-  type PlaylistCache,
-  pluginFetchFactory,
   type SpawnMpv,
   spawnMpvProcess,
-  type TicketStore,
-} from '@rona/media-proxy'
+} from '@rona/media-proxy/mpv'
+import { createTicketStore, DEFAULT_TTL_S, type TicketStore } from '@rona/media-proxy/ticket-store'
 import {
   type CallOptions,
   getAnime as fetchAnime,
@@ -387,6 +383,13 @@ export interface ContainerOptions {
   /** Servicio de presencia, inyectable: una prueba no habla con Discord. */
   readonly presence?: PresenceService
   /**
+   * Capacidad de red de los plugins.
+   *
+   * El escritorio pasa la fábrica con DNS fijado; el móvil pasará la suya sobre
+   * Rust. Sin ella no se toca el global de `provider-sdk`.
+   */
+  readonly pluginFetch?: PluginFetchFactory
+  /**
    * Reloj inyectable.
    *
    * Sin él no se puede probar la caducidad ni el `stale-while-revalidate` sin
@@ -443,7 +446,7 @@ export function createContainer(options: ContainerOptions): ServerContainer {
    * que aquí no hay nada que pasarle: la fábrica se construye en cada llamada, con
    * el `signal` y el `timeoutMs` de quien la pidió.
    */
-  setPluginFetchFactory(pluginFetchFactory)
+  if (options.pluginFetch !== undefined) setPluginFetchFactory(options.pluginFetch)
 
   /**
    * El stream de un episodio, con su caché de URL corta.
