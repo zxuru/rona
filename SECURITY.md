@@ -192,7 +192,8 @@ repositorio: lo que no se mide no se da por hecho.
     Además, la petición nativa (`tauri-plugin-http`) sale desde Rust con permiso para `http://` y
     `https://`; es la única forma de leer sitios que no mandan CORS, y el paquete de proveedores se
     audita en el build. Se cerrará del todo cuando el transporte resuelva y conecte a la IP validada
-    en Rust.
+    en Rust. El otro puente de la cáscara, `RoNaBarras.tema`, sólo recibe un booleano y cambia el
+    color de los iconos del sistema; no lee ni escribe datos y sólo existe en el WebView local.
 
 ## Modo servidor
 

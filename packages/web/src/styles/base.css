@@ -32,7 +32,7 @@
 .shell__saltar {
   position: absolute;
   z-index: 1;
-  inset-block-start: var(--space-1);
+  inset-block-start: calc(var(--space-1) + var(--safe-top));
   inset-inline-start: var(--space-2);
   padding: var(--space-2) var(--space-4);
   border: var(--border-width-strong) solid var(--color-accent);
@@ -83,9 +83,8 @@
    * cuenta que fija el alto de la barra —carril más aire— y hay una prueba que la
    * sujeta; estas dos líneas sólo añaden el recorte donde lo hay.
    */
-  padding-block-start: calc(var(--space-1) + env(safe-area-inset-top));
-  padding-inline: max(var(--space-6), env(safe-area-inset-left))
-    max(var(--space-6), env(safe-area-inset-right));
+  padding-block-start: calc(var(--space-1) + var(--safe-top));
+  padding-inline: max(var(--space-6), var(--safe-left)) max(var(--space-6), var(--safe-right));
   border-bottom: var(--border-width-strong) solid var(--color-border);
   background: var(--color-bg);
   position: sticky;
@@ -283,7 +282,7 @@
  */
 .formato {
   position: sticky;
-  top: var(--header-height);
+  top: calc(var(--header-height) + var(--safe-top));
   z-index: var(--layer-barra);
   display: flex;
   flex-wrap: wrap;

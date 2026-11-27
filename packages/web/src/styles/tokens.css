@@ -142,6 +142,20 @@
    */
   color-scheme: dark;
 
+  /**
+   * El recorte del aparato, en una sola medida por lado.
+   *
+   * Lo pone el sistema con `env()`. En el WebView de Android esa función sigue
+   * valiendo cero aunque la ventana dibuje de borde a borde, así que la cáscara
+   * aparta el WebView con el recorte real y aquí no hay nada que sumar; en iOS lo
+   * resuelve el propio sistema. La variable existe para que la cabecera, el
+   * filtro pegajoso y la barra inferior no tengan que repetir el `env()`.
+   */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+
   /* Color, tema oscuro por defecto: es una sala a oscuras y el arte manda. */
   --color-bg: #08080a;
   --color-surface: #0e0e13;
@@ -679,14 +693,6 @@
    * y cabían tres por fila.
    */
   --pieza-proporcion: 2 / 3;
-  /**
-   * El alto de una pieza cuando el mosaico va de una sola columna.
-   *
-   * En un móvil una columna mide el ancho de la pantalla, y un cartel de 2:3
-   * ocuparía la pantalla entera: ahí la pieza vuelve a ser una banda ancha —lo que
-   * ya era— y se ven cuatro títulos por pantalla en vez de uno.
-   */
-  --pieza-banda: clamp(7rem, 33vw, 9.5rem);
   /** Las columnas de la rejilla de 12 que ocupa la nota al margen. */
   --vitrina-canaleta: 2;
   /** El aire entre el encabezado y la nota al margen pegajosa. */

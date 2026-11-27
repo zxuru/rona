@@ -273,7 +273,7 @@ describe('tokens de diseño', () => {
     expect(bloque, 'falta el bloque de 640').not.toBe('')
     expect(bloque).toMatch(/\.shell__nav\s*\{[^}]*display:\s*none/)
     expect(bloque).toMatch(/\.barra\s*\{[^}]*position:\s*fixed/)
-    expect(bloque).toContain('env(safe-area-inset-bottom)')
+    expect(bloque).toContain('padding-block-end: var(--safe-bottom)')
     expect(bloque).toContain('var(--barra-alto)')
     expect(bloque).toContain('.icon-label--con-corto .icon-label__largo')
     expect(bloque).toMatch(/\.shell__main\s*\{[^}]*padding-block-end/)
@@ -508,12 +508,11 @@ describe('tokens de diseño', () => {
   /**
    * El asomo se enseña donde cabe.
    *
-   * La caja del asomo mide entre 7 y 9,5 rem —112 a 152 px— y el cartel de 2:3 de
-   * una columna unos 350: cabe, y de eso depende que se lea entero dentro de la
-   * pieza. La excepción es la banda del régimen de una columna, que mide 6 rem como
-   * mucho: ahí sigue apagado.
+   * En táctil no existe —se abre con el puntero— y la pieza del teléfono abre el
+   * detalle en la hoja del botón «i». Es la única regla que lo apaga, y tiene que
+   * vivir en el punto de corte del móvil.
    */
-  test('el asomo sólo se apaga en la banda del móvil', async () => {
+  test('el asomo sólo se apaga en el móvil táctil', async () => {
     const css = await estructura()
     const apagados = [...css.matchAll(/[^{}]*\.pz__asomo[^{}]*\{[^}]*display:\s*none[^}]*\}/g)]
 
@@ -713,11 +712,29 @@ describe('la cabecera y el filtro de formato', () => {
     expect(await reglaDe('.shell__header')).toContain('padding: var(--space-1) var(--space-6)')
   })
 
+  /**
+   * El recorte del sistema tiene un solo nombre en toda la hoja.
+   *
+   * La cabecera, el filtro pegajoso y la barra inferior suman el mismo token. En
+   * Android lo resuelve la cáscara con el relleno del WebView y aquí vale cero; en
+   * iOS y en el navegador lo pone `env()`. Si la cabecera no lo sumara, la marca y
+   * la fila de destinos se meterían debajo de la isla o del recorte.
+   */
+  test('el recorte del sistema entra por el token y la cabecera lo suma', async () => {
+    const tokens = await read(TOKENS)
+
+    expect(tokens).toContain('--safe-top: env(safe-area-inset-top, 0px)')
+    expect(tokens).toContain('--safe-bottom: env(safe-area-inset-bottom, 0px)')
+    expect(await reglaDe('.shell__header')).toContain(
+      'padding-block-start: calc(var(--space-1) + var(--safe-top))',
+    )
+  })
+
   test('el filtro se pega bajo la cabecera y se lee sobre el contenido', async () => {
     const filtro = await reglaDe('.formato')
 
     expect(filtro).toContain('position: sticky')
-    expect(filtro).toContain('top: var(--header-height)')
+    expect(filtro).toContain('top: calc(var(--header-height) + var(--safe-top))')
     expect(filtro).toContain('background: var(--color-bg)')
     expect(filtro).toContain('border-block-end: var(--border-width) solid var(--color-rule)')
   })
@@ -1117,14 +1134,21 @@ describe('la deuda visual del shell', () => {
     expect(css).toContain('.mosaico:has(> .tramo-vacio)')
 
     // Cada punto de corte declara sus pistas: 4, 3, 2 y 5 —el teléfono tumbado—,
-    // además del 6 de la rejilla ancha. El de una columna es `minmax(0, 1fr)` a
-    // secas, porque una pista no necesita `repeat`.
+    // además del 6 de la rejilla ancha. El móvil usa dos columnas de carteles y
+    // coincide con el corte de tableta, que también es de dos.
     const pistas = [...css.matchAll(/\.mosaico\s*\{[^}]*?repeat\((\d), minmax\(0, 1fr\)\)/g)].map(
       (coincidencia) => coincidencia[1] ?? '',
     )
 
-    expect(pistas.sort()).toEqual(['2', '3', '4', '5', '6'])
-    expect(css).toContain('.mosaico {\n    grid-template-columns: minmax(0, 1fr);')
+    expect(pistas.sort()).toEqual(['2', '2', '3', '4', '5', '6'])
+
+    // El teléfono no vuelve a la columna única de bandas: la portada se ve
+    // entera y dos carteles caben a lo ancho.
+    const desdeMovil = css.indexOf('@media (max-width: 560px)')
+    const hastaMovil = css.indexOf('@media (orientation: landscape)', desdeMovil)
+    const movil = css.slice(desdeMovil, hastaMovil)
+    expect(movil).toContain('grid-template-columns: repeat(2, minmax(0, 1fr))')
+    expect(movil).not.toContain('var(--pieza-banda)')
   })
 
   test('la banda de la ficha baja cuando no hay banner', async () => {
@@ -1157,11 +1181,20 @@ describe('la deuda visual del shell', () => {
     expect(await read(TOKENS)).toContain('--cinta-fundido: 2rem')
   })
 
-  test('la barra del móvil no recorta la etiqueta más larga', async () => {
+  /**
+   * Los destinos de la barra ocupan todo el ancho, sean los que sean.
+   *
+   * La lista se filtra por capacidad y en un móvil sin descargas quedan cuatro
+   * destinos. Con cinco pistas fijas, esos cuatro se apilaban a la izquierda y la
+   * barra parecía descuadrada. Una pista implícita por destino y el sobrante
+   * repartido; y la etiqueta más larga —«Biblioteca» mide 67 px a 11 px de mono—
+   * sigue sin recortarse porque la pista no baja de su contenido.
+   */
+  test('la barra del móvil reparte sus destinos y no recorta la etiqueta', async () => {
     const css = await estructura()
 
-    // «Biblioteca» mide 67 px a 11 px de mono; un quinto de 320 son 64 y la
-    // etiqueta se salía de su celda. La pista no baja de su contenido.
-    expect(css).toContain('repeat(5, minmax(max-content, 1fr))')
+    expect(css).toContain('grid-auto-flow: column')
+    expect(css).toContain('grid-auto-columns: minmax(max-content, 1fr)')
+    expect(css).not.toContain('repeat(5, minmax(max-content, 1fr))')
   })
 })

@@ -55,6 +55,11 @@ Cada archivo debe exportar un `Provider` por defecto y usar `CallOptions.fetch`;
 descargado en tiempo de ejecución. Sin proveedores, el build cae en el de prueba (datos inventados) y
 la app sigue arrancando, pero no hay contenido real.
 
+El primer arranque **enciende todos los incluidos**. En `Ajustes → Fuentes` cada uno tiene su mando
+para apagarlo o volver a encenderlo: la elección se guarda en la base y se aplica al registro vivo,
+así que la siguiente búsqueda ya no lo consulta. No hace falta recompilar ni reiniciar; el archivo del
+proveedor sigue dentro del APK y volver a encenderlo lo devuelve a su sitio.
+
 ## Red nativa
 
 Los sitios de anime no mandan `Access-Control-Allow-Origin`: un `fetch` del WebView no puede leer
@@ -67,6 +72,11 @@ está declarada en `SECURITY.md`. La superficie de IPC sigue cerrada: sólo `cor
 
 - `tauri android init` genera un manifiesto con `LEANBACK_LAUNCHER`,
   `android.software.leanback` y `usesCleartextTraffic=false` en release.
+- **Barras del sistema.** `MainActivity` dibuja de borde a borde y aparta el
+  WebView con el recorte real de `WindowInsets`; el hueco se pinta con el fondo
+  del tema y los iconos de estado y navegación cambian de claro a oscuro con
+  `data-theme`. Sin ese relleno, `env(safe-area-inset-top)` vale cero en el
+  WebView de Android y la cabecera se metía debajo de la barra de notificaciones.
 - `minSdk 26`, `targetSdk 37`, `versionCode 11004` para la `0.11.4`.
 - APK de debug ARM64 generado y firmado con la clave de debug en esta máquina.
 - Instalado y abierto en el emulador `Medium_Phone_API_37.0` (Android 37): la interfaz arranca con

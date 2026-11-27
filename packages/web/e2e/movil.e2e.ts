@@ -31,6 +31,19 @@ test.describe('la navegación del móvil', () => {
       await expect(barra.getByRole('link', { name: nombre })).toBeVisible()
     }
 
+    // Una pista por destino, no cinco fijas: el número de columnas calculadas
+    // tiene que ser el de enlaces. Con pistas de más, los destinos se apilaban a
+    // la izquierda y la barra quedaba descuadrada.
+    const reparto = await barra.evaluate((nodo) => {
+      const columnas = getComputedStyle(nodo)
+        .gridTemplateColumns.split(' ')
+        .filter((ancho) => ancho !== '')
+      const enlaces = nodo.querySelectorAll('a')
+
+      return { columnas: columnas.length, enlaces: enlaces.length }
+    })
+    expect(reparto.columnas).toBe(reparto.enlaces)
+
     // El destino actual: la pestaña encendida y el `aria-current` que lo dice
     // también sin color.
     await expect(barra.getByRole('link', { name: 'Inicio' })).toHaveAttribute(
@@ -83,6 +96,32 @@ test.describe('la navegación del móvil', () => {
     expect(medidas.alto).toBeGreaterThanOrEqual(44)
     expect(medidas.reserva).toBeGreaterThanOrEqual(medidas.alto)
     expect(medidas.recorte).toBeGreaterThanOrEqual(0)
+
+    // Los carteles del teléfono: dos columnas y la portada entera. Antes eran
+    // bandas de una columna y la imagen se recortaba a una franja, así que el
+    // título no se reconocía hasta leer el pie. La primera fila puede llegar
+    // después de `networkidle`: se espera a que haya una pieza.
+    await expect(page.locator('.home .mosaico .pz').first()).toBeVisible({ timeout: 15_000 })
+
+    const carteles = await page.evaluate(() => {
+      const pieza = document.querySelector('.home .mosaico .pz')
+      if (pieza === null) return null
+      const mosaico = pieza.closest('.mosaico')
+      if (mosaico === null) return null
+
+      const caja = pieza.getBoundingClientRect()
+      const columnas = getComputedStyle(mosaico)
+        .gridTemplateColumns.split(' ')
+        .filter((ancho) => ancho !== '')
+
+      return { columnas: columnas.length, ancho: caja.width, alto: caja.height }
+    })
+
+    expect(carteles, 'la home no tiene piezas en el mosaico').not.toBeNull()
+    if (carteles === null) return
+    expect(carteles.columnas).toBe(2)
+    expect(carteles.alto).toBeGreaterThan(carteles.ancho)
+    expect(carteles.alto / carteles.ancho).toBeGreaterThan(1.4)
   })
 
   test('el filtro de formato conserva sus tres opciones en el móvil', async ({ page }) => {
