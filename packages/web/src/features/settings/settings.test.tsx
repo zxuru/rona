@@ -142,6 +142,27 @@ describe('lista de proveedores', () => {
     expect(render(<ProviderList providers={[]} />)).toContain('No hay ningún proveedor instalado')
   })
 
+  test('un proveedor apagado se marca y el mando ofrece encenderlo', () => {
+    const uno = { id: 'uno', name: 'Uno', capabilities: CAPACIDADES, status: 'active' as const }
+    const html = render(
+      <ProviderList providers={[uno]} disabledProviders={['uno']} onToggle={() => {}} />,
+    )
+
+    expect(html).toContain('apagado')
+    expect(html).toContain('Encender')
+    expect(html).toContain('aria-checked="false"')
+  })
+
+  test('un proveedor encendido ofrece apagarlo', () => {
+    const uno = { id: 'uno', name: 'Uno', capabilities: CAPACIDADES, status: 'active' as const }
+    const html = render(
+      <ProviderList providers={[uno]} disabledProviders={[]} onToggle={() => {}} />,
+    )
+
+    expect(html).toContain('Apagar')
+    expect(html).toContain('aria-checked="true"')
+  })
+
   test('un activo que busca ofrece probarlo y su resultado tiene región viva', () => {
     const html = render(
       <ProviderList

@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { openDb, runMigrations } from '@rona/catalog-store'
-import { settingsResponseSchema } from '@rona/core'
+import { providersResponseSchema, settingsResponseSchema } from '@rona/core'
 import { createFixtureProvider } from '@rona/providers-fixture'
 import { detalle, porRef } from '@rona/providers-fixture/data'
 import { createApp, createContainer } from '../index'
@@ -305,6 +305,38 @@ describe('PATCH /api/settings', () => {
       const salida = settingsResponseSchema.parse(await (await pedir('/api/settings')).json())
 
       expect(salida.providerPriority).toEqual(['uno', 'dos'])
+    })
+  })
+
+  test('apagar un proveedor lo guarda y lo saca de la lista viva sin reiniciar', async () => {
+    await conApp(async ({ pedir }) => {
+      await pedir('/api/settings', {
+        method: 'PATCH',
+        headers: JSON_HEADERS,
+        body: JSON.stringify({ disabledProviders: ['fixture', 'fixture'] }),
+      })
+
+      const ajustes = settingsResponseSchema.parse(await (await pedir('/api/settings')).json())
+      // Ajustes lo sigue enseñando: es la forma de volver a encenderlo.
+      expect(ajustes.disabledProviders).toEqual(['fixture'])
+      expect(ajustes.providers.some((provider) => provider.id === 'fixture')).toBe(true)
+
+      // La ruta que usa la búsqueda ya no lo ofrece. El rechazado del informe
+      // sigue en la lista: apagar un proveedor no borra el motivo de otro.
+      const fuentes = providersResponseSchema.parse(await (await pedir('/api/providers')).json())
+
+      expect(fuentes.providers.map((provider) => provider.id)).not.toContain('fixture')
+      expect(fuentes.providers.map((provider) => provider.id)).toContain('roto')
+
+      await pedir('/api/settings', {
+        method: 'PATCH',
+        headers: JSON_HEADERS,
+        body: JSON.stringify({ disabledProviders: [] }),
+      })
+
+      const despues = providersResponseSchema.parse(await (await pedir('/api/providers')).json())
+
+      expect(despues.providers.map((provider) => provider.id)).toContain('fixture')
     })
   })
 

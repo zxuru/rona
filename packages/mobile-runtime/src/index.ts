@@ -22,7 +22,7 @@ import type { Features } from '@rona/core/capabilities'
 import { resolveFeatures } from '@rona/core/capabilities'
 import { createFixtureProvider } from '@rona/providers-fixture'
 import type { PluginReport } from '@rona/server/app'
-import { createApp } from '@rona/server/app'
+import { createApp, disabledProvidersOf } from '@rona/server/app'
 import { createContainer } from '@rona/server/container'
 import { Buffer as BufferDelNavegador } from 'buffer'
 import initSqlJs from 'sql.js'
@@ -149,6 +149,9 @@ export async function createMobileRuntime(): Promise<MobileRuntime> {
     ...(redDePlugins === undefined ? {} : { pluginFetch: redDePlugins }),
   })
   const plugins = proveedoresIncluidos()
+  // Los que el usuario apagó en Ajustes. En móvil no hay directorio de plugins:
+  // esta lista es la que convierte el paquete incluido en «los que quiero».
+  const disabledProviders = await disabledProvidersOf(container.store)
 
   const app = createApp({
     port: 7717,
@@ -158,6 +161,7 @@ export async function createMobileRuntime(): Promise<MobileRuntime> {
     features,
     locked: true,
     inProcess: true,
+    disabledProviders,
     container,
     plugins,
     anilistFetchImpl: red,

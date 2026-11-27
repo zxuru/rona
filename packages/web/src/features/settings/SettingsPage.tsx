@@ -54,12 +54,27 @@ export function SettingsPage(): ReactNode {
     error,
     setTheme,
     setProviderPriority,
+    setDisabledProviders,
     setAdultContent,
     setDiscordPresence,
     register,
     refresh,
   } = useSettings()
   const features = useCapabilities().features
+
+  /**
+   * Enciende o apaga un proveedor ya cargado.
+   *
+   * El `PATCH` lo aplica al registro vivo, así que la búsqueda deja de consultarlo
+   * en el acto; no hay que reiniciar. La lista de apagados se guarda entera para
+   * que «incluidos en el APK» sea el valor de partida y no una condena.
+   */
+  function toggleProvider(id: string, enabled: boolean): void {
+    const actual = data?.disabledProviders ?? []
+    const siguiente = enabled ? actual.filter((apagado) => apagado !== id) : [...actual, id]
+
+    setDisabledProviders([...new Set(siguiente)])
+  }
   const repos = useProviderRepos(refresh, undefined, features.pluginInstall)
   const [noticeOpen, setNoticeOpen] = useState(false)
   const notice = useSecurityNotice(noticeOpen)
@@ -244,10 +259,15 @@ export function SettingsPage(): ReactNode {
 
             <section data-tour={ANCLAS.ajustesProveedores}>
               <h3>{t(DEFAULT_LOCALE, 'settings.providers')}</h3>
+              {features.pluginInstall ? null : (
+                <p className="card__meta">{t(DEFAULT_LOCALE, 'settings.providers.toggleBody')}</p>
+              )}
               <ProviderList
                 providers={data.providers}
                 priority={data.providerPriority}
+                disabledProviders={data.disabledProviders}
                 onReorder={setProviderPriority}
+                {...(features.pluginInstall ? {} : { onToggle: toggleProvider })}
               />
             </section>
 

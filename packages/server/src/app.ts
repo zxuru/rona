@@ -97,6 +97,9 @@ export type { ProviderSummary } from '@rona/core'
 /** El informe de proveedores que consumen la app y las rutas. */
 export type { PluginReport } from './routes/providers'
 
+/** Lo que el arranque móvil lee antes de montar la aplicación. */
+export { disabledProvidersOf } from './routes/settings'
+
 /** Configuración del watch party. Apagado salvo que el arranque lo encienda. */
 export interface PartyOptions {
   readonly enabled: boolean
@@ -311,6 +314,14 @@ export interface AppOptions {
    * existe en esta plataforma.
    */
   readonly features?: Features
+  /**
+   * Los proveedores que no deben quedar activos.
+   *
+   * En móvil el paquete viaja en el APK y el usuario no tiene un directorio de
+   * plugins: esta lista es la que convierte «todos incluidos» en «los que quiero».
+   * El informe completo se conserva para que Ajustes los pueda volver a encender.
+   */
+  readonly disabledProviders?: readonly string[]
 }
 
 /** Rutas que exigen sesión. Todo lo que cuelga de aquí pasa por los tres guards. */
@@ -511,6 +522,7 @@ export function createApp(options: AppOptions): Hono {
     ...(options.providersDir === undefined ? {} : { directory: options.providersDir }),
     ...(options.plugins === undefined ? {} : { initial: options.plugins }),
     ...(options.loadPlugins === undefined ? {} : { load: options.loadPlugins }),
+    ...(options.disabledProviders === undefined ? {} : { disabled: options.disabledProviders }),
     ...(store === undefined || dataDir === undefined
       ? {}
       : { extraFiles: () => enabledProviderFiles(store, dataDir) }),
@@ -553,7 +565,7 @@ export function createApp(options: AppOptions): Hono {
     registerCastRoutes(app, getPort, cast)
   }
 
-  registerProvidersRoute(app, { plugins })
+  registerProvidersRoute(app, { plugins, disabled: () => hub.disabled() })
   // En modo restringido el alta de un plugin declarativo no existe: escribir un
   // archivo en el directorio de configuración es una superficie de ejecución de
   // código, y el servidor no la ofrece.
@@ -758,6 +770,7 @@ export function createApp(options: AppOptions): Hono {
       locked: options.locked ?? false,
       ...(options.paths === undefined ? {} : { paths: options.paths }),
       ...(options.mpvVersion === undefined ? {} : { mpvVersion: options.mpvVersion }),
+      onDisabledProvidersChange: (apagados) => hub.setDisabled(apagados),
     })
     // La presencia se registra también en modo restringido para que el
     // reproductor no reciba un 404 al mandar su foto; la ruta no publica nada y

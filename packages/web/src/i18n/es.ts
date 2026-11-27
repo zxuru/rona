@@ -424,10 +424,17 @@ export const messages: Messages = {
   'settings.security.loading': 'Cargando el aviso de seguridad…',
   'settings.locked.title': 'Servidor en modo restringido',
   'settings.locked.body':
-    'Esta instalación no añade ni activa plugins desde la interfaz. Los que ya estén instalados siguen funcionando; para cambiar la lista, hazlo en el servidor y reinicia.',
+    'Esta instalación no añade plugins desde la interfaz. Los proveedores incluidos sí se pueden encender o apagar aquí abajo; para añadir otros hay que recompilar la aplicación.',
   'settings.providers': 'Proveedores',
   'settings.providers.empty': 'No hay ningún proveedor instalado.',
+  'settings.providers.toggleBody':
+    'Apagar un proveedor lo quita de la búsqueda y de la home sin desinstalarlo. Puedes volver a encenderlo cuando quieras.',
   'settings.provider.active': 'activo',
+  'settings.provider.disabled': 'apagado',
+  'settings.provider.enable': 'Encender',
+  'settings.provider.disable': 'Apagar',
+  'settings.provider.enableLabel': 'Encender {provider}',
+  'settings.provider.disableLabel': 'Apagar {provider}',
   'settings.provider.rejected': 'rechazado',
   'settings.provider.preferred': 'preferido',
   'settings.provider.lastError': 'Último error: {message}',

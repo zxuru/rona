@@ -219,6 +219,25 @@ export interface ProvidersRouteOptions {
   readonly plugins: PluginReport
   /** Plazo de la prueba. Se acorta en las pruebas de la ruta. */
   readonly timeoutMs?: number | undefined
+  /**
+   * Los ids apagados desde Ajustes, leídos en cada petición.
+   *
+   * Es una función y no una lista porque apagar un proveedor tiene que verse sin
+   * reiniciar: la búsqueda deja de consultarlo en el acto y esta lista tampoco
+   * puede seguir anunciándolo.
+   */
+  readonly disabled?: (() => ReadonlySet<string>) | undefined
+}
+
+/** El informe sin los que el usuario apagó, para las rutas que ofrecen fuentes. */
+function visibles(options: ProvidersRouteOptions): PluginReport {
+  const apagados = options.disabled?.()
+  if (apagados === undefined || apagados.size === 0) return options.plugins
+
+  return {
+    active: options.plugins.active.filter((entry) => !apagados.has(entry.provider.id)),
+    rejected: options.plugins.rejected,
+  }
 }
 
 export function registerProvidersRoute(app: Hono, options: ProvidersRouteOptions): void {
@@ -226,7 +245,7 @@ export function registerProvidersRoute(app: Hono, options: ProvidersRouteOptions
     // Se valida lo que se sirve: el schema es el contrato, y construir el cuerpo
     // a mano sin comprobarlo es cómo se publica una forma que la interfaz
     // rechaza en el navegador, lejos de la causa.
-    c.json(providersResponseSchema.parse({ providers: summarizePlugins(options.plugins) })),
+    c.json(providersResponseSchema.parse({ providers: summarizePlugins(visibles(options)) })),
   )
 
   app.post('/api/providers/:id/probe', async (c) => {
@@ -248,6 +267,10 @@ export function registerProvidersRoute(app: Hono, options: ProvidersRouteOptions
       }
 
       return c.json(failure(`no hay ningún proveedor llamado ${id}`), 404)
+    }
+
+    if (options.disabled?.().has(id) === true) {
+      return c.json(failure(`el proveedor ${id} está desactivado en Ajustes`), 409)
     }
 
     if (!activo.provider.capabilities.search) {

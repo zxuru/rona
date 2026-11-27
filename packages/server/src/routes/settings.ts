@@ -47,6 +47,15 @@ export const THEME_KEY = 'theme'
 export const PROVIDER_PRIORITY_KEY = 'providerPriority'
 
 /**
+ * Clave de los proveedores apagados a mano.
+ *
+ * En móvil el paquete viaja en el APK: apagar uno no lo borra, lo saca de la
+ * lista viva. En escritorio hace lo mismo con los que ya cargaron, y el archivo
+ * sigue en su carpeta para volver a encenderlo.
+ */
+export const DISABLED_PROVIDERS_KEY = 'disabledProviders'
+
+/**
  * Clave de «enseñar también el contenido para adultos».
  *
  * Vive donde viven los demás ajustes y no en el navegador por el motivo que ya
@@ -81,6 +90,15 @@ const themeSchema = z.enum(['dark', 'light', 'system'])
 const DEFAULT_THEME = 'system' as const
 const prioritySchema = z.array(z.string().min(1)).max(64)
 const NO_PRIORITY: readonly string[] = []
+const disabledProvidersSchema = z.array(z.string().min(1)).max(64)
+const NONE_DISABLED: readonly string[] = []
+
+/** Los proveedores apagados, para el arranque y para Ajustes. */
+export async function disabledProvidersOf(
+  store: Pick<ServerContainer['store'], 'getSetting'>,
+): Promise<readonly string[]> {
+  return await store.getSetting(DISABLED_PROVIDERS_KEY, disabledProvidersSchema, NONE_DISABLED)
+}
 const adultContentSchema = z.boolean()
 /** Apagado: lo que no se enciende a conciencia no se enseña. */
 const DEFAULT_ADULT_CONTENT = false
@@ -107,6 +125,13 @@ export interface SettingsRouteOptions {
   readonly paths?: ConfigPaths | undefined
   readonly mpvAvailable?: boolean | undefined
   readonly mpvVersion?: string | undefined
+  /**
+   * Aplica la lista de apagados al registro vivo.
+   *
+   * Sin esto, el ajuste se guarda pero la búsqueda seguiría consultando al
+   * proveedor hasta reiniciar. El registro es el mismo array que ven las rutas.
+   */
+  readonly onDisabledProvidersChange?: ((disabled: readonly string[]) => void) | undefined
 }
 
 /** Las rutas que se enseñan, con un valor claro si no se saben. */
@@ -132,6 +157,7 @@ export function registerSettingsRoute(app: Hono, options: SettingsRouteOptions):
       DEFAULT_ADULT_CONTENT,
     )
     const discordPresence = await discordPresenceOf(options.container.store)
+    const disabledProviders = await disabledProvidersOf(options.container.store)
 
     const activos = options.plugins.active.map((entrada) => {
       const lastError = entrada.lastError === undefined ? '' : briefError(entrada.lastError.message)
@@ -174,6 +200,7 @@ export function registerSettingsRoute(app: Hono, options: SettingsRouteOptions):
       settingsResponseSchema.parse({
         theme,
         providerPriority,
+        disabledProviders,
         adultContent,
         discordPresence,
         discord: { connected: options.container.presence.connected() },
@@ -219,6 +246,15 @@ export function registerSettingsRoute(app: Hono, options: SettingsRouteOptions):
       await options.container.store.setSetting(PROVIDER_PRIORITY_KEY, [
         ...new Set(parsed.data.providerPriority),
       ])
+    }
+
+    if (parsed.data.disabledProviders !== undefined) {
+      const apagados = [...new Set(parsed.data.disabledProviders)]
+      await options.container.store.setSetting(DISABLED_PROVIDERS_KEY, apagados)
+      // Se aplica ya: apagar un proveedor tiene que quitarlo de la búsqueda sin
+      // esperar a un reinicio. El registro conserva el informe completo para que
+      // Ajustes lo pueda volver a encender.
+      options.onDisabledProvidersChange?.(apagados)
     }
 
     if (parsed.data.adultContent !== undefined) {

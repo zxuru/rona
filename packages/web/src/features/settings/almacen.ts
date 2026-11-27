@@ -236,6 +236,25 @@ export function fijarPrioridadProveedores(order: readonly string[]): void {
 }
 
 /**
+ * Enciende o apaga proveedores, también optimista.
+ *
+ * El servidor aplica la lista al registro vivo en el mismo `PATCH`, así que
+ * apagar una fuente se nota en la siguiente búsqueda sin reiniciar. Si el
+ * `PATCH` falla, la lista vuelve a como estaba y el usuario lo ve en el badge.
+ */
+export function fijarProveedoresApagados(disabled: readonly string[]): void {
+  const previo = cache.data?.disabledProviders
+
+  actualizar((actual) => ({ ...actual, disabledProviders: [...disabled] }))
+
+  void apiPatch('/api/settings', { disabledProviders: disabled }, {}, deps).catch(() => {
+    if (previo === undefined) return
+
+    actualizar((actual) => ({ ...actual, disabledProviders: previo }))
+  })
+}
+
+/**
  * Registra un proveedor y añade lo que el servidor devolvió.
  *
  * Aquí no hay escritura optimista, y es a propósito: esto no pinta una lista,
