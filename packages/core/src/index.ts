@@ -204,6 +204,27 @@ export {
   parseBootLine,
 } from './boot-line'
 export {
+  type Capabilities,
+  capabilitiesSchema,
+  DESKTOP_ONLY_FEATURES,
+  DPAD_KEYS,
+  FEATURES,
+  type FeatureName,
+  type Features,
+  featuresSchema,
+  INPUT_KINDS,
+  type InputKind,
+  inputKindOf,
+  inputKindSchema,
+  isDpadKey,
+  PLATFORMS,
+  type Platform,
+  platformSchema,
+  type ResolveCapabilitiesInput,
+  resolveCapabilities,
+  resolveFeatures,
+} from './capabilities'
+export {
   APP_DIR_NAME,
   type ConfigEnvironment,
   type ConfigOverrides,
