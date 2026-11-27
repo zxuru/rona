@@ -189,7 +189,10 @@ repositorio: lo que no se mide no se da por hecho.
     literales —loopback, redes privadas, metadata de nube—, pero un nombre que resuelva a loopback
     pasaría. El riesgo es menor que en un servidor: la app es de un solo usuario, no abre un puerto y
     los destinos los eligen los proveedores incluidos en el build, no un plugin que llegue por la red.
-    Se cerrará cuando el transporte pase por Rust, que sí puede resolver y conectar a la IP validada.
+    Además, la petición nativa (`tauri-plugin-http`) sale desde Rust con permiso para `http://` y
+    `https://`; es la única forma de leer sitios que no mandan CORS, y el paquete de proveedores se
+    audita en el build. Se cerrará del todo cuando el transporte resuelva y conecte a la IP validada
+    en Rust.
 
 ## Modo servidor
 

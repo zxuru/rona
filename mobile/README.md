@@ -30,11 +30,38 @@ Desde la raíz:
 
 ```bash
 bun run mobile:android:init     # una vez: genera gen/android
-bun run mobile:android:dev      # emulador o dispositivo conectado
+bun run mobile:android:dev      # compila, instala y abre en el emulador
 bun run mobile:android:build    # APK/AAB de release
 ```
 
 El proyecto también se puede abrir con Android Studio desde `mobile/src-tauri/gen/android`.
+`android:dev` no tiene recarga en caliente todavía: recompila el bundle y el `.so` igual que un
+build, que es lo que permite que Tauri embeba los assets.
+
+## Proveedores incluidos
+
+El APK **no lleva scrapers en el árbol de git**. El paquete se inyecta al construir:
+
+```bash
+# Opción A: una ruta cualquiera
+RONA_MOBILE_PROVIDERS=/ruta/a/providers bun run mobile:android:build
+
+# Opción B: copiar los .ts a mobile/providers/ (ignorado por git)
+cp /ruta/a/providers/*.ts mobile/providers/
+bun run mobile:android:build
+```
+
+Cada archivo debe exportar un `Provider` por defecto y usar `CallOptions.fetch`; no se ejecuta nada
+descargado en tiempo de ejecución. Sin proveedores, el build cae en el de prueba (datos inventados) y
+la app sigue arrancando, pero no hay contenido real.
+
+## Red nativa
+
+Los sitios de anime no mandan `Access-Control-Allow-Origin`: un `fetch` del WebView no puede leer
+sus páginas. La cáscara usa `tauri-plugin-http`, que hace la petición desde Rust y devuelve el
+cuerpo al WebView. El transporte de la API, hls.js y el proxy de bytes pasan por ahí; la lista
+blanca de destinos de `fetchAllowed` se conserva, salvo la comprobación del nombre resuelto, que
+está declarada en `SECURITY.md`. La superficie de IPC sigue cerrada: sólo `core:default` y HTTP.
 
 ## Estado medido
 
@@ -52,6 +79,12 @@ El proyecto también se puede abrir con Android Studio desde `mobile/src-tauri/g
 - Medido en el emulador: la búsqueda de `aurora` devuelve el título del fixture **y** uno de AniList,
   la ficha lista doce episodios, marcar un favorito y recargar lo conserva, y el ajuste de saltos
   automáticos sobrevive a la recarga. Las descargas y la Biblioteca no se pintan por capacidad.
+- **Contenido real y reproducción HLS.** Con los seis proveedores del paquete descargado
+  (`jkanime`, `animeav1`, `animex`, `cuevana3`, `gnula`, `pelisplushd`): la búsqueda de `jujutsu`
+  devuelve 23 resultados de 4 fuentes, la ficha de `jujutsu-kaisen-tv` lista 24 episodios y el
+  episodio 1 se reproduce en HLS (23:56 de duración, posición avanzando) con hls.js y su cargador
+  basado en `fetch`. `gnula` responde 403 y `pelisplushd` agota el plazo: son fallos del sitio, la
+  app los enseña como avisos y no deja de enseñar las otras fuentes.
 - Tauri **embebe** el frontend en la biblioteca Rust al compilar (`generate_context!`), así que un
   cambio de interfaz exige volver a compilar el `.so`, no sólo pasar Gradle.
 
@@ -74,9 +107,9 @@ plugin `rust`, que es la que funciona en CI y en máquinas con Modo desarrollado
 
 ## Pendiente de F2
 
-- **Reproductor**: el proxy de bytes necesita CORS del sitio de video, y casi ninguno lo da. El
-  siguiente corte es un transporte nativo (`reqwest` por IPC o un cargador de hls.js) para que el
-  `<video>`/hls.js no pida los segmentos al origen del WebView.
-- PiP de actividad y reproducción en segundo plano.
-- Proveedores reales en el paquete del build (hoy va el de prueba, con URLs de `fixture.invalid`).
-- Medición en un dispositivo Android real, no sólo el emulador.
+- **PiP de actividad** y reproducción en segundo plano.
+- **Medición en un dispositivo Android real**, no sólo el emulador; y 30 minutos de reproducción
+  sin cortes, seek y primer fotograma contra los presupuestos de `docs/plan-movil-tv.md`.
+- **Descargas offline** (F3), que hoy se ocultan por capacidad.
+- **Proveedores que bloquean la petición** (gnula 403, pelisplushd lento): no es un fallo de la
+  cáscara, pero conviene enseñar el motivo y no esperar los 8 s completos en la búsqueda.

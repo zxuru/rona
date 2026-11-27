@@ -5,7 +5,7 @@
   "identifier": "io.github.zxuru.rona",
   "build": {
     "frontendDist": "../../packages/web/dist-mobile",
-    "beforeDevCommand": "",
+    "beforeDevCommand": "cd ../packages/web && bun run build:mobile",
     "beforeBuildCommand": "cd ../packages/web && bun run build:mobile"
   },
   "app": {

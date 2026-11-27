@@ -460,14 +460,15 @@ F2 después de este corte.
 
 **Estado (2026-11-27, rama `tarea/T412`):** la app arranca en el emulador `API 37` con el núcleo
 **dentro del WebView**: Hono en proceso, SQLite en WebAssembly (`sql.js`) persistido en IndexedDB,
-migraciones del bundle y el proveedor de prueba incluido. La API responde sin abrir un socket y la
-interfaz filtra por capacidad (Biblioteca/descargas ocultas). Medido: búsqueda de `aurora` con
-resultado del fixture y de AniList, ficha con doce episodios, favorito que sobrevive a la recarga y
-ajuste de saltos persistido. Lo que falta para cerrar F2: el
-reproductor con un transporte de medios que no dependa de CORS (`reqwest`/loader de hls.js), PiP,
-proveedores reales en el paquete del build y la medición en un dispositivo real. La decisión de
-SQLite en WASM sustituye al comando `rusqlite` de este plan: el puerto es el mismo y no hace falta
-un proceso aparte.
+migraciones del bundle y el paquete de proveedores incluido en el build. La API responde sin abrir
+un socket y la interfaz filtra por capacidad (Biblioteca/descargas ocultas). Medido con seis
+proveedores reales: búsqueda de `jujutsu` con 23 resultados de 4 fuentes, ficha de
+`jujutsu-kaisen-tv` con 24 episodios y el episodio 1 reproduciéndose en HLS (23:56) con hls.js y el
+transporte nativo. El proxy de bytes y los proveedores salen desde Rust (`tauri-plugin-http`), que
+es lo que evita el CORS; las portadas, el progreso y los ajustes se midieron tras recargar. Lo que
+falta para cerrar F2: **PiP**, la medición de 30 minutos en un dispositivo real y los proveedores
+que bloquean la petición. La decisión de SQLite en WASM sustituye al comando `rusqlite` de este
+plan: el puerto es el mismo y no hace falta un proceso aparte.
 
 **Entra**
 
