@@ -103,6 +103,7 @@ export interface FileStore {
   stat(path: string): Promise<FileStat | undefined>
   readDir(path: string): Promise<readonly DirEntry[]>
   mkdir(path: string, options?: { readonly recursive?: boolean }): Promise<void>
+  chmod(path: string, mode: number): Promise<void>
   remove(
     path: string,
     options?: { readonly recursive?: boolean; readonly force?: boolean },

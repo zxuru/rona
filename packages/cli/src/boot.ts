@@ -14,7 +14,6 @@ import {
   AppError,
   type ConfigEnvironment,
   type ConfigPaths,
-  ensureDirs,
   formatBootLine,
   type Locale,
   type Logger,
@@ -34,6 +33,7 @@ import {
   startServer,
 } from '@rona/server'
 import type { CliOptions } from './args'
+import { ensureDirs } from './dirs'
 import { t } from './i18n'
 import type { Lifecycle } from './lifecycle'
 import type { CliIO } from './run'

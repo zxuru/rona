@@ -6,7 +6,7 @@
  * tendrá el suyo sobre `tauri-plugin-fs`, sin que `readSettings` cambie.
  */
 
-import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import type { DirEntry, FileStat, FileStore } from '@rona/core'
 
 /** Un `ENOENT` es «no está»; cualquier otro fallo sí se cuenta. */
@@ -74,6 +74,10 @@ export const bunFileStore: FileStore = {
 
   async mkdir(path: string, options: { readonly recursive?: boolean } = {}): Promise<void> {
     await mkdir(path, { recursive: options.recursive === true })
+  },
+
+  async chmod(path: string, mode: number): Promise<void> {
+    await chmod(path, mode)
   },
 
   async remove(

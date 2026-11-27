@@ -229,9 +229,10 @@ export {
   type ConfigEnvironment,
   type ConfigOverrides,
   type ConfigPaths,
-  ensureDirs,
+  ensureDirsWith,
   type LoadConfigOptions,
   loadConfig,
+  migrateLegacyDirsWith,
 } from './config'
 export { DEV_BOOT_NEXT_PARAM, DEV_BOOT_PATH } from './dev'
 export { episodeSeasonOf, episodeSeasons, seasonOf } from './episodes'

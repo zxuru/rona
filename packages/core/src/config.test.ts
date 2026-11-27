@@ -1,9 +1,20 @@
 import { describe, expect, test } from 'bun:test'
-import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  stat,
+  writeFile,
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
-import { ensureDirs, LEGACY_APP_DIR_NAME, loadConfig } from './config'
+import { ensureDirsWith, LEGACY_APP_DIR_NAME, loadConfig } from './config'
 import { AppError } from './errors'
+import type { FileStore } from './ports'
 
 const HOME = '/home/prueba'
 
@@ -22,6 +33,67 @@ const WINDOWS = 'win32'
 
 /** El `0700` es una garantía POSIX: en Windows los permisos son ACLs. */
 const POSIX = process.platform !== 'win32'
+
+/** El `FileStore` real de la prueba, para medir `ensureDirsWith` sin dobles. */
+const files: FileStore = {
+  async readText(path) {
+    return await readFile(path, 'utf8')
+  },
+  async writeText(path, text) {
+    await writeFile(path, text)
+  },
+  async readBytes(path) {
+    return new Uint8Array(await readFile(path))
+  },
+  async writeBytes(path, bytes) {
+    await writeFile(path, bytes)
+  },
+  async exists(path) {
+    return await stat(path).then(
+      () => true,
+      () => false,
+    )
+  },
+  async stat(path) {
+    try {
+      const info = await stat(path)
+
+      return {
+        size: info.size,
+        isFile: info.isFile(),
+        isDirectory: info.isDirectory(),
+        mtimeMs: info.mtimeMs,
+      }
+    } catch (cause) {
+      if (typeof cause === 'object' && cause !== null && 'code' in cause) {
+        if (cause.code === 'ENOENT') return undefined
+      }
+
+      throw cause
+    }
+  },
+  async readDir(path) {
+    const entries = await readdir(path, { withFileTypes: true })
+
+    return entries.map((entry) => ({
+      name: entry.name,
+      isFile: entry.isFile(),
+      isDirectory: entry.isDirectory(),
+    }))
+  },
+  async mkdir(path, options = {}) {
+    await mkdir(path, { recursive: options.recursive === true })
+  },
+  async chmod(path, mode) {
+    await chmod(path, mode)
+  },
+  async remove(path, options = {}) {
+    await rm(path, { recursive: options.recursive === true, force: options.force === true })
+  },
+  async rename(from, to) {
+    await rename(from, to)
+  },
+}
 
 describe('loadConfig: precedencia', () => {
   test('sin nada configurado, usa los valores por defecto bajo HOME', () => {
@@ -216,7 +288,7 @@ describe('ensureDirs', () => {
 
     try {
       const config = loadConfig({ env: { HOME: base }, platform: LINUX })
-      const created = await ensureDirs(config)
+      const created = await ensureDirsWith(files, config, LINUX)
 
       expect(created).toEqual([
         config.dataDir,
@@ -248,7 +320,7 @@ describe('ensureDirs', () => {
       await mkdir(dirname(config.configDir), { recursive: true })
       await writeFile(config.configDir, 'estorbo')
 
-      const error = await ensureDirs(config).then(
+      const error = await ensureDirsWith(files, config, LINUX).then(
         () => undefined,
         (fracaso: unknown) => fracaso as Error,
       )
@@ -267,7 +339,7 @@ describe('ensureDirs', () => {
 
     try {
       const config = loadConfig({ env: { HOME: base }, platform: LINUX })
-      await ensureDirs(config)
+      await ensureDirsWith(files, config, LINUX)
 
       if (POSIX) {
         // `0700`: sólo el dueño entra.
@@ -290,8 +362,8 @@ describe('ensureDirs', () => {
     try {
       const config = loadConfig({ env: { HOME: base }, platform: LINUX })
 
-      await ensureDirs(config)
-      await ensureDirs(config)
+      await ensureDirsWith(files, config, LINUX)
+      await ensureDirsWith(files, config, LINUX)
 
       expect((await stat(config.dataDir)).isDirectory()).toBe(true)
     } finally {
@@ -314,7 +386,7 @@ describe('ensureDirs', () => {
       await mkdir(viejo, { recursive: true })
       await writeFile(join(viejo, 'nn-anime.db'), 'historial')
 
-      await ensureDirs(config)
+      await ensureDirsWith(files, config, LINUX)
 
       expect(await readFile(config.dbPath, 'utf8')).toBe('historial')
       expect(
@@ -325,7 +397,7 @@ describe('ensureDirs', () => {
       ).toBe(false)
 
       // La segunda llamada no vuelve a mover nada ni pisa la base.
-      await ensureDirs(config)
+      await ensureDirsWith(files, config, LINUX)
       expect(await readFile(config.dbPath, 'utf8')).toBe('historial')
     } finally {
       await rm(base, { recursive: true, force: true })
@@ -344,7 +416,7 @@ describe('ensureDirs', () => {
       await mkdir(viejo, { recursive: true })
       await writeFile(join(viejo, 'nn-anime.db'), 'vieja')
 
-      await ensureDirs(config)
+      await ensureDirsWith(files, config, LINUX)
 
       expect(await readFile(config.dbPath, 'utf8')).toBe('nueva')
       expect(await readFile(join(viejo, 'nn-anime.db'), 'utf8')).toBe('vieja')
@@ -363,7 +435,7 @@ describe('ensureDirs', () => {
         await mkdir(config.dataDir, { recursive: true, mode: 0o755 })
         expect((await stat(config.dataDir)).mode & 0o777).toBe(0o755)
 
-        await ensureDirs(config)
+        await ensureDirsWith(files, config, LINUX)
 
         expect((await stat(config.dataDir)).mode & 0o777).toBe(0o700)
       } else {
@@ -374,7 +446,7 @@ describe('ensureDirs', () => {
         await chmod(config.dataDir, 0o500)
         expect((await stat(config.dataDir)).mode & 0o200).toBe(0)
 
-        await ensureDirs(config)
+        await ensureDirsWith(files, config, LINUX)
 
         expect((await stat(config.dataDir)).mode & 0o200).toBe(0o200)
       }
@@ -389,7 +461,7 @@ describe('ensureDirs', () => {
 
     try {
       const config = loadConfig({ env: { HOME: base }, platform: LINUX })
-      await ensureDirs(config)
+      await ensureDirsWith(files, config, LINUX)
 
       const entries = await Array.fromAsync(new Bun.Glob('**/*').scan({ cwd: other }))
       expect(entries).toEqual([])

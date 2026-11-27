@@ -16,10 +16,10 @@
  * tocar el sistema de archivos.
  */
 
-import { access, chmod, mkdir, rename } from 'node:fs/promises'
 import { isAbsolute, join, parse, resolve } from 'node:path'
 import { AppError } from './errors'
 import { DEFAULT_LOCALE, t } from './i18n'
+import type { FileStore } from './ports'
 
 /** Nombre del directorio de la aplicación dentro de cada raíz del sistema. */
 export const APP_DIR_NAME = 'rona'
@@ -238,13 +238,8 @@ export function loadConfig(options: LoadConfigOptions = {}): ConfigPaths {
 /** Los sufijos de la base: el archivo y sus compañeros de WAL. */
 const DB_SUFFIXES = ['', '-wal', '-shm'] as const
 
-async function existe(ruta: string): Promise<boolean> {
-  try {
-    await access(ruta)
-    return true
-  } catch {
-    return false
-  }
+async function existe(files: Pick<FileStore, 'exists'>, ruta: string): Promise<boolean> {
+  return await files.exists(ruta)
 }
 
 /**
@@ -283,13 +278,18 @@ function hermanaAnterior(dir: string): string | undefined {
  * carpeta de datos, que es el caso de Docker, donde el directorio se monta y no
  * se renombra.
  */
-export async function migrateLegacyDirs(config: ConfigPaths): Promise<void> {
+export async function migrateLegacyDirsWith(
+  files: Pick<FileStore, 'exists' | 'rename'>,
+  config: ConfigPaths,
+): Promise<void> {
   for (const nuevo of [config.dataDir, config.configDir, config.cacheDir]) {
     const viejo = hermanaAnterior(nuevo)
-    if (viejo === undefined || (await existe(nuevo)) || !(await existe(viejo))) continue
+    if (viejo === undefined || (await existe(files, nuevo)) || !(await existe(files, viejo))) {
+      continue
+    }
 
     try {
-      await rename(viejo, nuevo)
+      await files.rename(viejo, nuevo)
     } catch (error) {
       throw new AppError({
         code: 'config',
@@ -307,13 +307,17 @@ export async function migrateLegacyDirs(config: ConfigPaths): Promise<void> {
     const vieja = join(config.dataDir, `nn-anime.db${sufijo}`)
     const nueva = join(config.dataDir, `rona.db${sufijo}`)
 
-    if ((await existe(nueva)) || !(await existe(vieja))) continue
-    await rename(vieja, nueva)
+    if ((await existe(files, nueva)) || !(await existe(files, vieja))) continue
+    await files.rename(vieja, nueva)
   }
 }
 
-export async function ensureDirs(config: ConfigPaths): Promise<readonly string[]> {
-  await migrateLegacyDirs(config)
+export async function ensureDirsWith(
+  files: FileStore,
+  config: ConfigPaths,
+  platform: string,
+): Promise<readonly string[]> {
+  await migrateLegacyDirsWith(files, config)
 
   const dirs = [config.dataDir, config.configDir, config.cacheDir, config.providersDir]
 
@@ -321,10 +325,10 @@ export async function ensureDirs(config: ConfigPaths): Promise<readonly string[]
 
   for (const dir of dirs) {
     try {
-      await mkdir(dir, { recursive: true, mode: 0o700 })
+      await files.mkdir(dir, { recursive: true })
 
       try {
-        await chmod(dir, 0o700)
+        await files.chmod(dir, 0o700)
       } catch (error) {
         // En Windows `chmod` no son permisos: sólo toca el bit de sólo lectura, y
         // quién puede entrar lo decide la ACL que el directorio hereda de
@@ -333,7 +337,7 @@ export async function ensureDirs(config: ConfigPaths): Promise<readonly string[]
         // atributos —un perfil restringido, una carpeta administrada, un contenedor—.
         // En POSIX sí se aborta: ahí el `0700` **es** la garantía de que nadie más
         // entra, y seguir con los datos a la vista sería peor que no arrancar.
-        if (process.platform !== 'win32') throw error
+        if (platform !== 'win32') throw error
       }
     } catch (error) {
       // Se sigue con los demás para poder decir **todas** las rutas que fallaron,
