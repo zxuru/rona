@@ -451,17 +451,19 @@ en cada commit; no se mezcla con F2.
 
 **Estado (2026-11-27, rama `tarea/T412`):** el núcleo y los adaptadores de escritorio están hechos y
 verdes. `packages/core` no importa `node:*` ni `bun:*`, con una prueba de frontera; `capabilities`,
-`SqlDatabase`, `FileStore` y la inyección de presencia/cast ya están en el árbol. Queda para la
-entrada de F2 la **separación del servidor en composición de núcleo y composición de escritorio**
-(rutas de descargas, party, presencia y medios con `node:*`) y el `MediaTransport` nativo: sin la
-cáscara Android no se puede medir el transporte, y hacerlo antes obligaría a inventar el adaptador.
+`SqlDatabase`, `FileStore` y la inyección de presencia/cast ya están en el árbol. La composición del
+servidor ya separa las rutas que necesitan `node:*` (descargas, party, presencia y medios) y el
+móvil las apaga por capacidad; el `MediaTransport` nativo sigue pendiente y es el primer trabajo de
+F2 después de este corte.
 
 ### Fase 2 — Android funcional y autocontenido (7–9 semanas)
 
 **Estado (2026-11-27, rama `tarea/T412`):** la app arranca en el emulador `API 37` con el núcleo
 **dentro del WebView**: Hono en proceso, SQLite en WebAssembly (`sql.js`) persistido en IndexedDB,
 migraciones del bundle y el proveedor de prueba incluido. La API responde sin abrir un socket y la
-interfaz filtra por capacidad (Biblioteca/descargas ocultas). Lo que falta para cerrar F2: el
+interfaz filtra por capacidad (Biblioteca/descargas ocultas). Medido: búsqueda de `aurora` con
+resultado del fixture y de AniList, ficha con doce episodios, favorito que sobrevive a la recarga y
+ajuste de saltos persistido. Lo que falta para cerrar F2: el
 reproductor con un transporte de medios que no dependa de CORS (`reqwest`/loader de hls.js), PiP,
 proveedores reales en el paquete del build y la medición en un dispositivo real. La decisión de
 SQLite en WASM sustituye al comando `rusqlite` de este plan: el puerto es el mismo y no hace falta

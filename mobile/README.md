@@ -49,6 +49,9 @@ El proyecto también se puede abrir con Android Studio desde `mobile/src-tauri/g
   Hono, el contenedor y SQLite en WebAssembly; la pantalla de Ajustes lee y escribe, la home pide
   AniList y la búsqueda cruza el proveedor incluido. La base sobrevive al cierre porque se vuelca a
   IndexedDB.
+- Medido en el emulador: la búsqueda de `aurora` devuelve el título del fixture **y** uno de AniList,
+  la ficha lista doce episodios, marcar un favorito y recargar lo conserva, y el ajuste de saltos
+  automáticos sobrevive a la recarga. Las descargas y la Biblioteca no se pintan por capacidad.
 - Tauri **embebe** el frontend en la biblioteca Rust al compilar (`generate_context!`), así que un
   cambio de interfaz exige volver a compilar el `.so`, no sólo pasar Gradle.
 
