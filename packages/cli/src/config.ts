@@ -17,13 +17,7 @@
  */
 
 import { isAbsolute, join, parse, resolve } from 'node:path'
-import {
-  APP_DIR_NAME,
-  AppError,
-  type ConfigPaths,
-  DEFAULT_LOCALE,
-  t,
-} from '@rona/core'
+import { APP_DIR_NAME, AppError, type ConfigPaths, DEFAULT_LOCALE, t } from '@rona/core'
 
 export interface ConfigEnvironment {
   readonly HOME?: string | undefined
