@@ -132,6 +132,7 @@ export async function createMobileRuntime(): Promise<MobileRuntime> {
     session: SESION_LOCAL,
     features,
     locked: true,
+    inProcess: true,
     container,
     plugins,
     anilistFetchImpl: fetchDelNavegador,
@@ -143,13 +144,12 @@ export async function createMobileRuntime(): Promise<MobileRuntime> {
   })
 
   const transport = async (input: string, init: RequestInit): Promise<Response> => {
-    const headers = new Headers(init.headers)
-    // El guard de `Origin` exige el encabezado en las mutaciones. En escritorio
-    // lo pone el navegador; aquí la petición no sale de la página y hay que
-    // escribirlo para pasar la misma puerta.
-    if (!headers.has('origin')) headers.set('origin', ORIGEN)
-
-    const peticion = new Request(new URL(input, ORIGEN), { ...init, headers })
+    /*
+      El navegador elimina la cabecera `Origin` de una `Request` construida a
+      mano, así que el guard de `Origin` no puede verla. La composición móvil se
+      monta con `inProcess: true`: sin socket no hay otro origen que llame.
+    */
+    const peticion = new Request(new URL(input, ORIGEN), init)
 
     return await app.fetch(peticion)
   }

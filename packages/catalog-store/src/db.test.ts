@@ -657,7 +657,14 @@ describe('propiedad de SQLite', () => {
         if (!entry.name.endsWith('.ts') && !entry.name.endsWith('.tsx')) continue
 
         const texto = await readFile(join(raiz, path), 'utf8')
-        if (texto.includes('bun:sqlite')) culpables.push(path)
+        /*
+          Se busca una **importación**, no la mención del nombre: un comentario
+          que explica por qué el móvil no usa SQLite nativo no abre la base, y un
+          sustituto del bundle necesita nombrarlo para interceptarlo.
+        */
+        if (/(?:from\s*|import\s*\(|require\s*\()\s*['"]bun:sqlite['"]/.test(texto)) {
+          culpables.push(path)
+        }
       }
     }
 

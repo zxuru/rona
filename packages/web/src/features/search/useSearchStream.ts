@@ -25,6 +25,7 @@ import { ApiError, apiGet, type RequestDeps } from '../../api/client'
 import { createDedupe } from '../../api/dedupe'
 import { describirFallo, type Fallo } from '../../api/fallo'
 import { readEventStream, searchRequestPath } from '../../api/stream-events'
+import { apiTransport } from '../../api/transport'
 import { prefetchDetail } from '../detail/prefetch'
 
 export interface ProviderIssue {
@@ -347,7 +348,7 @@ async function openSearch(
   path: string,
   signal: AbortSignal,
 ): Promise<AsyncIterable<SearchEventPayload>> {
-  const response = await fetch(path, {
+  const response = await apiTransport()(path, {
     credentials: 'same-origin',
     headers: { accept: 'text/event-stream' },
     signal,
@@ -440,7 +441,7 @@ export type Fetcher = (url: string, init: RequestInit) => Promise<Response>
 
 export async function fetchProviderPriority(
   signal: AbortSignal,
-  fetcher: Fetcher = fetch,
+  fetcher: Fetcher = (url, init) => apiTransport()(url, init),
   options: { readonly timeoutMs?: number } = {},
 ): Promise<readonly string[]> {
   const ajustes = await apiGet(

@@ -291,6 +291,26 @@ describe('origin-guard', () => {
 
     expect(response.status).toBe(200)
   })
+
+  test('en proceso, un método mutante sin Origin pasa', async () => {
+    // El WebView construye la `Request` a mano y el navegador elimina `Origin`
+    // (es una cabecera prohibida). Sin socket, el transporte es de confianza.
+    const response = await app({ inProcess: true }).request(`${BASE}/api/health`, {
+      method: 'POST',
+      headers: GOOD_COOKIE,
+    })
+
+    expect(response.status).not.toBe(403)
+  })
+
+  test('en proceso, un Origin ajeno sigue rechazado', async () => {
+    const response = await app({ inProcess: true }).request(`${BASE}/api/health`, {
+      method: 'POST',
+      headers: { ...GOOD_COOKIE, origin: 'https://evil.example' },
+    })
+
+    expect(response.status).toBe(403)
+  })
 })
 
 describe('modo servidor: Host y Origin declarados', () => {

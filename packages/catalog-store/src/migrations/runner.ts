@@ -39,10 +39,13 @@ export function runMigrations(
   return applyMigrations(db, migrations)
 }
 
-const DEFAULT_DIR = join(import.meta.dir)
+/** El directorio del paquete, calculado al usarlo y no al importar el módulo. */
+function defaultDir(): string {
+  return join(import.meta.dir)
+}
 
 /** Los archivos de migración del directorio, en orden de versión. */
-export function listMigrations(directory: string = DEFAULT_DIR): readonly MigrationFile[] {
+export function listMigrations(directory: string = defaultDir()): readonly MigrationFile[] {
   const encontradas: MigrationFile[] = []
 
   for (const name of readdirSync(directory).sort()) {

@@ -18,8 +18,8 @@ export type ResourceLoader = (path: string) => Promise<string>
 
 let cargador: ResourceLoader | undefined
 
-/** Instala el cargador de la cáscara. */
-export function setResourceLoader(value: ResourceLoader): void {
+/** Instala el cargador de la cáscara. `undefined` vuelve al camino de escritorio. */
+export function setResourceLoader(value: ResourceLoader | undefined): void {
   cargador = value
 }
 
@@ -40,7 +40,12 @@ interface Resuelta {
  * enseñar la anterior mientras llega la nueva.
  */
 export function useResourceUrl(src: string | undefined): string | undefined {
-  const [resuelta, setResuelta] = useState<Resuelta>({ src, url: src })
+  const [resuelta, setResuelta] = useState<Resuelta>(() => ({
+    src,
+    // Con cargador la ruta cruda no sirve: pedirla al origen del WebView
+    // devuelve el `index.html` con un 200 y la imagen queda rota para siempre.
+    url: cargador === undefined ? src : undefined,
+  }))
 
   useEffect(() => {
     if (cargador === undefined || src === undefined) return

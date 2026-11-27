@@ -138,6 +138,13 @@ export interface AppOptions {
   readonly auth?: { readonly token: string; readonly secureCookie: boolean }
   /** Hosts y orígenes extra del modo servidor. */
   readonly network?: NetworkPolicy
+  /**
+   * La aplicación no escucha en un socket: la llamada viene del mismo proceso.
+   *
+   * Lo usa la cáscara móvil, que monta Hono dentro del WebView. Nunca se pone en
+   * el servidor: ahí el guard de `Origin` es la defensa contra otro sitio local.
+   */
+  readonly inProcess?: boolean
   /** Modo restringido: no se pueden añadir ni activar plugins desde la API. */
   readonly locked?: boolean
   /** Token de un solo uso que el CLI pone en la URL de arranque. */
@@ -432,6 +439,7 @@ export function createApp(options: AppOptions): Hono {
     originGuard(getPort, {
       ...(options.network === undefined ? {} : { extraOrigins: options.network.extraOrigins }),
       ...(options.network === undefined ? {} : { sameOrigin: options.network.sameOrigin }),
+      ...(options.inProcess === true ? { inProcess: true } : {}),
     }),
     sessionGuard(session, {
       ...(options.container === undefined ? {} : { tickets: options.container.tickets }),
