@@ -14,7 +14,7 @@
 /**
  * Los valores que SQLite acepta como parámetro.
  *
- * Es el mismo conjunto que `bun:sqlite` denomina `SQLQueryBindings`, escrito
+ * Es el mismo conjunto que el SQLite de Bun denomina `SQLQueryBindings`, escrito
  * aquí para que el contrato no dependa de Bun. Un adaptador que recibe `unknown`
  * y lo pasa a SQLite sin comprobarlo es una inyección esperando a ocurrir.
  */
@@ -45,7 +45,7 @@ export interface SqlStatement<
 /**
  * La conexión SQLite que ve el dominio.
  *
- * `transaction` devuelve una función, igual que `bun:sqlite`: así una escritura
+ * `transaction` devuelve una función, igual que el SQLite de Bun: así una escritura
  * compuesta se define una vez y se ejecuta cuando toca. El adaptador móvil la
  * implementa con un identificador de transacción en Rust; el de escritorio,
  * delegando en Bun.
