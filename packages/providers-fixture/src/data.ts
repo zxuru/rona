@@ -23,6 +23,7 @@ import type {
   SubtitleTrack,
 } from '@rona/core'
 import { z } from 'zod'
+import catalogoJson from '../fixtures/catalogo.json'
 
 const tituloSchema = z.strictObject({
   ref: z.string().min(1),
@@ -74,19 +75,30 @@ export const FIXTURE_ORIGIN = 'https://fixture.invalid'
  */
 export const TITULO_CON_REFERER = 'selva-de-hormigon'
 
-const RUTA_CATALOGO = join(import.meta.dir, '..', 'fixtures', 'catalogo.json')
+/**
+ * El catálogo viaja en el bundle, no se lee del disco al arrancar.
+ *
+ * El WebView móvil no tiene sistema de archivos que ofrecer y, sin esto, importar
+ * el proveedor de prueba dentro de la app reventaba antes de pintar la primera
+ * pantalla. La lectura con `readFileSync` se queda sólo en `cargarCatalogo`,
+ * que usan las pruebas para medir un archivo roto.
+ */
+export const CATALOGO: readonly TituloFixture[] = catalogoSchema.parse(catalogoJson).titulos
+
+/** La ruta del catálogo del repositorio. Se calcula al llamarla, no al importar. */
+function rutaCatalogo(): string {
+  return join(import.meta.dir, '..', 'fixtures', 'catalogo.json')
+}
 
 /**
- * Carga y valida el catálogo. La ruta se puede cambiar para probar un archivo
- * roto sin tocar el del repositorio.
+ * Carga y valida el catálogo desde un archivo. La ruta se puede cambiar para
+ * probar un archivo roto sin tocar el del repositorio.
  */
-export function cargarCatalogo(ruta: string = RUTA_CATALOGO): readonly TituloFixture[] {
+export function cargarCatalogo(ruta: string = rutaCatalogo()): readonly TituloFixture[] {
   const texto = readFileSync(ruta, 'utf8')
 
   return catalogoSchema.parse(JSON.parse(texto)).titulos
 }
-
-export const CATALOGO: readonly TituloFixture[] = cargarCatalogo()
 
 /** Normaliza para buscar: sin espacios de sobra, en minúsculas y en NFC. */
 export function normalizar(texto: string): string {

@@ -309,9 +309,14 @@ export function fixtureOptionsFromEnv(env: Record<string, string | undefined>): 
   }
 }
 
+/** El entorno del proceso, o uno vacío cuando no hay proceso (WebView). */
+function entorno(): Record<string, string | undefined> {
+  return typeof process === 'undefined' ? {} : process.env
+}
+
 /** Instancia lista para usar, con los fallos que pida el entorno. */
 export const fixtureProvider: FixtureProvider = createFixtureProvider(
-  fixtureOptionsFromEnv(process.env),
+  fixtureOptionsFromEnv(entorno()),
 )
 
 export type { AnimeDetail, Episode, FeedEntry, SearchResult, StreamSource }
