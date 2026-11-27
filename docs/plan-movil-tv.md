@@ -458,6 +458,15 @@ cáscara Android no se puede medir el transporte, y hacerlo antes obligaría a i
 
 ### Fase 2 — Android funcional y autocontenido (7–9 semanas)
 
+**Estado (2026-11-27, rama `tarea/T412`):** la app arranca en el emulador `API 37` con el núcleo
+**dentro del WebView**: Hono en proceso, SQLite en WebAssembly (`sql.js`) persistido en IndexedDB,
+migraciones del bundle y el proveedor de prueba incluido. La API responde sin abrir un socket y la
+interfaz filtra por capacidad (Biblioteca/descargas ocultas). Lo que falta para cerrar F2: el
+reproductor con un transporte de medios que no dependa de CORS (`reqwest`/loader de hls.js), PiP,
+proveedores reales en el paquete del build y la medición en un dispositivo real. La decisión de
+SQLite en WASM sustituye al comando `rusqlite` de este plan: el puerto es el mismo y no hace falta
+un proceso aparte.
+
 **Entra**
 
 - `mobile/` con Tauri Android; `frontendDist` apunta al build de `packages/web`; `mobile/` fuera de

@@ -183,6 +183,13 @@ repositorio: lo que no se mide no se da por hecho.
     pueda ver tu perfil y forma parte de la actividad que Discord guarda. El modo discreto y el filtro
     de adultos reducen lo que se cuenta, pero no lo hacen privado: el ajuste es el único control. El
     servidor no manda credenciales ni el historial, sólo la actividad elegida.
+20. **En el móvil la lista blanca de destinos no puede comprobar el nombre resuelto.** El WebView no
+    expone el DNS, así que el adaptador devuelve una dirección pública fija (`203.0.113.10`) para que
+    `fetchAllowed` no rechace un host legítimo. Sigue comprobando el esquema y las direcciones
+    literales —loopback, redes privadas, metadata de nube—, pero un nombre que resuelva a loopback
+    pasaría. El riesgo es menor que en un servidor: la app es de un solo usuario, no abre un puerto y
+    los destinos los eligen los proveedores incluidos en el build, no un plugin que llegue por la red.
+    Se cerrará cuando el transporte pase por Rust, que sí puede resolver y conectar a la IP validada.
 
 ## Modo servidor
 

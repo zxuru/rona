@@ -45,9 +45,12 @@ El proyecto también se puede abrir con Android Studio desde `mobile/src-tauri/g
 - Instalado y abierto en el emulador `Medium_Phone_API_37.0` (Android 37): la interfaz arranca con
   el layout táctil, la barra inferior y la Biblioteca oculta por capacidad. El origen
   `http://tauri.localhost` se reconoce como móvil sin inyectar nada.
-- **La API todavía no está en el WebView**: Ajustes muestra «Respuesta inesperada» porque
-  `/api/settings` cae en `index.html`. Es el siguiente corte de F2: montar el núcleo en proceso y
-  los adaptadores SQLite/HTTP/medios.
+- **La API corre dentro del WebView.** `bun run build:mobile` produce `packages/web/dist-mobile` con
+  Hono, el contenedor y SQLite en WebAssembly; la pantalla de Ajustes lee y escribe, la home pide
+  AniList y la búsqueda cruza el proveedor incluido. La base sobrevive al cierre porque se vuelca a
+  IndexedDB.
+- Tauri **embebe** el frontend en la biblioteca Rust al compilar (`generate_context!`), así que un
+  cambio de interfaz exige volver a compilar el `.so`, no sólo pasar Gradle.
 
 ## Windows sin Modo desarrollador
 
@@ -57,7 +60,8 @@ Soluciones:
 
 1. Activar **Modo desarrollador** en Windows, o
 2. ejecutar la terminal como administrador, o
-3. compilar la librería con `cargo build --target aarch64-linux-android`, copiarla a
+3. compilar la librería con `cargo build --target aarch64-linux-android` (con
+   `CARGO_TARGET_DIR` fuera del repositorio y el linker del NDK), copiarla a
    `gen/android/app/src/main/jniLibs/arm64-v8a/` y compilar con Gradle quitando el plugin `rust`
    del `app/build.gradle.kts` **solo en la copia local**. Es un rodeo de esta máquina, no la
    configuración que se versiona.
@@ -67,7 +71,9 @@ plugin `rust`, que es la que funciona en CI y en máquinas con Modo desarrollado
 
 ## Pendiente de F2
 
-- Inyectar `__RONA_CAPABILITIES__` desde Rust o dejar que el origen `tauri.localhost` lo resuelva.
-- SQLite nativo, HTTP nativo y `MediaTransport` contra los puertos de `packages/core`.
-- Paquete de proveedores incluido en el build.
-- PiP de actividad y segundo plano.
+- **Reproductor**: el proxy de bytes necesita CORS del sitio de video, y casi ninguno lo da. El
+  siguiente corte es un transporte nativo (`reqwest` por IPC o un cargador de hls.js) para que el
+  `<video>`/hls.js no pida los segmentos al origen del WebView.
+- PiP de actividad y reproducción en segundo plano.
+- Proveedores reales en el paquete del build (hoy va el de prueba, con URLs de `fixture.invalid`).
+- Medición en un dispositivo Android real, no sólo el emulador.
