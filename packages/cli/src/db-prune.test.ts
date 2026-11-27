@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { openDb, pruneOrphans, runMigrations } from '@rona/catalog-store'
-import { loadConfig } from '@rona/core'
+import { loadConfig } from './config'
 import { prune } from './db-prune'
 import type { CliIO } from './run'
 

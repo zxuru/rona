@@ -12,12 +12,10 @@
 
 import {
   AppError,
-  type ConfigEnvironment,
   type ConfigPaths,
   formatBootLine,
   type Locale,
   type Logger,
-  loadConfig,
   RECOMMENDED_PROVIDER_REPO,
   type Result,
   type Settings,
@@ -33,6 +31,7 @@ import {
   startServer,
 } from '@rona/server'
 import type { CliOptions } from './args'
+import { type ConfigEnvironment, loadConfig } from './config'
 import { ensureDirs } from './dirs'
 import { t } from './i18n'
 import type { Lifecycle } from './lifecycle'

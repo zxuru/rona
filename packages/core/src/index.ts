@@ -224,16 +224,7 @@ export {
   resolveCapabilities,
   resolveFeatures,
 } from './capabilities'
-export {
-  APP_DIR_NAME,
-  type ConfigEnvironment,
-  type ConfigOverrides,
-  type ConfigPaths,
-  ensureDirsWith,
-  type LoadConfigOptions,
-  loadConfig,
-  migrateLegacyDirsWith,
-} from './config'
+export { APP_DIR_NAME, type ConfigPaths, LEGACY_APP_DIR_NAME } from './config'
 export { DEV_BOOT_NEXT_PARAM, DEV_BOOT_PATH } from './dev'
 export { episodeSeasonOf, episodeSeasons, seasonOf } from './episodes'
 export {

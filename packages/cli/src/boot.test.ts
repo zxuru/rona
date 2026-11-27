@@ -6,7 +6,6 @@ import { openDb, runMigrations } from '@rona/catalog-store'
 import {
   AppError,
   type ConfigPaths,
-  loadConfig,
   type ProviderError,
   parseBootLine,
   RECOMMENDED_PROVIDER_REPO,
@@ -25,6 +24,7 @@ import {
   type OpenContainer,
   type ReadSettings,
 } from './boot'
+import { loadConfig } from './config'
 import { createLifecycle } from './lifecycle'
 import type { CliIO } from './run'
 import { DEFAULT_SERVER_ENV } from './server-env'

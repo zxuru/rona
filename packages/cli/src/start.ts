@@ -7,7 +7,7 @@
  * espera de señal se registra **antes** de arrancar el servidor.
  */
 
-import { type ConfigEnvironment, type Locale, type Logger, resolveLocale } from '@rona/core'
+import { type Locale, type Logger, resolveLocale } from '@rona/core'
 import type { Session } from '@rona/server'
 import type { CliOptions } from './args'
 import type {
@@ -19,6 +19,7 @@ import type {
   OpenContainer,
   ReadSettings,
 } from './boot'
+import type { ConfigEnvironment } from './config'
 import { t } from './i18n'
 import { type ClosingReason, exitCodeFor, type Lifecycle } from './lifecycle'
 import type { CliIO } from './run'

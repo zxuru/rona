@@ -12,8 +12,8 @@
  */
 
 import { openDb, pruneOrphans } from '@rona/catalog-store'
-import type { PruneReport } from '@rona/core'
-import { type ConfigEnvironment, DEFAULT_LOCALE, type Locale, loadConfig } from '@rona/core'
+import { DEFAULT_LOCALE, type Locale, type PruneReport } from '@rona/core'
+import { type ConfigEnvironment, loadConfig } from './config'
 import type { MigrationTarget } from './db-migrate'
 import { ensureDirs } from './dirs'
 import { configEnvironment } from './env'

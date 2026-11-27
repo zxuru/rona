@@ -8,7 +8,7 @@
  * importarlo para esto ejecutaría el CLI.
  */
 
-import type { ConfigEnvironment } from '@rona/core'
+import type { ConfigEnvironment } from './config'
 
 export function configEnvironment(env: NodeJS.ProcessEnv): ConfigEnvironment {
   return {
