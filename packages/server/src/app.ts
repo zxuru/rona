@@ -42,7 +42,6 @@ import { originGuard } from './middleware/origin-guard'
 import { securityHeaders } from './middleware/security-headers'
 import { sessionGuard } from './middleware/session-guard'
 import { tokenGuard } from './middleware/token-guard'
-import { lanUrls } from './party/lan'
 import { type PartyFetch, registerRemotePartyRoutes } from './party/remote'
 import { registerPartyRoutes } from './party/routes'
 import { PROTECTED_PREFIXES } from './paths'
@@ -365,7 +364,9 @@ export function createApp(options: AppOptions): Hono {
     '*',
     securityHeaders({
       cast: cast?.enabled === true,
-      ...(cast?.enabled === true ? { mediaOrigins: () => (cast.urls ?? lanUrls)(getPort()) } : {}),
+      ...(cast?.enabled === true
+        ? { mediaOrigins: () => (cast.urls ?? (() => []))(getPort()) }
+        : {}),
     }),
   )
 

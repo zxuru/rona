@@ -25,6 +25,7 @@ import type { LoadReport } from '@rona/provider-sdk'
 import {
   BOOT_PARAM,
   enabledProviderFiles,
+  lanUrls,
   type PluginReport,
   type RunningServer,
   type ServerContainer,
@@ -119,7 +120,12 @@ export interface ListenOptions {
   readonly party?: { readonly enabled: boolean } | undefined
   /** Cast a la TV. La ruta de información existe siempre; dice si se puede. */
   readonly cast?:
-    | { readonly enabled: boolean; readonly host: string; readonly token: boolean }
+    | {
+        readonly enabled: boolean
+        readonly host: string
+        readonly token: boolean
+        readonly urls?: ((port: number) => string[]) | undefined
+      }
     | undefined
   /** Rutas en uso, para la página de ajustes. */
   readonly paths?: ConfigPaths | undefined
@@ -485,7 +491,12 @@ export async function boot(rawOptions: CliOptions, deps: BootDeps): Promise<Boot
     providersDir: config.providersDir,
     locked: server.locked,
     party: { enabled: server.party },
-    cast: { enabled: server.cast, host: server.host, token: server.token !== undefined },
+    cast: {
+      enabled: server.cast,
+      host: server.host,
+      token: server.token !== undefined,
+      urls: lanUrls,
+    },
     ...(auth === undefined ? {} : { auth }),
     ...(network === undefined ? {} : { network }),
     ...(deps.mpvVersion === undefined ? {} : { mpvVersion: deps.mpvVersion }),

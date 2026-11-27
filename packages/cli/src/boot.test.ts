@@ -11,7 +11,7 @@ import {
   RECOMMENDED_PROVIDER_REPO,
 } from '@rona/core'
 import { type Provider, providerFailure } from '@rona/provider-sdk'
-import { createContainer, type RunningServer, saveRepoRecords } from '@rona/server'
+import { createContainer, lanUrls, type RunningServer, saveRepoRecords } from '@rona/server'
 import { type CliOptions, parseArgs } from './args'
 import {
   boot,
@@ -335,6 +335,7 @@ describe('arranque correcto', () => {
         enabled: true,
         host: '127.0.0.1',
         token: false,
+        urls: lanUrls,
       })
     })
   })
