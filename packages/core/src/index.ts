@@ -444,7 +444,7 @@ export {
 export {
   MAX_PORT,
   MIN_PORT,
-  readSettings,
+  readSettingsWith,
   type Settings,
   settingsSchema,
 } from './settings'

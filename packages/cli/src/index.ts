@@ -20,7 +20,7 @@ import {
   pruneOrphans,
   shouldPrune,
 } from '@rona/catalog-store'
-import { createLogger, DEFAULT_LOCALE, readSettings, t } from '@rona/core'
+import { createLogger, DEFAULT_LOCALE, t } from '@rona/core'
 import { ALLOW_LOOPBACK_ENV, allowLoopbackFromEnv, hasMpv } from '@rona/media-proxy'
 import { loadProviders } from '@rona/provider-sdk'
 import { createBootToken, createContainer, createSession } from '@rona/server'
@@ -32,6 +32,7 @@ import { openInBrowser } from './open-browser'
 import { resolveResources } from './resources'
 import { type CliIO, run } from './run'
 import { serverEnvironment } from './server-env'
+import { readSettings } from './settings'
 import { createStarter } from './start'
 
 const io: CliIO = {

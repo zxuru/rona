@@ -10,10 +10,10 @@
  * que no se reporta es un ajuste que el usuario cree haber puesto y no está.
  */
 
-import { stat } from 'node:fs/promises'
 import { z } from 'zod'
 import './zod-locale'
 import { AppError } from './errors'
+import type { FileStore } from './ports'
 import { err, ok, type Result } from './result'
 
 export const MIN_PORT = 1
@@ -49,13 +49,6 @@ function describeIssues(issues: readonly { path: PropertyKey[]; message: string 
     .join('; ')
 }
 
-/** `ENOENT` es la única causa que significa «no hay archivo». */
-function isMissing(cause: unknown): boolean {
-  if (typeof cause !== 'object' || cause === null || !('code' in cause)) return false
-
-  return cause.code === 'ENOENT'
-}
-
 /**
  * Lee los ajustes del archivo indicado. Devuelve `undefined` si no existe.
  *
@@ -63,17 +56,23 @@ function isMissing(cause: unknown): boolean {
  * leer, o no cumpla el esquema, sí lo es: se devuelve un `AppError` de
  * configuración con el motivo, en lugar de arrancar con los valores por defecto
  * y dejar al usuario preguntándose por qué no se aplicó su configuración.
+ *
+ * La lectura entra por un `FileStore` y no por `Bun.file`: el núcleo no puede
+ * saber si corre sobre Bun, sobre el WebView o sobre un comando de Android. El
+ * adaptador de escritorio vive en `packages/cli/src/files.ts`; el móvil tendrá
+ * el suyo.
  */
-export async function readSettings(path: string): Promise<Result<Settings | undefined, AppError>> {
-  // La puerta es `stat`, no `Bun.file(...).exists()`: sobre un directorio
-  // `exists()` dice que no existe, y tratarlo como «no hay ajustes» sería
-  // silencioso. Un `config.json` que es un directorio conviene verlo.
-  let stats: Awaited<ReturnType<typeof stat>>
+export async function readSettingsWith(
+  files: Pick<FileStore, 'stat' | 'readText'>,
+  path: string,
+): Promise<Result<Settings | undefined, AppError>> {
+  // La puerta es `stat`: sobre un directorio `exists()` diría que no existe, y
+  // tratarlo como «no hay ajustes» sería silencioso. Un `config.json` que es un
+  // directorio conviene verlo.
+  let stats: Awaited<ReturnType<typeof files.stat>>
   try {
-    stats = await stat(path)
+    stats = await files.stat(path)
   } catch (cause) {
-    if (isMissing(cause)) return ok(undefined)
-
     return err(
       new AppError({
         code: 'config',
@@ -85,7 +84,9 @@ export async function readSettings(path: string): Promise<Result<Settings | unde
     )
   }
 
-  if (!stats.isFile()) {
+  if (stats === undefined) return ok(undefined)
+
+  if (!stats.isFile) {
     return err(
       new AppError({
         code: 'config',
@@ -96,11 +97,24 @@ export async function readSettings(path: string): Promise<Result<Settings | unde
     )
   }
 
-  const file = Bun.file(path)
+  let texto: string
+  try {
+    texto = await files.readText(path)
+  } catch (cause) {
+    return err(
+      new AppError({
+        code: 'config',
+        message: `los ajustes no se pueden leer: ${path}`,
+        cause,
+        scope: 'config',
+        op: 'readSettings',
+      }),
+    )
+  }
 
   let raw: unknown
   try {
-    raw = await file.json()
+    raw = JSON.parse(texto)
   } catch (cause) {
     return err(
       new AppError({
