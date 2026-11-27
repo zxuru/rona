@@ -11,7 +11,7 @@
  * vez la lista vacía. El MISS es que no haya fila del anime.
  */
 
-import type { Database } from 'bun:sqlite'
+import type { SqlDatabase } from '@rona/core'
 import {
   type CacheHit,
   type Episode,
@@ -71,7 +71,7 @@ function parseEpisode(row: EpisodeRow, anime: ProviderRef): Episode {
  * medio.
  */
 export function replaceEpisodes(
-  db: Database,
+  db: SqlDatabase,
   animeId: number,
   episodes: readonly Episode[],
   now: number,
@@ -108,7 +108,7 @@ export function replaceEpisodes(
  * proveedor: lo hereda del anime al que pertenece, y una referencia de episodio
  * sólo es única dentro de su proveedor.
  */
-export function episodeIdOf(db: Database, ref: ProviderRef): number | undefined {
+export function episodeIdOf(db: SqlDatabase, ref: ProviderRef): number | undefined {
   return db
     .query<{ id: number }, [string, string]>(
       `SELECT episode.id AS id
@@ -127,7 +127,7 @@ export function episodeIdOf(db: Database, ref: ProviderRef): number | undefined 
  * anunciado se pediría en cada visita o —peor— se serviría vacío para siempre.
  */
 export function markEpisodesFetched(
-  db: Database,
+  db: SqlDatabase,
   animeId: number,
   now: number,
   ttlS: number,
@@ -140,7 +140,7 @@ export function markEpisodesFetched(
 }
 
 /** Identificador interno de un anime, o `undefined` si no está. */
-export function animeIdOf(db: Database, ref: ProviderRef): number | undefined {
+export function animeIdOf(db: SqlDatabase, ref: ProviderRef): number | undefined {
   return db
     .query<{ id: number }, [string, string]>(
       'SELECT id FROM anime WHERE provider_id = ? AND provider_ref = ?',
@@ -148,7 +148,7 @@ export function animeIdOf(db: Database, ref: ProviderRef): number | undefined {
     .get(ref.providerId, ref.value)?.id
 }
 
-export function createEpisodesRepository(db: Database, ttlS: number = TTL_SECONDS.episodes) {
+export function createEpisodesRepository(db: SqlDatabase, ttlS: number = TTL_SECONDS.episodes) {
   const animeSelect = db.query<AnimeClockRow, [string, string]>(
     `SELECT id, provider_id, provider_ref, fetched_at, ttl_s, episodes_fetched_at, episodes_ttl_s
        FROM anime WHERE provider_id = ? AND provider_ref = ?`,

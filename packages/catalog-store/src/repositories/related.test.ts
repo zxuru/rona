@@ -1,9 +1,8 @@
-import type { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { AnimeDetail, ProviderRef, SearchResult } from '@rona/core'
+import type { AnimeDetail, ProviderRef, SearchResult, SqlDatabase } from '@rona/core'
 import { openDb } from '../db'
 import { runMigrations } from '../migrations/runner'
 import { createAnimeRepository } from './anime'
@@ -33,7 +32,10 @@ function resultado(providerId: string, ref: string, title: string, year?: number
  * Lo que el spec prohíbe es «una consulta por fila»; eso se mide contando, no
  * leyendo la sentencia.
  */
-function contarConsultas(db: Database): { readonly db: Database; readonly llamadas: () => number } {
+function contarConsultas(db: SqlDatabase): {
+  readonly db: SqlDatabase
+  readonly llamadas: () => number
+} {
   let llamadas = 0
 
   const envuelta = new Proxy(db, {
@@ -61,7 +63,7 @@ interface Listado {
 }
 
 /** Cierra la base sin lanzar: algún test la cierra por su cuenta. */
-function cerrarBase(db: Database): void {
+function cerrarBase(db: SqlDatabase): void {
   try {
     db.close()
   } catch {
@@ -726,7 +728,7 @@ function sinClasificar(filas: readonly FilaCandidata[]): readonly FilaCandidata[
 }
 
 /** Base temporal con las migraciones al día, para las pruebas del resumen. */
-async function withConocidos<T>(body: (db: Database) => T): Promise<T> {
+async function withConocidos<T>(body: (db: SqlDatabase) => T): Promise<T> {
   const dir = await mkdtemp(join(tmpdir(), 'rona-conocidos-'))
   const db = openDb(join(dir, 'rona.db'))
 

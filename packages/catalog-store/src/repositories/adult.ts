@@ -12,8 +12,7 @@
  * exista un detalle. Ver `0010-adulto.sql`.
  */
 
-import type { Database } from 'bun:sqlite'
-import type { ProviderRef } from '@rona/core'
+import type { ProviderRef, SqlDatabase } from '@rona/core'
 
 /** Lo que devuelve la lectura: la referencia marcada, en columnas. */
 interface MarkRow {
@@ -58,7 +57,7 @@ function sinRepetir(refs: readonly ProviderRef[]): readonly ProviderRef[] {
   return unicas
 }
 
-export function createAdultRepository(db: Database): AdultRepository {
+export function createAdultRepository(db: SqlDatabase): AdultRepository {
   const insert = db.query(
     'INSERT INTO adult_ref (provider_id, provider_ref) VALUES (?, ?) ON CONFLICT DO NOTHING',
   )

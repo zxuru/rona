@@ -1,9 +1,8 @@
-import type { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { AnimeDetail, Episode, ProviderRef, WatchEventInput } from '@rona/core'
+import type { AnimeDetail, Episode, ProviderRef, SqlDatabase, WatchEventInput } from '@rona/core'
 import { openDb } from '../db'
 import { runMigrations } from '../migrations/runner'
 import { createAnimeRepository } from './anime'
@@ -58,7 +57,10 @@ function visionado(animeRef: ProviderRef, numero: number, startedAt: Date): Watc
  * métodos se atan al objeto original porque los de `bun:sqlite` esperan su
  * propio `this`.
  */
-function contarConsultas(db: Database): { readonly db: Database; readonly llamadas: () => number } {
+function contarConsultas(db: SqlDatabase): {
+  readonly db: SqlDatabase
+  readonly llamadas: () => number
+} {
   let llamadas = 0
 
   const envuelta = new Proxy(db, {
@@ -74,7 +76,7 @@ function contarConsultas(db: Database): { readonly db: Database; readonly llamad
 }
 
 interface Store {
-  readonly db: Database
+  readonly db: SqlDatabase
   readonly anime: ReturnType<typeof createAnimeRepository>
   readonly episodios: ReturnType<typeof createEpisodesRepository>
   readonly watch: ReturnType<typeof createWatchRepository>
@@ -85,7 +87,7 @@ interface Store {
 }
 
 /** Cierra la base sin lanzar: algún test la cierra por su cuenta. */
-function cerrarBase(db: Database): void {
+function cerrarBase(db: SqlDatabase): void {
   try {
     db.close()
   } catch {
@@ -689,7 +691,7 @@ describe('todo sobrevive a cerrar y reabrir', () => {
   test('historial, favoritos, vistos y búsquedas siguen ahí después', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'rona-usuario-'))
     const path = join(dir, 'rona.db')
-    const abiertas: Database[] = []
+    const abiertas: SqlDatabase[] = []
 
     try {
       const primera = openDb(path)

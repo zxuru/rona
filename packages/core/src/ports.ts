@@ -51,6 +51,8 @@ export interface SqlStatement<
  * delegando en Bun.
  */
 export interface SqlDatabase {
+  /** La ruta abierta, o `:memory:`. La necesita la copia de seguridad. */
+  readonly filename: string
   query<Row = unknown, Params extends readonly SqlBinding[] = readonly SqlBinding[]>(
     sql: string,
   ): SqlStatement<Row, Params>

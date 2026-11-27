@@ -17,7 +17,7 @@
  * aquí la marca como vista. Son tres listas independientes del usuario.
  */
 
-import type { Database } from 'bun:sqlite'
+import type { SqlDatabase } from '@rona/core'
 import { type AnimeSummary, type ProviderRef, StoreError } from '@rona/core'
 import { clasificacionDe } from './clasificacion'
 import { animeIdOf } from './episodes'
@@ -37,7 +37,7 @@ interface PlanRow {
   readonly created_at: number
 }
 
-export function createPlanToWatchRepository(db: Database) {
+export function createPlanToWatchRepository(db: SqlDatabase) {
   return {
     /** `true` deja la obra pendiente; `false` la quita. Idempotente. */
     setPlanToWatch(ref: ProviderRef, value: boolean): void {

@@ -15,7 +15,7 @@
  * servible», porque un enlace de ayer no se sirve un poco viejo, se pide otra vez.
  */
 
-import type { Database } from 'bun:sqlite'
+import type { SqlDatabase } from '@rona/core'
 import {
   type CacheHit,
   type Episode,
@@ -47,7 +47,7 @@ export interface EpisodePageRepository {
   write(ref: ProviderRef, page: number, value: StoredEpisodePage, now?: number): void
 }
 
-export function createEpisodePageRepository(db: Database): EpisodePageRepository {
+export function createEpisodePageRepository(db: SqlDatabase): EpisodePageRepository {
   const ttlS = TTL_SECONDS.episodePage
   const select = db.query<PageRow, [number, number]>(
     `SELECT episodes_json, has_more, total, fetched_at, ttl_s

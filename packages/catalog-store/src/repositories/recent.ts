@@ -33,8 +33,7 @@
  * escribir y la lectura sólo repite el filtro por si la tabla cambió de manos.
  */
 
-import type { Database } from 'bun:sqlite'
-import type { AnimeSummary } from '@rona/core'
+import type { AnimeSummary, SqlDatabase } from '@rona/core'
 import { clasificacionDeColumnas } from './clasificacion'
 
 interface RecentRow {
@@ -106,7 +105,7 @@ export const ULTIMOS = `
    ORDER BY fetched_at DESC
    LIMIT ?`
 
-export function createRecentRepository(db: Database): RecentRepository {
+export function createRecentRepository(db: SqlDatabase): RecentRepository {
   const select = db.query<RecentRow, [number]>(ULTIMOS)
 
   return {

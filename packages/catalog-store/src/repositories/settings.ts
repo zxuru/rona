@@ -18,14 +18,14 @@
  * así que se puede ver y borrar.
  */
 
-import type { Database } from 'bun:sqlite'
+import type { SqlDatabase } from '@rona/core'
 import type { z } from 'zod'
 
 interface SettingRow {
   readonly value_json: string
 }
 
-export function createSettingsRepository(db: Database) {
+export function createSettingsRepository(db: SqlDatabase) {
   const select = db.query<SettingRow, [string]>('SELECT value_json FROM setting WHERE key = ?')
 
   return {

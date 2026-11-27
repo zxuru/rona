@@ -20,7 +20,7 @@
  *    lista entera necesitaría otra tabla y el contrato no la pide.
  */
 
-import type { Database } from 'bun:sqlite'
+import type { SqlDatabase } from '@rona/core'
 import {
   type ProviderRef,
   StoreError,
@@ -100,7 +100,7 @@ function parseSource(row: StreamRow, ref: ProviderRef, mode: StreamMode): Stream
   return parsed.data
 }
 
-export function createStreamRepository(db: Database, ttlS: number = TTL_SECONDS.stream) {
+export function createStreamRepository(db: SqlDatabase, ttlS: number = TTL_SECONDS.stream) {
   const select = db.query<StreamRow, [number, string]>(
     `SELECT url, kind, quality, subtitles_json, fetched_at, ttl_s
        FROM stream_cache WHERE episode_id = ? AND mode = ?`,

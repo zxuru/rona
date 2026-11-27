@@ -1,9 +1,15 @@
-import type { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { AnimeDetail, Episode, FeedEntry, ProviderRef, SearchResult } from '@rona/core'
+import type {
+  AnimeDetail,
+  Episode,
+  FeedEntry,
+  ProviderRef,
+  SearchResult,
+  SqlDatabase,
+} from '@rona/core'
 import { StoreError } from '@rona/core'
 import { cacheHit, isStale, TTL_SECONDS } from '../cache-policy'
 import { openDb } from '../db'
@@ -51,7 +57,7 @@ function resultado(title: string): SearchResult {
 }
 
 /** Cierra la base sin lanzar: algún test la cierra por su cuenta. */
-function cerrarBase(db: Database): void {
+function cerrarBase(db: SqlDatabase): void {
   try {
     db.close()
   } catch {
@@ -60,7 +66,7 @@ function cerrarBase(db: Database): void {
 }
 
 /** Base en directorio temporal: ningún test toca `$XDG_DATA_HOME`. */
-async function withStore<T>(body: (db: Database) => Promise<T> | T): Promise<T> {
+async function withStore<T>(body: (db: SqlDatabase) => Promise<T> | T): Promise<T> {
   const dir = await mkdtemp(join(tmpdir(), 'rona-repo-'))
   const db = openDb(join(dir, 'rona.db'))
 

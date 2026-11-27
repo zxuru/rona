@@ -12,7 +12,7 @@
  * schema es un error con contexto, no una excepción de parseo.
  */
 
-import type { Database } from 'bun:sqlite'
+import type { SqlDatabase } from '@rona/core'
 import { type CacheHit, type FeedEntry, feedEntrySchema, StoreError } from '@rona/core'
 import { cacheHit, TTL_SECONDS } from '../cache-policy'
 import { recordKnownTitles } from './known-titles'
@@ -29,7 +29,7 @@ export interface FeedRepository {
   write(providerId: string, entries: readonly FeedEntry[], now?: number): void
 }
 
-export function createFeedRepository(db: Database): FeedRepository {
+export function createFeedRepository(db: SqlDatabase): FeedRepository {
   const ttlS = TTL_SECONDS.feed
   const select = db.query<FeedRow, [string]>(
     'SELECT provider_id, results_json, fetched_at, ttl_s FROM feed_cache WHERE provider_id = ?',

@@ -25,7 +25,7 @@
  * proveedor, no una dirección que se pueda servir sin mirar.
  */
 
-import type { Database } from 'bun:sqlite'
+import type { SqlDatabase } from '@rona/core'
 import { httpUrlSchema, type ProviderRef } from '@rona/core'
 
 /**
@@ -45,7 +45,7 @@ interface FilaPortada {
   readonly cover_url: string | null
 }
 
-export function findCoverUrl(db: Database, ref: ProviderRef): string | undefined {
+export function findCoverUrl(db: SqlDatabase, ref: ProviderRef): string | undefined {
   const fila = db.query<FilaPortada, [string, string]>(LISTADOS).get(ref.providerId, ref.value)
 
   if (fila?.cover_url == null) return undefined

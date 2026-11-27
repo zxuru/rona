@@ -7,11 +7,11 @@
  * porque esperar cinco arranques de verdad no prueba nada que no pruebe esto.
  */
 
-import type { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
 import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { SqlDatabase } from '@rona/core'
 import { openDb } from '../db'
 import {
   BACKUP_RETENTION,
@@ -26,7 +26,7 @@ import { listMigrations, runMigrations } from './runner'
 
 const ULTIMA = Math.max(...listMigrations().map((migration) => migration.version))
 
-function cerrar(db: Database): void {
+function cerrar(db: SqlDatabase): void {
   try {
     db.close()
   } catch {
@@ -36,7 +36,7 @@ function cerrar(db: Database): void {
 
 /** Un directorio temporal con una base ya migrada y una fila de progreso. */
 async function conBase<T>(
-  body: (db: Database, dir: string, path: string) => Promise<T> | T,
+  body: (db: SqlDatabase, dir: string, path: string) => Promise<T> | T,
 ): Promise<T> {
   const dir = await mkdtemp(join(tmpdir(), 'rona-backup-'))
 
@@ -56,7 +56,7 @@ async function conBase<T>(
 }
 
 /** Una fila de anime + episodio + visionado, que es lo que hay que no perder. */
-function sembrar(db: Database, positionS = 42): void {
+function sembrar(db: SqlDatabase, positionS = 42): void {
   db.exec(
     "INSERT INTO anime (provider_id, provider_ref, title, fetched_at, ttl_s) VALUES ('fixture', 'aurora', 'Aurora', 0, 0)",
   )

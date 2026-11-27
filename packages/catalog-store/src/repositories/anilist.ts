@@ -14,7 +14,7 @@
  * que una fila de otra forma sea un error visible y no un dato que se cuela.
  */
 
-import type { Database } from 'bun:sqlite'
+import type { SqlDatabase } from '@rona/core'
 import {
   type AniListEntry,
   type AniListImageKind,
@@ -88,7 +88,7 @@ export interface AniListRepository {
   writeImages(media: AniListEntry): void
 }
 
-export function createAniListRepository(db: Database): AniListRepository {
+export function createAniListRepository(db: SqlDatabase): AniListRepository {
   const selectMedia = db.query<MediaRow, [string]>(
     'SELECT title_key, media_json, fetched_at, ttl_s FROM anilist_media WHERE title_key = ?',
   )

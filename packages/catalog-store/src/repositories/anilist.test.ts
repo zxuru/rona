@@ -8,11 +8,11 @@
  * carga de la home lo que ya sabe que no existe.
  */
 
-import type { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { SqlDatabase } from '@rona/core'
 import {
   type AniListEntry,
   anilistAiringEntrySchema,
@@ -60,7 +60,7 @@ function entrada(overrides: Partial<AniListEntry> = {}): AniListEntry {
  * **antes** de la migración que se mide, escribir la fila antigua y aplicar
  * después lo que falta.
  */
-async function withDb<T>(body: (db: Database) => T, hasta?: number): Promise<T> {
+async function withDb<T>(body: (db: SqlDatabase) => T, hasta?: number): Promise<T> {
   const dir = await mkdtemp(join(tmpdir(), 'rona-anilist-'))
   const db = openDb(join(dir, 'rona.db'))
 
@@ -248,7 +248,7 @@ describe('el relleno de las imágenes ya emparejadas', () => {
   const ANTES = (RELLENO?.version ?? 0) - 1
 
   /** Una obra emparejada, escrita como la escribía la versión anterior. */
-  function emparejar(db: Database, media: AniListEntry | null, clave = 'kimetsu'): void {
+  function emparejar(db: SqlDatabase, media: AniListEntry | null, clave = 'kimetsu'): void {
     db.query(
       'INSERT INTO anilist_media (title_key, media_json, fetched_at, ttl_s) VALUES (?, ?, ?, ?)',
     ).run(clave, media === null ? null : JSON.stringify(media), 1_000, TTL_SECONDS.anilistMedia)

@@ -8,7 +8,7 @@
  * un `insert` que falla por clave duplicada convertiría eso en un error.
  */
 
-import type { Database } from 'bun:sqlite'
+import type { SqlDatabase } from '@rona/core'
 import { type AnimeSummary, type ProviderRef, StoreError } from '@rona/core'
 import { clasificacionDe } from './clasificacion'
 import { animeIdOf } from './episodes'
@@ -22,7 +22,7 @@ interface FavoriteRow {
   readonly raw_json: string | null
 }
 
-export function createFavoritesRepository(db: Database) {
+export function createFavoritesRepository(db: SqlDatabase) {
   return {
     /** `true` deja el título en favoritos; `false` lo saca. Idempotente. */
     setFavorite(ref: ProviderRef, value: boolean): void {

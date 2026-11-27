@@ -16,7 +16,6 @@
  * error de «base cerrada» en un sitio que no tiene nada que ver.
  */
 
-import type { Database } from 'bun:sqlite'
 import type {
   AniListEntry,
   AniListImageKind,
@@ -31,6 +30,7 @@ import type {
   SearchRecord,
   SearchResult,
   SkipInterval,
+  SqlDatabase,
   StreamMode,
   StreamRequest,
   StreamSource,
@@ -372,7 +372,10 @@ export interface CatalogStore {
   close(): Promise<void>
 }
 
-export function createCatalogStore(db: Database, options: CatalogStoreOptions = {}): CatalogStore {
+export function createCatalogStore(
+  db: SqlDatabase,
+  options: CatalogStoreOptions = {},
+): CatalogStore {
   const queue = options.queue ?? createWriteQueue()
   const ahora = options.now ?? Date.now
 

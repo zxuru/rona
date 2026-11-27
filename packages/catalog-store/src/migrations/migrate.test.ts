@@ -8,11 +8,11 @@
  * más nueva que el binario no se toca.
  */
 
-import type { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
 import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { SqlDatabase } from '@rona/core'
 import { openDb } from '../db'
 import { listBackups, verifyDatabase } from './backup'
 import { type MigrateDatabaseOptions, migrateDatabase } from './migrate'
@@ -21,7 +21,7 @@ import { listMigrations, type MigrationFile, runMigrations, schemaVersion } from
 const REALES = listMigrations()
 const ULTIMA = Math.max(...REALES.map((migration) => migration.version))
 
-function cerrar(db: Database): void {
+function cerrar(db: SqlDatabase): void {
   try {
     db.close()
   } catch {
@@ -56,7 +56,7 @@ async function conBase<T>(
   }
 }
 
-function sembrar(db: Database): void {
+function sembrar(db: SqlDatabase): void {
   const existeAnime = db.query('SELECT id FROM anime WHERE provider_ref = ?').get('aurora')
   if (existeAnime === null) {
     db.exec(

@@ -15,8 +15,7 @@
  * tablas sí, la caché no— es inofensivo, pero no hay razón para elegir.
  */
 
-import type { Database } from 'bun:sqlite'
-import type { TitleKind } from '@rona/core'
+import type { SqlDatabase, TitleKind } from '@rona/core'
 
 /**
  * Lo mínimo que necesita una entrada para dejar su título —y su portada—
@@ -48,7 +47,7 @@ export interface EntradaConocida {
  * (`httpUrlSchema` en `findCoverUrl`).
  */
 export function recordKnownTitles(
-  db: Database,
+  db: SqlDatabase,
   providerId: string,
   entries: readonly EntradaConocida[],
   now: number,

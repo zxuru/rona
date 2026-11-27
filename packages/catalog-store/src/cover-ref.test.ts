@@ -1,9 +1,8 @@
-import type { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { ProviderRef, SearchResult } from '@rona/core'
+import type { ProviderRef, SearchResult, SqlDatabase } from '@rona/core'
 import { findCoverUrl } from './cover-ref'
 import { openDb } from './db'
 import { runMigrations } from './migrations/runner'
@@ -33,7 +32,7 @@ function resultado(titulo: string, overrides: Partial<SearchResult> = {}): Searc
 }
 
 /** Cierra la base sin lanzar: algún test la cierra por su cuenta. */
-function cerrarBase(db: Database): void {
+function cerrarBase(db: SqlDatabase): void {
   try {
     db.close()
   } catch {
@@ -41,7 +40,7 @@ function cerrarBase(db: Database): void {
   }
 }
 
-async function withDb<T>(body: (db: Database) => T): Promise<T> {
+async function withDb<T>(body: (db: SqlDatabase) => T): Promise<T> {
   const dir = await mkdtemp(join(tmpdir(), 'rona-portada-'))
   const db = openDb(join(dir, 'rona.db'))
 

@@ -1,9 +1,9 @@
-import type { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import type { SqlDatabase } from '@rona/core'
 import { BUSY_TIMEOUT_MS, openDb } from './db'
 import {
   listMigrations,
@@ -62,7 +62,7 @@ const ULTIMA = Math.max(...VERSIONES)
  *
  * Algún test cierra la suya por su cuenta, y cerrar dos veces no es un fallo.
  */
-function cerrarBase(db: Database): void {
+function cerrarBase(db: SqlDatabase): void {
   try {
     db.close()
   } catch {
@@ -70,7 +70,7 @@ function cerrarBase(db: Database): void {
   }
 }
 
-async function withDb<T>(body: (db: Database, path: string) => Promise<T> | T): Promise<T> {
+async function withDb<T>(body: (db: SqlDatabase, path: string) => Promise<T> | T): Promise<T> {
   const dir = await mkdtemp(join(tmpdir(), 'rona-store-'))
   const path = join(dir, 'rona.db')
   const db = openDb(path)
@@ -87,14 +87,14 @@ async function withDb<T>(body: (db: Database, path: string) => Promise<T> | T): 
   }
 }
 
-function indexNames(db: Database, table: string): readonly string[] {
+function indexNames(db: SqlDatabase, table: string): readonly string[] {
   return db
     .query<{ name: string }, []>(`PRAGMA index_list('${table}')`)
     .all()
     .map((fila) => fila.name)
 }
 
-function tableNames(db: Database): readonly string[] {
+function tableNames(db: SqlDatabase): readonly string[] {
   const rows = db
     .query(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
@@ -104,19 +104,19 @@ function tableNames(db: Database): readonly string[] {
   return rows.map((row) => String((row as { name: unknown }).name))
 }
 
-function columnNames(db: Database, table: string): readonly string[] {
+function columnNames(db: SqlDatabase, table: string): readonly string[] {
   const rows = db.query(`SELECT name FROM pragma_table_info('${table}')`).all()
 
   return rows.map((row) => String((row as { name: unknown }).name))
 }
 
-function pragmaNumber(db: Database, name: string): number {
+function pragmaNumber(db: SqlDatabase, name: string): number {
   const row = db.query(`PRAGMA ${name}`).get()
 
   return Number(Object.values(row ?? {})[0] ?? -1)
 }
 
-function pragmaText(db: Database, name: string): string {
+function pragmaText(db: SqlDatabase, name: string): string {
   const row = db.query(`PRAGMA ${name}`).get()
 
   return String(Object.values(row ?? {})[0] ?? '')
@@ -428,7 +428,7 @@ describe('segunda ejecución', () => {
   test('cerrar y reabrir no vuelve a aplicar nada', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'rona-store-'))
     const path = join(dir, 'rona.db')
-    const abiertas: Database[] = []
+    const abiertas: SqlDatabase[] = []
 
     try {
       const primera = openDb(path)

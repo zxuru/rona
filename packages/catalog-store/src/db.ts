@@ -18,6 +18,7 @@
  */
 
 import { Database } from 'bun:sqlite'
+import type { SqlBinding, SqlDatabase } from '@rona/core'
 
 /** Milisegundos que una conexión espera a que se libere el bloqueo. */
 export const BUSY_TIMEOUT_MS = 5000
@@ -27,9 +28,11 @@ export const BUSY_TIMEOUT_MS = 5000
  *
  * Los demás paquetes lo importan de aquí en lugar de importar el módulo de
  * SQLite de Bun: este paquete es su único dueño, y hay un test que recorre todos
- * los paquetes para comprobar que nadie más lo nombra.
+ * los paquetes para comprobar que nadie más lo nombra. El tipo es el puerto de
+ * `core`, no el de Bun: el día que la cáscara móvil abra la base con Rust, los
+ * repositorios no cambian.
  */
-export type StoreConnection = Database
+export type StoreConnection = SqlDatabase
 
 /**
  * Abre la base en la ruta indicada, creándola si no existe.
@@ -41,12 +44,51 @@ export type StoreConnection = Database
  * aplicación pueda recuperarse con una alternativa. Falla, y quien arranca lo
  * cuenta.
  */
-export function openDb(path: string): Database {
+export function openDb(path: string): SqlDatabase {
   const db = new Database(path, { create: true })
 
   db.exec('PRAGMA journal_mode = WAL')
   db.exec('PRAGMA foreign_keys = ON')
   db.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`)
 
-  return db
+  return wrapDatabase(db)
+}
+
+/**
+ * Envuelve una conexión de Bun en el puerto.
+ *
+ * Se exporta para la verificación de copias, que abre en sólo lectura y no debe
+ * pasar por los `PRAGMA` de escritura de `openDb`.
+ */
+export function wrapDatabase(db: Database): SqlDatabase {
+  /*
+    El adaptador traduce el puerto al API de Bun.
+
+    No se puede devolver `Database` directamente: su `query` acepta una unión de
+    tuplas de parámetros que no es asignable al contrato genérico, y el puerto
+    tiene que poder implementarlo también el comando SQLite de Android. La
+    traducción es una capa de tres métodos; lo que se prepara y se ejecuta sigue
+    siendo la misma sentencia de Bun.
+  */
+  return {
+    filename: db.filename,
+    query<Row = unknown, Params extends readonly SqlBinding[] = readonly SqlBinding[]>(
+      sql: string,
+    ) {
+      const statement = db.query<Row, SqlBinding[]>(sql)
+
+      return {
+        get: (...params: Params) => statement.get(...params),
+        all: (...params: Params) => statement.all(...params),
+        run: (...params: Params) => statement.run(...params),
+      }
+    },
+    exec: (sql) => {
+      db.exec(sql)
+    },
+    transaction: <T>(fn: () => T) => db.transaction(fn),
+    close: () => {
+      db.close()
+    },
+  }
 }

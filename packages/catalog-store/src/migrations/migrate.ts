@@ -23,7 +23,7 @@
  * ahí no hay nada que decidir: sin copia no se migra.
  */
 
-import type { Database } from 'bun:sqlite'
+import type { SqlDatabase } from '@rona/core'
 import { openDb } from '../db'
 import { backupDatabase, restoreBackup, verifyDatabase } from './backup'
 import {
@@ -52,7 +52,7 @@ export interface MigrateDatabaseOptions {
     readonly retention?: number
   }
   /** Apertura de la base, inyectable para poder contar aperturas en un test. */
-  readonly open?: (path: string) => Database
+  readonly open?: (path: string) => SqlDatabase
   /** Reloj de las copias, inyectable para probar la rotación. */
   readonly now?: () => Date
 }
@@ -97,11 +97,12 @@ export function migrateDatabase(options: MigrateDatabaseOptions): MigrateDatabas
   )
   const ultima = migrations.length === 0 ? 0 : (migrations[migrations.length - 1]?.version ?? 0)
 
-  let db: Database | undefined = abrir(options.dbPath)
+  const db: SqlDatabase = abrir(options.dbPath)
+  let abierta = true
 
-  /** Cierra la conexión y marca el hueco: se llama antes de tocar el archivo. */
+  /** Cierra la conexión una sola vez: se llama antes de tocar el archivo. */
   const cerrar = (): void => {
-    if (db === undefined) return
+    if (!abierta) return
 
     try {
       db.close()
@@ -109,7 +110,7 @@ export function migrateDatabase(options: MigrateDatabaseOptions): MigrateDatabas
       // Cerrar dos veces no es un fallo que este módulo tenga que contar.
     }
 
-    db = undefined
+    abierta = false
   }
 
   try {

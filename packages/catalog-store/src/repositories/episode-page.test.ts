@@ -1,9 +1,8 @@
-import type { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { AnimeDetail, Episode, ProviderRef } from '@rona/core'
+import type { AnimeDetail, Episode, ProviderRef, SqlDatabase } from '@rona/core'
 import { TTL_SECONDS } from '../cache-policy'
 import { openDb } from '../db'
 import { runMigrations } from '../migrations/runner'
@@ -28,7 +27,7 @@ function episodio(numero: number): Episode {
 }
 
 /** Cierra la base sin lanzar: algún test la cierra por su cuenta. */
-function cerrarBase(db: Database): void {
+function cerrarBase(db: SqlDatabase): void {
   try {
     db.close()
   } catch {
@@ -37,7 +36,7 @@ function cerrarBase(db: Database): void {
 }
 
 /** Base temporal con el título ya escrito, que es lo que la página necesita. */
-async function withDb<T>(body: (db: Database) => Promise<T> | T): Promise<T> {
+async function withDb<T>(body: (db: SqlDatabase) => Promise<T> | T): Promise<T> {
   const dir = await mkdtemp(join(tmpdir(), 'rona-episode-page-'))
   const path = join(dir, 'rona.db')
   const db = openDb(path)

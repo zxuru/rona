@@ -1,9 +1,8 @@
-import type { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { AnimeDetail, ProviderRef } from '@rona/core'
+import type { AnimeDetail, ProviderRef, SqlDatabase } from '@rona/core'
 import { openDb } from './db'
 import { runMigrations } from './migrations/runner'
 import { createAnimeRepository } from './repositories/anime'
@@ -28,7 +27,7 @@ async function hastaTerminar(revalidator: { running(): number; queued(): readonl
 }
 
 /** Cierra la base sin lanzar: algún test la cierra por su cuenta. */
-function cerrarBase(db: Database): void {
+function cerrarBase(db: SqlDatabase): void {
   try {
     db.close()
   } catch {
@@ -36,7 +35,7 @@ function cerrarBase(db: Database): void {
   }
 }
 
-async function withDb<T>(body: (db: Database) => Promise<T> | T): Promise<T> {
+async function withDb<T>(body: (db: SqlDatabase) => Promise<T> | T): Promise<T> {
   const dir = await mkdtemp(join(tmpdir(), 'rona-reval-'))
   const db = openDb(join(dir, 'rona.db'))
 

@@ -15,9 +15,9 @@
  * migraciones lo causó obliga a mirarlas todas.
  */
 
-import type { Database } from 'bun:sqlite'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import type { SqlDatabase } from '@rona/core'
 import { StoreError } from '@rona/core'
 
 /** Nombre de archivo de una migración: cuatro dígitos, guion y nombre. */
@@ -126,14 +126,14 @@ export function listMigrations(directory: string = DEFAULT_DIR): readonly Migrat
   return encontradas
 }
 
-function createVersionTable(db: Database): void {
+function createVersionTable(db: SqlDatabase): void {
   db.exec(
     'CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)',
   )
 }
 
 /** Versión aplicada más alta, o 0 si no hay ninguna. */
-export function schemaVersion(db: Database): number {
+export function schemaVersion(db: SqlDatabase): number {
   createVersionTable(db)
   const row = db.query('SELECT MAX(version) AS version FROM schema_version').get()
 
@@ -147,7 +147,7 @@ export function schemaVersion(db: Database): number {
  * un `.sql` roto en el repositorio.
  */
 export function runMigrations(
-  db: Database,
+  db: SqlDatabase,
   migrations: readonly MigrationFile[] = listMigrations(),
 ): MigrationReport {
   const applied: number[] = []

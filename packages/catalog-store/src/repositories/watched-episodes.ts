@@ -17,7 +17,7 @@
  * día que haya marca manual —fuera de esta entrega— tampoco se perderá.
  */
 
-import type { Database } from 'bun:sqlite'
+import type { SqlDatabase } from '@rona/core'
 import { isFinished, modeSchema, type ProviderRef, StoreError, watchedRatio } from '@rona/core'
 import type { WatchedEpisode } from '@rona/core/models'
 
@@ -30,7 +30,7 @@ interface WatchedRow {
   readonly finished: number
 }
 
-export function createWatchedEpisodesRepository(db: Database) {
+export function createWatchedEpisodesRepository(db: SqlDatabase) {
   /**
    * El visionado más avanzado de cada episodio, de mayor a menor.
    *

@@ -1,9 +1,15 @@
-import type { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { AniListEntry, AnimeDetail, Episode, ProviderRef, WatchEventInput } from '@rona/core'
+import type {
+  AniListEntry,
+  AnimeDetail,
+  Episode,
+  ProviderRef,
+  SqlDatabase,
+  WatchEventInput,
+} from '@rona/core'
 import { z } from 'zod'
 import { TTL_SECONDS } from './cache-policy'
 import { openDb } from './db'
@@ -69,7 +75,7 @@ function visionado(ref: ProviderRef, numero = 1): WatchEventInput {
 }
 
 /** Cierra la base sin lanzar: algún test la cierra por su cuenta. */
-function cerrarBase(db: Database): void {
+function cerrarBase(db: SqlDatabase): void {
   try {
     db.close()
   } catch {
