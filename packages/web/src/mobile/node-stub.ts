@@ -56,6 +56,7 @@ export const connect = (..._args: unknown[]) => ausente('connect')
 export const createConnection = (..._args: unknown[]) => ausente('createConnection')
 
 export const createHash = (..._args: unknown[]) => ausente('createHash')
+export const createDecipheriv = (..._args: unknown[]) => ausente('createDecipheriv')
 export const randomBytes = (..._args: unknown[]) => ausente('randomBytes')
 export const timingSafeEqual = (..._args: unknown[]) => ausente('timingSafeEqual')
 export const randomUUID = (..._args: unknown[]) => ausente('randomUUID')

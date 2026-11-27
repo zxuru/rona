@@ -16,6 +16,7 @@
  *    alta de proveedores en el móvil; el informe se construye en memoria.
  */
 
+import { proveedores as proveedoresDelBuild } from 'virtual:rona-providers'
 import { runMigrations } from '@rona/catalog-store/migrations/apply'
 import type { Features } from '@rona/core/capabilities'
 import { resolveFeatures } from '@rona/core/capabilities'
@@ -23,13 +24,29 @@ import { createFixtureProvider } from '@rona/providers-fixture'
 import type { PluginReport } from '@rona/server/app'
 import { createApp } from '@rona/server/app'
 import { createContainer } from '@rona/server/container'
+import { Buffer as BufferDelNavegador } from 'buffer'
 import initSqlJs from 'sql.js'
 import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url'
 import versionDelProducto from '../../../package.json'
 import { migracionesDelBundle } from './migraciones'
 import { escribirVolcado, leerVolcado } from './persistencia'
-import { fetchDelNavegador, resolverDelNavegador } from './red'
+import {
+  cargarRedNativa,
+  fabricaDeRedDePlugins,
+  fetchDeLaCascara,
+  resolverDelNavegador,
+} from './red'
 import { wrapSqlJs } from './sql'
+
+/*
+  `Buffer` no existe en el WebView y algunos proveedores del paquete lo usan
+  para decodificar un base64 (cuevana3). El polyfill de Node es pequeño y evita
+  reescribir el proveedor: la alternativa era un `Buffer is not defined` en la
+  búsqueda, que es justo lo que dejaba al usuario sin contenido.
+*/
+if (typeof (globalThis as { Buffer?: unknown }).Buffer === 'undefined') {
+  Object.defineProperty(globalThis, 'Buffer', { value: BufferDelNavegador, configurable: true })
+}
 
 /** El origen que la app finge para sus propias peticiones. */
 const ORIGEN = 'http://127.0.0.1:7717'
@@ -49,19 +66,21 @@ export interface MobileRuntime {
   readonly fetch: (input: string, init: RequestInit) => Promise<Response>
   /** Convierte una ruta de imagen de la API en un `blob:`. */
   readonly loadResource: (path: string) => Promise<string>
+  /** Convierte una ruta de medio (MP4) en un `blob:` que el `<video>` abra. */
+  readonly loadMedia: (path: string) => Promise<string>
   /** Vuelca lo pendiente y cierra la base. */
   readonly dispose: () => Promise<void>
   readonly features: Features
 }
 
-/** Los proveedores que viajan en el build. */
+/** Los proveedores que viajan en el build, con el de prueba si no hay ninguno. */
 function proveedoresIncluidos(): PluginReport {
-  const proveedor = createFixtureProvider()
+  const activos =
+    proveedoresDelBuild.length > 0
+      ? proveedoresDelBuild.map((entrada) => ({ provider: entrada.provider, file: entrada.file }))
+      : [{ provider: createFixtureProvider(), file: 'proveedores/fixture.js' }]
 
-  return {
-    active: [{ provider: proveedor, file: 'proveedores/fixture.js' }],
-    rejected: [],
-  }
+  return { active: activos, rejected: [] }
 }
 
 async function abrirBase(): Promise<{
@@ -121,8 +140,14 @@ export async function createMobileRuntime(): Promise<MobileRuntime> {
   const { db, cerrar, volcar } = await abrirBase()
   runMigrations(db, migracionesDelBundle())
 
+  await cargarRedNativa()
+  const red = fetchDeLaCascara()
+  const redDePlugins = fabricaDeRedDePlugins()
   const features = resolveFeatures('mobile')
-  const container = createContainer({ db })
+  const container = createContainer({
+    db,
+    ...(redDePlugins === undefined ? {} : { pluginFetch: redDePlugins }),
+  })
   const plugins = proveedoresIncluidos()
 
   const app = createApp({
@@ -135,11 +160,11 @@ export async function createMobileRuntime(): Promise<MobileRuntime> {
     inProcess: true,
     container,
     plugins,
-    anilistFetchImpl: fetchDelNavegador,
+    anilistFetchImpl: red,
     anilistResolver: resolverDelNavegador,
-    aniskipFetchImpl: fetchDelNavegador,
+    aniskipFetchImpl: red,
     aniskipResolver: resolverDelNavegador,
-    streamFetchImpl: fetchDelNavegador,
+    streamFetchImpl: red,
     streamResolver: resolverDelNavegador,
   })
 
@@ -214,5 +239,18 @@ export async function createMobileRuntime(): Promise<MobileRuntime> {
     await cerrar()
   }
 
-  return { fetch: transport, loadResource, dispose, features }
+  /**
+   * Un MP4 directo, por el transporte y convertido en `blob:`.
+   *
+   * No se cachea: un episodio puede pesar cientos de megabytes y quedarse con él
+   * en memoria después de cambiar de fuente es peor que volver a pedirlo.
+   */
+  const loadMedia = async (path: string): Promise<string> => {
+    const respuesta = await transport(path, {})
+    if (!respuesta.ok) throw new Error(`el medio ${path} respondió ${respuesta.status}`)
+
+    return URL.createObjectURL(await respuesta.blob())
+  }
+
+  return { fetch: transport, loadResource, loadMedia, dispose, features }
 }

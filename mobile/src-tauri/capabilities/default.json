@@ -1,8 +1,14 @@
 {
   "$schema": "../gen/schemas/mobile-schema.json",
   "identifier": "mobile",
-  "description": "La ventana de RoNa en Android, iOS y TV. Sin plugins: la superficie de IPC empieza cerrada y se abre cuando exista un adaptador que lo justifique.",
+  "description": "La ventana de RoNa en Android, iOS y TV. La única superficie nativa es HTTP: los proveedores piden páginas que no mandan CORS y el WebView no puede leerlas por su cuenta.",
   "platforms": ["android", "iOS"],
   "windows": ["main"],
-  "permissions": ["core:default"]
+  "permissions": [
+    "core:default",
+    {
+      "identifier": "http:default",
+      "allow": [{ "url": "https://**" }, { "url": "http://**" }]
+    }
+  ]
 }

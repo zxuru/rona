@@ -12,6 +12,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { mediaLoader } from '../../api/media'
 import {
   announcement,
   clampVolume,
@@ -255,7 +256,12 @@ export async function attachHls(options: AttachHlsOptions): Promise<HlsHandle | 
   }
 
   try {
-    const { default: Hls } = await import('hls.js')
+    const moduloHls = await import('hls.js')
+    const Hls = moduloHls.default
+    // El cargador de hls.js que usa `fetch` en vez de XHR. Es el que permite que
+    // el WebView móvil redirija listas y segmentos al transporte en proceso; en
+    // escritorio hace las mismas peticiones al servidor local.
+    const FetchLoader = moduloHls.FetchLoader
 
     if (!sigueVivo()) return sinMedio
 
@@ -284,6 +290,7 @@ export async function attachHls(options: AttachHlsOptions): Promise<HlsHandle | 
      * puede convertirse en un bucle infinito de peticiones.
      */
     const hls = new Hls({
+      ...(FetchLoader === undefined ? {} : { loader: FetchLoader }),
       enableWorker: true,
       fragLoadPolicy: {
         default: {
@@ -541,6 +548,8 @@ export function usePlayer(source: UsePlayerOptions): PlayerHandle {
     if (video === null) return
 
     let vivo = true
+    /** El `blob:` de una fuente directa, para liberarlo al cambiar de episodio. */
+    let blobDeLaFuente: string | undefined
 
     // Cada fuente empieza de cero. Sin esto, cambiar de subtitulado a doblado
     // —o reintentar— dejaba el estado de la fuente anterior y la espera de la
@@ -617,7 +626,39 @@ export function usePlayer(source: UsePlayerOptions): PlayerHandle {
         hls.current = resultado
       })
     } else {
-      video.src = source.url
+      /*
+        Un MP4 directo. En escritorio el `<video>` pide `/stream/:ticket` al
+        servidor; en el WebView no hay servidor detrás del origen, así que se
+        pide por el transporte y se reproduce como `blob:`.
+      */
+      const cargar = mediaLoader()
+      if (cargar === undefined) {
+        video.src = source.url
+      } else {
+        void cargar(source.url)
+          .then((resuelta) => {
+            if (!vivo) {
+              URL.revokeObjectURL(resuelta)
+
+              return
+            }
+
+            blobDeLaFuente = resuelta
+            video.src = resuelta
+            video.load()
+          })
+          .catch((cause: unknown) => {
+            if (!vivo) return
+
+            setState((previo) =>
+              anunciar(previo, {
+                error: `no se pudo cargar el medio: ${cause instanceof Error ? cause.message : String(cause)}`,
+                retryable: true,
+                loading: false,
+              }),
+            )
+          })
+      }
     }
 
     // La velocidad preferida se aplica a cada fuente: el elemento puede
@@ -766,6 +807,10 @@ export function usePlayer(source: UsePlayerOptions): PlayerHandle {
 
       hls.current?.destroy()
       hls.current = undefined
+      if (blobDeLaFuente !== undefined) {
+        URL.revokeObjectURL(blobDeLaFuente)
+        blobDeLaFuente = undefined
+      }
     }
     // Sólo la fuente: los avisos y la posición de reanudación van en referencias
     // y no vuelven a montar el medio. Ver la nota de `avisos` y la de
