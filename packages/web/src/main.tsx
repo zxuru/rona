@@ -9,6 +9,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './app'
+import { CapabilitiesProvider } from './capabilities'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { createBrowserHistory, HistoryProvider } from './router'
 // Las hojas de driver.js van primero: traen `all: unset` y colores fijos, y las
@@ -30,9 +31,17 @@ createRoot(container).render(
       recargar, no en un documento en blanco.
     */}
     <ErrorBoundary>
-      <HistoryProvider history={createBrowserHistory()}>
-        <App />
-      </HistoryProvider>
+      {/*
+        Las capacidades van por fuera del historial: no dependen de la ruta y una
+        pantalla nueva las hereda sin pedirlas. En escritorio el global no existe
+        y el proveedor cae en el valor de siempre; una cáscara móvil lo escribe
+        antes de montar.
+      */}
+      <CapabilitiesProvider>
+        <HistoryProvider history={createBrowserHistory()}>
+          <App />
+        </HistoryProvider>
+      </CapabilitiesProvider>
     </ErrorBoundary>
   </StrictMode>,
 )
