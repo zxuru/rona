@@ -39,6 +39,7 @@ import {
   enrichmentResponseSchema,
   errorResponseSchema,
   kindOfFormat,
+  sha256Hex,
 } from '@rona/core'
 import {
   type FetchLike,
@@ -501,7 +502,7 @@ export function registerAniListRoutes(app: Hono, options: AniListRoutesOptions):
       return c.json(errorResponseSchema.parse({ error: `no hay imagen ${kind} para ${id}` }), 404)
     }
 
-    const etag = imageEtag(kind, id)
+    const etag = await imageEtag(kind, id)
     if (c.req.header('if-none-match') === etag) return c.body(null, 304)
 
     const respuesta = await proxyBytes({
@@ -532,8 +533,8 @@ export function registerAniListRoutes(app: Hono, options: AniListRoutesOptions):
 export const IMAGE_MAX_AGE_S = 604800
 
 /** El ETag de una imagen, derivado de su referencia y no de su dirección. */
-export function imageEtag(kind: string, id: number): string {
-  const hash = new Bun.CryptoHasher('sha256').update(`${kind}\u0000${id}`).digest('hex')
+export async function imageEtag(kind: string, id: number): Promise<string> {
+  const hash = await sha256Hex(`${kind}\u0000${id}`)
 
   return `"${hash.slice(0, 16)}"`
 }

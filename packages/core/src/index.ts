@@ -236,6 +236,7 @@ export {
   StoreError,
   UpstreamError,
 } from './errors'
+export { sha256Hex } from './hash'
 export {
   CATALOGS,
   DEFAULT_LOCALE,

@@ -22,7 +22,7 @@
  * `encodeURIComponent`; sin escapar, la ruta da 404 (medido con Hono al auditar).
  */
 
-import { errorResponseSchema } from '@rona/core'
+import { errorResponseSchema, sha256Hex } from '@rona/core'
 import {
   type FetchLike,
   MAX_COVER_BYTES,
@@ -54,8 +54,8 @@ export interface CoverRouteOptions {
  * tener forma de ascenso (`..%2F..%2F`), y ahí no hay recorrido posible sólo
  * mientras nadie la use como ruta.
  */
-export function coverEtag(providerId: string, ref: string): string {
-  const hash = new Bun.CryptoHasher('sha256').update(`${providerId}\u0000${ref}`).digest('hex')
+export async function coverEtag(providerId: string, ref: string): Promise<string> {
+  const hash = await sha256Hex(`${providerId}\u0000${ref}`)
 
   return `"${hash.slice(0, 16)}"`
 }
@@ -83,7 +83,7 @@ export function registerCoverRoute(app: Hono, options: CoverRouteOptions): void 
       )
     }
 
-    const etag = coverEtag(providerId, ref)
+    const etag = await coverEtag(providerId, ref)
     if (c.req.header('if-none-match') === etag) {
       return c.body(null, 304)
     }
