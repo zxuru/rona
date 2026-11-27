@@ -24,6 +24,7 @@ import { DEFAULT_LOCALE } from '@rona/core/i18n'
 import type { AnimeDetail } from '@rona/core/models'
 import { Fragment, type ReactNode, useState } from 'react'
 import { FALLO_SIN_CAUSA } from '../../api/fallo'
+import { useFeature } from '../../capabilities'
 import { Cover } from '../../components/Cover'
 import { t } from '../../i18n'
 import { detailTitleParts, useDocumentTitle } from '../../lib/document-title'
@@ -416,6 +417,7 @@ export function DetailPage(props: DetailPageProps): ReactNode {
     y no inventa ninguna.
   */
   const consulta = consultaDeLaFicha(usePath())
+  const descargas = useFeature('downloads')
   const {
     detail,
     related,
@@ -521,7 +523,6 @@ export function DetailPage(props: DetailPageProps): ReactNode {
 
   const modos = modesFor(capabilities)
   const modo = chosenMode(modos, preferido)
-  const descargas = capabilities.features.downloads
 
   /**
    * El título es una película.
