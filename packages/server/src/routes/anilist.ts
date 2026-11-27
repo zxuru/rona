@@ -62,6 +62,22 @@ import { adultContentOf } from './settings'
 
 /** La ventana por defecto de la parrilla, en días. */
 export const DEFAULT_AIRING_DAYS = 7
+
+/**
+ * Lo que la vitrina espera a AniList antes de servir la fila vacía.
+ *
+ * La home pide el top, la parrilla y lo recién emitido de golpe. Sin tope, una
+ * respuesta lenta o un 429 con `Retry-After` largo dejan el inicio en «cargando»
+ * aunque las demás filas ya tengan contenido: el `Promise.allSettled` no cierra
+ * hasta que la última lectura termina. Seis segundos es más que el viaje normal
+ * y menos de lo que tarda en notarse que AniList no está.
+ */
+export const DISCOVER_TIMEOUT_MS = 6000
+
+/** La señal de la petición, con el tope de la vitrina. */
+function senalDeVitrina(signal: AbortSignal): AbortSignal {
+  return AbortSignal.any([signal, AbortSignal.timeout(DISCOVER_TIMEOUT_MS)])
+}
 /** El techo: más de un mes no es una parrilla, es un catálogo. */
 export const MAX_AIRING_DAYS = 31
 /** Los días pedidos, saneados: un valor sin sentido es una petición sin preferencia. */
@@ -262,7 +278,11 @@ export function registerAniListRoutes(app: Hono, options: AniListRoutesOptions):
     if (!pedido.ok) return c.json(errorResponseSchema.parse({ error: pedido.error }), 400)
 
     const conAdultos = await adultContentOf(options.container.store)
-    const resultado = await options.catalog.top(pedido.filtro.format, conAdultos, c.req.raw.signal)
+    const resultado = await options.catalog.top(
+      pedido.filtro.format,
+      conAdultos,
+      senalDeVitrina(c.req.raw.signal),
+    )
     if (!resultado.ok) return c.json(discoverResponseSchema.parse({ items: [] }))
 
     const visibles = sinAdultos(resultado.value, conAdultos, (entrada) => entrada.adult)
@@ -280,7 +300,7 @@ export function registerAniListRoutes(app: Hono, options: AniListRoutesOptions):
     const resultado = await options.catalog.airing(
       pedido.filtro.format,
       airingDays(c.req.query('days')),
-      c.req.raw.signal,
+      senalDeVitrina(c.req.raw.signal),
     )
     if (!resultado.ok) {
       return c.json(airingResponseSchema.parse({ items: [], unavailable: true }))
@@ -303,7 +323,7 @@ export function registerAniListRoutes(app: Hono, options: AniListRoutesOptions):
     const resultado = await options.catalog.recent(
       pedido.filtro.format,
       conAdultos,
-      c.req.raw.signal,
+      senalDeVitrina(c.req.raw.signal),
     )
     if (!resultado.ok) {
       return c.json(airingResponseSchema.parse({ items: [], unavailable: true }))

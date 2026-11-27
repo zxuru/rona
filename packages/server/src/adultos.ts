@@ -27,6 +27,17 @@ import type { ServerContainer } from './container'
 export const MARGEN_DE_VERIFICACION = 8
 
 /**
+ * Lo que la home espera a AniList para saber qué es para adultos.
+ *
+ * La verificación es una mejora, no un requisito para pintar: si AniList no
+ * contesta a tiempo, la pieza se sirve sin verificar y la fila carga. Sin este
+ * tope, treinta emparejamientos con el presupuesto de AniList dejaban el inicio
+ * en «cargando» durante minutos —medido con proveedores reales—. El riesgo de
+ * servir algo sin verificar ya está declarado en `SECURITY.md`.
+ */
+export const VERIFICACION_TIMEOUT_MS = 3000
+
+/**
  * El tope de verificación de una fila que no tiene tope propio.
  *
  * Las tendencias sirven lo que la fuente publica, y la caché del feed guarda hasta
@@ -90,14 +101,18 @@ export async function adultosDeLaFila(
   const porVerificar = piezas.filter((pieza) => !marcadas.has(refKey(pieza.ref)))
   if (porVerificar.length === 0) return marcadas
 
-  const emparejados = await options.catalog.matchMany(
-    porVerificar.map((pieza) => ({
-      key: matchKey(pieza.title, pieza.year),
-      local: localWorkOf(pieza.title, pieza.year, pieza.titleAlt),
-    })),
-    false,
-    signal,
-  )
+  const emparejados = await options.catalog
+    .matchMany(
+      porVerificar.map((pieza) => ({
+        key: matchKey(pieza.title, pieza.year),
+        local: localWorkOf(pieza.title, pieza.year, pieza.titleAlt),
+      })),
+      false,
+      AbortSignal.any([signal, AbortSignal.timeout(VERIFICACION_TIMEOUT_MS)]),
+    )
+    // Sin respuesta a tiempo se sirve sin verificar; la marca llegará en otra
+    // carga. Es preferible a una fila en blanco por un tercero lento.
+    .catch((): Awaited<ReturnType<AniListCatalog['matchMany']>> => new Map())
 
   const confirmadas = porVerificar.filter((pieza) => {
     const obra = emparejados.get(matchKey(pieza.title, pieza.year))
