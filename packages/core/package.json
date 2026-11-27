@@ -18,6 +18,7 @@
     "./media": "./src/media.ts",
     "./models": "./src/models.ts",
     "./party": "./src/party.ts",
+    "./ports": "./src/ports.ts",
     "./taste": "./src/taste.ts",
     "./repos": "./src/repos.ts",
     "./result": "./src/result.ts",

@@ -387,6 +387,16 @@ export type {
   PluginRequest,
   PluginResponse,
 } from './plugin-net'
+export type {
+  DirEntry,
+  FileStat,
+  FileStore,
+  HttpClient,
+  SqlBinding,
+  SqlDatabase,
+  SqlRunResult,
+  SqlStatement,
+} from './ports'
 export {
   type GithubRepoLocation,
   githubRepoFromUrl,
