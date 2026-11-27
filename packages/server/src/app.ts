@@ -15,8 +15,6 @@
  * inalcanzable.
  */
 
-import { mkdir, statfs } from 'node:fs/promises'
-import { join } from 'node:path'
 import {
   AppError,
   type ConfigPaths,
@@ -208,6 +206,13 @@ export interface AppOptions {
    * no sabe dónde escribir no debe ofrecer un botón que va a fallar.
    */
   readonly downloadsDir?: string
+  /**
+   * Espacio libre en la carpeta de descargas. En escritorio lo mide el CLI con
+   * `statfs`; en una cáscara que no descargue no se llama. Sin la función, el
+   * servidor no inventa un disco lleno: deja pasar y que el motor falle al
+   * escribir, que es un error que sí puede contar.
+   */
+  readonly downloadsFreeBytes?: ((root: string) => Promise<number>) | undefined
   /**
    * Cuántas omisiones seguidas de la encuesta se aguantan.
    *
@@ -560,9 +565,9 @@ export function createApp(options: AppOptions): Hono {
 
     registerAnimeRoutes(app, routeOptions)
 
-    const downloadsRoot =
-      options.downloadsDir ??
-      (options.paths === undefined ? undefined : join(options.paths.dataDir, 'downloads'))
+    // La raíz la decide la cáscara: el servidor no concatena rutas ni sabe si
+    // `dataDir` existe en esta plataforma.
+    const downloadsRoot = options.downloadsDir
 
     if (downloadsRoot !== undefined && features.downloads) {
       const queue = createDownloadQueue({
@@ -619,11 +624,11 @@ export function createApp(options: AppOptions): Hono {
           : { concurrency: options.downloadConcurrency }),
         freeBytes: async () => {
           // La carpeta puede no existir todavía: el espacio se mide en el disco
-          // que la va a contener, no en una ruta que aún no está.
-          const raiz = queue.root()
-          await mkdir(raiz, { recursive: true })
-          const espacio = await statfs(raiz)
-          return espacio.bavail * espacio.bsize
+          // que la va a contener, no en una ruta que aún no está. Quien mide es
+          // el adaptador; el servidor no abre `statfs`.
+          if (options.downloadsFreeBytes === undefined) return Number.MAX_SAFE_INTEGER
+
+          return await options.downloadsFreeBytes(queue.root())
         },
       })
 
