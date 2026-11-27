@@ -94,6 +94,9 @@ export interface NetworkPolicy {
 /** Reexportado para no obligar a nadie a saber de qué archivo sale. */
 export type { ProviderSummary } from '@rona/core'
 
+/** El informe de proveedores que consumen la app y las rutas. */
+export type { PluginReport } from './routes/providers'
+
 /** Configuración del watch party. Apagado salvo que el arranque lo encienda. */
 export interface PartyOptions {
   readonly enabled: boolean

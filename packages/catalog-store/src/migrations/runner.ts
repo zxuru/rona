@@ -8,12 +8,13 @@
 
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { type SqlDatabase, StoreError } from '@rona/core'
+import type { SqlDatabase } from '@rona/core'
 import {
   runMigrations as applyMigrations,
   MIGRATION_NAME,
   type MigrationFile,
   type MigrationReport,
+  validateMigrations,
 } from './apply'
 
 export {
@@ -57,28 +58,5 @@ export function listMigrations(directory: string = DEFAULT_DIR): readonly Migrat
     })
   }
 
-  encontradas.sort((a, b) => a.version - b.version)
-
-  const repetidas = encontradas.filter(
-    (migration, index) => index > 0 && encontradas[index - 1]?.version === migration.version,
-  )
-  if (repetidas.length > 0) {
-    throw new StoreError({
-      message: `hay dos migraciones con la misma versión: ${repetidas.map((m) => m.file).join(', ')}`,
-      scope: 'catalog-store',
-      op: 'listMigrations',
-    })
-  }
-
-  const huecos = encontradas.filter((migration, index) => migration.version !== index + 1)
-  if (huecos.length > 0) {
-    const primera = huecos[0]
-    throw new StoreError({
-      message: `las migraciones tienen que ser 1, 2, 3… sin huecos; la primera que no cuadra es ${primera?.file ?? '(desconocida)'}`,
-      scope: 'catalog-store',
-      op: 'listMigrations',
-    })
-  }
-
-  return encontradas
+  return validateMigrations(encontradas)
 }

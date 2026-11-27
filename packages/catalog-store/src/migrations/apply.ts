@@ -51,6 +51,50 @@ export interface MigrationReport {
   readonly version: number
 }
 
+/**
+ * Ordena y valida una lista de migraciones.
+ *
+ * La usan las dos mitades: el runner de escritorio después de leer el
+ * directorio y el móvil después de reunir los `.sql` del bundle. Sin la
+ * comprobación de huecos, un archivo que no entra en el paquete deja el esquema a
+ * medias y la base se queda con una versión que ya no tiene sentido.
+ */
+export function validateMigrations(migrations: readonly MigrationFile[]): readonly MigrationFile[] {
+  const ordenadas = [...migrations].sort((a, b) => a.version - b.version)
+
+  for (const migration of ordenadas) {
+    if (!Number.isInteger(migration.version) || migration.version < 1) {
+      throw new StoreError({
+        message: `la migración ${migration.file} tiene una versión que no es un entero positivo: ${migration.version}`,
+        scope: 'catalog-store',
+        op: 'validateMigrations',
+      })
+    }
+  }
+
+  const repetidas = ordenadas.filter(
+    (migration, index) => index > 0 && ordenadas[index - 1]?.version === migration.version,
+  )
+  if (repetidas.length > 0) {
+    throw new StoreError({
+      message: `hay dos migraciones con la misma versión: ${repetidas.map((m) => m.file).join(', ')}`,
+      scope: 'catalog-store',
+      op: 'validateMigrations',
+    })
+  }
+
+  const huecos = ordenadas.filter((migration, index) => migration.version !== index + 1)
+  if (huecos.length > 0) {
+    throw new StoreError({
+      message: `las migraciones tienen que ser 1, 2, 3… sin huecos; la primera que no cuadra es ${huecos[0]?.file ?? '(desconocida)'}`,
+      scope: 'catalog-store',
+      op: 'validateMigrations',
+    })
+  }
+
+  return ordenadas
+}
+
 function createVersionTable(db: SqlDatabase): void {
   db.exec(
     'CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)',
@@ -76,17 +120,7 @@ export function runMigrations(
   migrations: readonly MigrationFile[],
 ): MigrationReport {
   const applied: number[] = []
-  const pendientes = [...migrations].sort((a, b) => a.version - b.version)
-
-  for (const migration of pendientes) {
-    if (!Number.isInteger(migration.version) || migration.version < 1) {
-      throw new StoreError({
-        message: `la migración ${migration.file} tiene una versión que no es un entero positivo: ${migration.version}`,
-        scope: 'catalog-store',
-        op: 'runMigrations',
-      })
-    }
-  }
+  const pendientes = validateMigrations(migrations)
 
   const maxima = pendientes.reduce((mayor, migration) => Math.max(mayor, migration.version), 0)
   const actual = schemaVersion(db)

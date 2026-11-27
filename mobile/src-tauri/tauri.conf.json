@@ -4,9 +4,9 @@
   "version": "0.11.4",
   "identifier": "io.github.zxuru.rona",
   "build": {
-    "frontendDist": "../../packages/web/dist",
+    "frontendDist": "../../packages/web/dist-mobile",
     "beforeDevCommand": "",
-    "beforeBuildCommand": "cd ../packages/web && bun run build"
+    "beforeBuildCommand": "cd ../packages/web && bun run build:mobile"
   },
   "app": {
     "windows": [
@@ -20,7 +20,7 @@
     ],
     "withGlobalTauri": false,
     "security": {
-      "csp": "default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'"
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' blob: data: https:; media-src 'self' blob: https:; connect-src 'self' ipc: http://ipc.localhost https:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'"
     }
   },
   "bundle": {

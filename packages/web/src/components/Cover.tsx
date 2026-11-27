@@ -19,6 +19,7 @@
 
 import type { ReactNode } from 'react'
 import { useState } from 'react'
+import { useResourceUrl } from '../api/resources'
 import { coverPath } from '../features/search/ResultCard'
 export interface CoverProps {
   /**
@@ -82,9 +83,15 @@ export function portadaFallida(guardado: FalloDePortada, ruta: string | undefine
 
 export function Cover(props: CoverProps): ReactNode {
   const ruta = coverSrc(props)
+  /*
+    La cáscara móvil sirve las portadas desde la API en proceso y las convierte
+    en `blob:`. En escritorio el cargador no existe y esto devuelve la misma ruta
+    de siempre, sin una rama por plataforma en el componente.
+  */
+  const resuelta = useResourceUrl(ruta)
   const [guardado, setGuardado] = useState<FalloDePortada>({ ruta, fallo: false })
 
-  if (portadaFallida(guardado, ruta) || ruta === undefined) {
+  if (portadaFallida(guardado, ruta) || resuelta === undefined) {
     return (
       <span className={props.className ?? 'card__cover'} aria-hidden="true">
         {props.children}
@@ -95,7 +102,7 @@ export function Cover(props: CoverProps): ReactNode {
   return (
     <img
       className={props.className ?? 'card__cover'}
-      src={ruta}
+      src={resuelta}
       alt=""
       loading={props.prioridad === true ? 'eager' : 'lazy'}
       fetchPriority={props.prioridad === true ? 'high' : undefined}
