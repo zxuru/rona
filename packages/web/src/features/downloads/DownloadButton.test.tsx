@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 import { downloadStartRequestSchema } from '@rona/core/api'
+import { resolveCapabilities } from '@rona/core/capabilities'
 import type { ProviderCapabilities, ProviderRef } from '@rona/core/models'
 import type { ReactNode } from 'react'
 import { renderToString } from 'react-dom/server'
+import { CapabilitiesProvider } from '../../capabilities'
 import {
   BotonDeDescarga,
   DownloadButton,
@@ -43,6 +45,16 @@ describe('el botón de descargar', () => {
     expect(html).toContain('Descargar')
     expect(html).toContain('type="button"')
     expect(html).not.toContain('disabled')
+  })
+
+  test('en una cáscara sin descargas no se pinta', () => {
+    const html = render(
+      <CapabilitiesProvider value={resolveCapabilities({ platform: 'mobile', input: 'touch' })}>
+        <DownloadButton providerId="fixture" animeRef={REF} episodeRef={REF} />
+      </CapabilitiesProvider>,
+    )
+
+    expect(html).toBe('')
   })
 
   /**

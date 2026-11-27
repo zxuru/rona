@@ -21,19 +21,21 @@
 
 import { DEFAULT_LOCALE } from '@rona/core/i18n'
 import type { ReactNode } from 'react'
+import { useCapabilities } from '../capabilities'
 import { formatoFromPath } from '../features/tipo/tipo'
 import { t } from '../i18n'
-import { destinoDeNav, esNavActual, NAV_ITEMS } from '../nav'
+import { destinoDeNav, esNavActual, visibleNavItems } from '../nav'
 import { Link, usePath, useRoute } from '../router'
 
 export function BarraInferior(): ReactNode {
   const ruta = useRoute()
   const path = usePath()
   const formato = formatoFromPath(path)
+  const items = visibleNavItems(useCapabilities().features)
 
   return (
     <nav className="barra" aria-label={t(DEFAULT_LOCALE, 'nav.primary')}>
-      {NAV_ITEMS.map((item) => {
+      {items.map((item) => {
         const actual = esNavActual(item, ruta.name)
         const etiqueta = t(DEFAULT_LOCALE, item.label)
         const Icono = item.icon

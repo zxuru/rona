@@ -33,6 +33,8 @@ export const messages: Messages = {
    */
   'library.title': 'Biblioteca',
   'library.summaryEmpty': 'Lo que descargues se queda aquí, listo para ver sin conexión.',
+  'library.unavailable':
+    'Esta versión no guarda descargas en el dispositivo. La biblioteca de descargas llegará más adelante.',
   // Las tres cifras de la cabecera. El número va aparte y la etiqueta se esconde
   // en el móvil: el dibujo y la cifra bastan cuando no cabe la palabra.
   'library.stat.titles': 'títulos',

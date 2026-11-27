@@ -15,6 +15,7 @@
  * entero al paquete.
  */
 
+import type { FeatureName, Features } from '@rona/core/capabilities'
 import type { MediaFormat } from '@rona/core/models'
 import { Home, Library, type LucideIcon, Search, Settings, User } from 'lucide-react'
 import { ANCLAS } from './features/guia/guia'
@@ -41,6 +42,14 @@ export interface NavItem {
    * inferior la recibe entera; lo que cambia es dónde lo coloca la cabecera.
    */
   readonly separado?: boolean
+  /**
+   * La función de la cáscara que tiene que existir para ofrecerlo.
+   *
+   * La Biblioteca es la de descargas: en un móvil de F2, sin motor de descargas,
+   * el destino no se pinta. En F3, cuando la capacidad se encienda, aparece sin
+   * tocar la lista.
+   */
+  readonly feature?: FeatureName
 }
 
 export const NAV_ITEMS: readonly NavItem[] = [
@@ -68,6 +77,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     // se enciende igual, o volver a la pantalla dejaría la barra apagada.
     routes: ['library', 'downloads'],
     tour: ANCLAS.biblioteca,
+    feature: 'downloads',
   },
   {
     to: '/settings',
@@ -92,4 +102,15 @@ export function destinoDeNav(item: NavItem, formato: MediaFormat | undefined): s
 /** Si la pantalla en la que se está es la de este destino. */
 export function esNavActual(item: NavItem, name: RouteName): boolean {
   return item.routes.includes(name)
+}
+
+/**
+ * Los destinos que la cáscara puede ofrecer.
+ *
+ * Se filtra por capacidad y no por plataforma: el día que un móvil tenga motor de
+ * descargas, la Biblioteca vuelve sin cambiar esta lista. La cabecera y la barra
+ * inferior llaman a la misma función para que no puedan discrepar.
+ */
+export function visibleNavItems(features: Features): readonly NavItem[] {
+  return NAV_ITEMS.filter((item) => item.feature === undefined || features[item.feature])
 }

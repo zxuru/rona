@@ -9,6 +9,7 @@
 import { DEFAULT_LOCALE, type Locale } from '@rona/core/i18n'
 import type { MediaFormat } from '@rona/core/models'
 import { type ReactNode, useEffect, useRef } from 'react'
+import { useCapabilities } from './capabilities'
 import { BarraInferior } from './components/BarraInferior'
 import { IconLabel } from './components/IconLabel'
 import { DetailPage } from './features/detail/DetailPage'
@@ -28,7 +29,7 @@ import { TastePage } from './features/taste/TastePage'
 import { formatoFromPath, sinTipo, tieneTipoRetirado } from './features/tipo/tipo'
 import { t } from './i18n'
 import { routeTitleParts, useDocumentTitle } from './lib/document-title'
-import { destinoDeNav, esNavActual, NAV_ITEMS, type NavItem } from './nav'
+import { destinoDeNav, esNavActual, type NavItem, visibleNavItems } from './nav'
 import {
   Link,
   type RouteMatch,
@@ -140,8 +141,10 @@ function Shell(props: {
     `NAV_ITEMS`: aquí se parte en dos grupos y la barra inferior recibe la
     completa, así que añadir un destino no obliga a tocar la cabecera.
   */
-  const destinos = NAV_ITEMS.filter((item) => item.separado !== true)
-  const separados = NAV_ITEMS.filter((item) => item.separado === true)
+  const features = useCapabilities().features
+  const visibles = visibleNavItems(features)
+  const destinos = visibles.filter((item) => item.separado !== true)
+  const separados = visibles.filter((item) => item.separado === true)
   /*
     La pantalla, no la consulta.
 

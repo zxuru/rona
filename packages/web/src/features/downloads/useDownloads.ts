@@ -52,10 +52,10 @@ async function pedirLista(): Promise<readonly Descarga[]> {
   return respuesta.items
 }
 
-export function useDownloads(): DownloadsState {
+export function useDownloads(enabled = true): DownloadsState {
   const [items, setItems] = useState<readonly Descarga[]>([])
   const [space, setSpace] = useState<DownloadsSpace | undefined>()
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(enabled)
   const [error, setError] = useState<string | undefined>()
   const vivo = useRef(true)
 
@@ -78,13 +78,15 @@ export function useDownloads(): DownloadsState {
   }, [])
 
   useEffect(() => {
+    if (!enabled) return
+
     vivo.current = true
     void refresh()
 
     return () => {
       vivo.current = false
     }
-  }, [refresh])
+  }, [enabled, refresh])
 
   const activas = items.some((item) => item.status === 'queued' || item.status === 'downloading')
 
