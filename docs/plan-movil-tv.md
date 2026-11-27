@@ -449,6 +449,13 @@ tienda ni revisión legal. Cada fase termina con criterios medidos, dispositivos
 **Riesgo principal:** el refactor toca casi todo el servidor. Se hace por pasos, con el listón verde
 en cada commit; no se mezcla con F2.
 
+**Estado (2026-11-27, rama `tarea/T412`):** el núcleo y los adaptadores de escritorio están hechos y
+verdes. `packages/core` no importa `node:*` ni `bun:*`, con una prueba de frontera; `capabilities`,
+`SqlDatabase`, `FileStore` y la inyección de presencia/cast ya están en el árbol. Queda para la
+entrada de F2 la **separación del servidor en composición de núcleo y composición de escritorio**
+(rutas de descargas, party, presencia y medios con `node:*`) y el `MediaTransport` nativo: sin la
+cáscara Android no se puede medir el transporte, y hacerlo antes obligaría a inventar el adaptador.
+
 ### Fase 2 — Android funcional y autocontenido (7–9 semanas)
 
 **Entra**
