@@ -227,6 +227,13 @@ export function matchQuery(alias: number): string {
 export function crossQuery(adultAllowed: boolean, genero: string | undefined): string {
   const filtro = filtroDeAdultos(adultAllowed)
   const variableGenero = genero === undefined ? '' : ', $genero: String'
+  /*
+    Las variables de la página de género se declaran **sólo** cuando esa página
+    existe. AniList rechaza la consulta entera si una variable declarada no se
+    usa («Variable "$perPage" is never used»), y con ella se caía también la
+    lista del estudio: buscar un título cualquiera devolvía cero resultados.
+  */
+  const variablesPagina = genero === undefined ? '' : ', $perPage: Int, $formatos: [MediaFormat]'
   const paginaGenero =
     genero === undefined
       ? ''
@@ -238,7 +245,7 @@ export function crossQuery(adultAllowed: boolean, genero: string | undefined): s
     }`
 
   return `
-  query ($q: String, $estudios: Int, $porEstudio: Int, $perPage: Int, $formatos: [MediaFormat]${variableGenero}) {
+  query ($q: String, $estudios: Int, $porEstudio: Int${variablesPagina}${variableGenero}) {
     porEstudio: Page(page: 1, perPage: $estudios) {
       studios(search: $q) {
         name
