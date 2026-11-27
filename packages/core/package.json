@@ -8,6 +8,7 @@
     "./anilist": "./src/anilist.ts",
     "./anilist-search": "./src/anilist-search.ts",
     "./api": "./src/api.ts",
+    "./base64": "./src/base64.ts",
     "./capabilities": "./src/capabilities.ts",
     "./config": "./src/config.ts",
     "./dev": "./src/dev.ts",

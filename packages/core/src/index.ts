@@ -196,6 +196,7 @@ export {
   watchStartResponseSchema,
   watchUpdateRequestSchema,
 } from './api'
+export { base64Url } from './base64'
 export {
   BOOT_LINE_PREFIX,
   type BootLine,
