@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/mobile-schema.json",
+  "identifier": "mobile",
+  "description": "La ventana de RoNa en Android, iOS y TV. Sin plugins: la superficie de IPC empieza cerrada y se abre cuando exista un adaptador que lo justifique.",
+  "platforms": ["android", "iOS"],
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}
