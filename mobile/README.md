@@ -42,6 +42,12 @@ El proyecto también se puede abrir con Android Studio desde `mobile/src-tauri/g
   `android.software.leanback` y `usesCleartextTraffic=false` en release.
 - `minSdk 26`, `targetSdk 37`, `versionCode 11004` para la `0.11.4`.
 - APK de debug ARM64 generado y firmado con la clave de debug en esta máquina.
+- Instalado y abierto en el emulador `Medium_Phone_API_37.0` (Android 37): la interfaz arranca con
+  el layout táctil, la barra inferior y la Biblioteca oculta por capacidad. El origen
+  `http://tauri.localhost` se reconoce como móvil sin inyectar nada.
+- **La API todavía no está en el WebView**: Ajustes muestra «Respuesta inesperada» porque
+  `/api/settings` cae en `index.html`. Es el siguiente corte de F2: montar el núcleo en proceso y
+  los adaptadores SQLite/HTTP/medios.
 
 ## Windows sin Modo desarrollador
 
