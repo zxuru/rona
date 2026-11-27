@@ -123,7 +123,11 @@ export function createProviderReposStore(
   }
 }
 
-export function useProviderRepos(onChanged: () => void, deps?: RequestDeps): ProviderReposData {
+export function useProviderRepos(
+  onChanged: () => void,
+  deps?: RequestDeps,
+  enabled = true,
+): ProviderReposData {
   // El almacén se crea una vez. El aviso de cambio va por referencia para que
   // una función nueva en cada render no lo recree ni tire la lista ya leída.
   const alCambiar = useRef(onChanged)
@@ -137,8 +141,10 @@ export function useProviderRepos(onChanged: () => void, deps?: RequestDeps): Pro
   const vista = useSyncExternalStore(subscribe, snapshot, snapshot)
 
   useEffect(() => {
+    if (!enabled) return
+
     void load()
-  }, [load])
+  }, [enabled, load])
 
   return { ...vista, install, select, remove }
 }
