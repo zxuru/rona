@@ -13,6 +13,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 
@@ -141,6 +142,40 @@ class MainActivity : TauriActivity() {
         setOf("*"),
       )
     }
+
+    /*
+     * El reproductor en modo extendido ocupa toda la ventana, y ahí la barra de
+     * estado y la de gestos sólo estorban. Se observa `data-extendido` del
+     * `.player` y se piden o devuelven las barras al sistema. Al ser un script de
+     * arranque, sobrevive a las recargas de la SPA.
+     */
+    if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+      WebViewCompat.addDocumentStartJavaScript(
+        webView,
+        OBSERVADOR_DE_EXTENDIDO,
+        setOf("*"),
+      )
+    }
+  }
+
+  /**
+   * Oculta o devuelve las barras del sistema.
+   *
+   * En modo inmersivo la barra de estado y la de navegación se esconden; el
+   * primer gesto desde el borde las muestra un momento y se vuelven a ir, que es
+   * el comportamiento de `BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE`.
+   */
+  private fun aplicarInmersivo(activo: Boolean) {
+    runOnUiThread {
+      val controlador = WindowCompat.getInsetsController(window, window.decorView)
+      if (activo) {
+        controlador.systemBarsBehavior =
+          WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controlador.hide(WindowInsetsCompat.Type.systemBars())
+      } else {
+        controlador.show(WindowInsetsCompat.Type.systemBars())
+      }
+    }
   }
 
   /**
@@ -217,6 +252,12 @@ class MainActivity : TauriActivity() {
       }
     }
 
+    /** Oculta o devuelve las barras del sistema para el modo extendido. */
+    @JavascriptInterface
+    fun inmersivo(activo: Boolean) {
+      aplicarInmersivo(activo)
+    }
+
     /** El recorte en píxeles CSS: `arriba,abajo,izquierda,derecha`. */
     @JavascriptInterface
     fun recorte(): String {
@@ -259,6 +300,46 @@ class MainActivity : TauriActivity() {
      * `DOMContentLoaded`, porque en el arranque del documento el puente ya
      * responde con la última medida pero `documentElement` puede no existir aún.
      */
+    /**
+     * Lleva el reproductor en horizontal a las barras del sistema.
+     *
+     * En la app móvil el reproductor debe ocupar la pantalla completa en cuanto
+     * se monta en horizontal, sin esperar al modo extendido: la barra de estado y
+     * la de gestos sólo estorban. Se observa el DOM para saber cuándo el
+     * `.player` está montado y `matchMedia` para reaccionar al giro. El modo
+     * extendido sigue ocultando las barras también en vertical.
+     *
+     * Sólo se ocultan en táctil (`pointer: coarse`), que es la versión móvil; en
+     * escritorio la barra de título y el ratón mandan.
+     */
+    val OBSERVADOR_DE_EXTENDIDO = """
+      (() => {
+        const esTactil = window.matchMedia('(pointer: coarse)')
+
+        const aplicar = () => {
+          const reproductor = document.querySelector('.player[data-extendido]')
+          const montado = reproductor !== null
+          const extendido = reproductor?.getAttribute('data-extendido') === 'true'
+          const horizontal = window.innerWidth > window.innerHeight
+          const inmersivo = montado && esTactil.matches && (horizontal || extendido)
+          window.RoNaBarras?.inmersivo?.(inmersivo === true)
+        }
+
+        const observador = new MutationObserver(aplicar)
+        observador.observe(document.documentElement, {
+          subtree: true,
+          childList: true,
+          attributes: true,
+          attributeFilter: ['data-extendido'],
+        })
+        window.addEventListener('resize', aplicar)
+        window.addEventListener('orientationchange', aplicar)
+        esTactil.addEventListener?.('change', aplicar)
+        document.addEventListener('DOMContentLoaded', aplicar)
+        aplicar()
+      })()
+    """.trimIndent()
+
     val APLICAR_RECORTE = """
       (() => {
         const aplicar = () => {
