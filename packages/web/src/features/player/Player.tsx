@@ -42,7 +42,14 @@ import {
   volumeFromPercent,
   volumePercent,
 } from './controls'
-import { IconoAjustes, IconoAutoplay, IconoReproducir, IconoSilencio, IconoVolumen } from './icons'
+import {
+  IconoAjustes,
+  IconoAtras,
+  IconoAutoplay,
+  IconoReproducir,
+  IconoSilencio,
+  IconoVolumen,
+} from './icons'
 import { PlayerButtons } from './PlayerButtons'
 import { PlayerErrorNotice } from './PlayerErrorNotice'
 import { PlayerFrame } from './PlayerFrame'
@@ -829,11 +836,27 @@ export function Player(props: PlayerProps): ReactNode {
             anuncia— y por eso va `aria-hidden` y sin recibir el puntero: el clic
             es del video, que es toda la superficie. */}
           {enPausa ? (
-            <div className="player__overlay" aria-hidden="true">
-              <span className="player__play-icon">
-                <IconoReproducir className="player__play-glyph" />
-              </span>
-            </div>
+            tactil ? (
+              /* En táctil este es el **único** mando de reproducir: se anuncia
+                 y se pulsa. El resto del marco sigue siendo del video. */
+              <div className="player__overlay">
+                <button
+                  type="button"
+                  className="player__play-icon"
+                  aria-label={t(DEFAULT_LOCALE, 'player.play')}
+                  title={t(DEFAULT_LOCALE, 'player.play')}
+                  onClick={() => actConCast('toggle')}
+                >
+                  <IconoReproducir className="player__play-glyph" aria-hidden="true" />
+                </button>
+              </div>
+            ) : (
+              <div className="player__overlay" aria-hidden="true">
+                <span className="player__play-icon">
+                  <IconoReproducir className="player__play-glyph" />
+                </span>
+              </div>
+            )
           ) : null}
 
           {/* El botón de saltar, dentro del marco: el marco viaja entero dentro
@@ -842,7 +865,25 @@ export function Player(props: PlayerProps): ReactNode {
               estaba. */}
           <PlayerSkipButton skip={props.skip} onSaltar={saltar} />
 
-          {/* La ventana flotante, sólo si el navegador la ofrece. Vive en el
+          {/* La cabecera del móvil: volver, el título y —más a la derecha, con
+              las demás acciones— PiP. En escritorio no se pinta: la pantalla ya
+              tiene su encabezado y aquí sobra una segunda salida. */}
+          {tactil ? (
+            <div className="player__top" data-oculto={reproduciendo && !mandos.visibles}>
+              <button
+                type="button"
+                className="button player__control player__back"
+                aria-label={t(DEFAULT_LOCALE, 'player.backToDetail')}
+                title={t(DEFAULT_LOCALE, 'player.backToDetail')}
+                onClick={() => window.history.back()}
+              >
+                <IconoAtras />
+              </button>
+              <p className="player__title">{props.title ?? ''}</p>
+            </div>
+          ) : null}
+
+          {/* La ventana flotante, sólo si el navegador la ofrece. Vive en la
               marco y no en el menú: es lo que se busca cuando se quiere seguir
               viendo mientras se hace otra cosa, y esconderla detrás de Ajustes
               la hacía invisible. El estado sale de los eventos del video y no
@@ -990,6 +1031,7 @@ export function Player(props: PlayerProps): ReactNode {
             onSoltar={barra.soltar}
             onMoverPuntero={barra.moverPuntero}
             onSalir={barra.salir}
+            mostrarRestante={tactil}
           />
 
           <PlayerButtons

@@ -538,6 +538,18 @@
    */
   --seek-hit-touch: 2rem;
   --play-size: 5rem;
+  /* Reproductor con el dedo: botón central redondo, carril fino y pulgar
+     redondo. Los valores viven aquí porque la hoja de estructura no admite
+     medidas literales en las declaraciones. */
+  --player-play-size-touch: 4.5rem;
+  --player-play-glyph-touch: 2.125rem;
+  --player-title-size-touch: 1.0625rem;
+  --player-top-pad-end-touch: 7rem;
+  --seek-thumb-touch: 0.875rem;
+  --seek-height-touch: 4px;
+  --player-scrim-strong: linear-gradient(to top, rgb(0 0 0 / 80%), rgb(0 0 0 / 0%));
+  --player-scrim-top: linear-gradient(rgb(0 0 0 / 75%), rgb(0 0 0 / 0%));
+  --player-play-backdrop: rgb(0 0 0 / 55%);
   /**
    * El degradado de la barra de mandos.
    *

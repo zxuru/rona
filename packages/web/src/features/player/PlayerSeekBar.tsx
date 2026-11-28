@@ -50,6 +50,11 @@ export interface PlayerSeekBarProps {
   readonly onSoltar: () => void
   readonly onMoverPuntero: (evento: ReactPointerEvent<HTMLDivElement>) => void
   readonly onSalir: () => void
+  /**
+   * Móvil/táctil: el tiempo va a la derecha del carril y en cuenta atrás.
+   * En escritorio el reloj sigue en la fila de botones, con su hora completa.
+   */
+  readonly mostrarRestante?: boolean | undefined
 }
 
 export function PlayerSeekBar(props: PlayerSeekBarProps): ReactNode {
@@ -104,6 +109,12 @@ export function PlayerSeekBar(props: PlayerSeekBarProps): ReactNode {
         onBlur={props.onSoltar}
         onKeyUp={props.onSoltar}
       />
+
+      {props.mostrarRestante ? (
+        <span className="player__time player__time--restante" aria-hidden="true">
+          {props.duracion > 0 ? `-${formatTime(props.duracion - props.posicion)}` : ''}
+        </span>
+      ) : null}
 
       {props.sobreBarra === undefined ? null : (
         <span

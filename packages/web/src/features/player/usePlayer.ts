@@ -248,6 +248,9 @@ export interface AttachHlsOptions {
 
 export async function attachHls(options: AttachHlsOptions): Promise<HlsHandle | { error: string }> {
   const sigueVivo = options.sigueVivo ?? (() => true)
+  const esTactil =
+    typeof window !== 'undefined' &&
+    window.matchMedia?.('(pointer: coarse)').matches === true
   const sinMedio: HlsHandle = {
     destroy: () => {},
     elegirSubtitulo: () => {},
@@ -285,6 +288,23 @@ export async function attachHls(options: AttachHlsOptions): Promise<HlsHandle | 
      */
     const hls = new Hls({
       enableWorker: true,
+      /*
+       * Solución A (buffering) sólo en móvil/táctil: el escritorio ya tiene
+       * ancho de banda y un búfer de 60 s retrasa el arranque y el seek sin
+       * ganar nada. En táctil/red móvil el búfer amplio y el ABR conservador
+       * evitan que se vacíe antes de que llegue el siguiente segmento.
+       */
+      ...(esTactil
+        ? {
+            maxBufferLength: 60,
+            backBufferLength: 30,
+            capLevelToPlayerSize: true,
+            startLevel: -1,
+            abrEwmaDefaultEstimate: 500000,
+            abrBandWidthFactor: 0.8,
+            abrBandWidthUpFactor: 0.7,
+          }
+        : {}),
       fragLoadPolicy: {
         default: {
           maxTimeToFirstByteMs: 20_000,

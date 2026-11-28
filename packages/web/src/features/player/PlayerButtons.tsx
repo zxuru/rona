@@ -71,16 +71,21 @@ export function PlayerButtons(props: PlayerButtonsProps): ReactNode {
 
   return (
     <div className="player__buttons">
-      <button
-        type="button"
-        className="button button--primary player__control"
-        aria-label={rotuloPausa}
-        title={rotuloPausa}
-        aria-keyshortcuts="Space Enter K"
-        onClick={() => props.act('toggle')}
-      >
-        {props.playing ? <IconoPausar /> : <IconoReproducir />}
-      </button>
+      {/* En táctil el mando de reproducir es **uno**: el círculo central del
+          video. Dos botones para la misma acción confundían y el de la fila
+          empujaba el resto fuera de la pantalla. */}
+      {props.tactil ? null : (
+        <button
+          type="button"
+          className="button button--primary player__control"
+          aria-label={rotuloPausa}
+          title={rotuloPausa}
+          aria-keyshortcuts="Space Enter K"
+          onClick={() => props.act('toggle')}
+        >
+          {props.playing ? <IconoPausar /> : <IconoReproducir />}
+        </button>
+      )}
 
       {/* Los saltos de diez segundos no caben en un teléfono en vertical, y ahí no
           hacen falta: el doble toque en los bordes del video los hace. Ver
@@ -158,10 +163,12 @@ export function PlayerButtons(props: PlayerButtonsProps): ReactNode {
           no daba: la página desbordaba 16 px. Quien necesita el total lo tiene en
           el valor que anuncia la barra —«5:12 de 24:00»—, y la barra dice dónde se
           está, que es para lo que está el reloj. */}
-      <span className="player__time">
-        {formatTime(props.posicion)}
-        {props.compacto ? null : ` / ${formatTime(props.duracionS)}`}
-      </span>
+      {props.tactil ? null : (
+        <span className="player__time">
+          {formatTime(props.posicion)}
+          {props.compacto ? null : ` / ${formatTime(props.duracionS)}`}
+        </span>
+      )}
 
       {props.children}
 

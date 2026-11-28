@@ -250,11 +250,14 @@ describe('el reproductor', () => {
     const overlay = /\{enPausa \? \(([\s\S]*?)\) : null\}/.exec(fuente)?.[1] ?? ''
 
     expect(overlay).toContain('player__play-icon')
-    expect(overlay).toContain('aria-hidden="true"')
-    // Sin manejador y sin botón: el clic es del video entero —que es toda la
-    // superficie— y el mando que se anuncia es el de la barra.
-    expect(overlay).not.toContain('onClick')
-    expect(overlay).not.toContain('<button')
+    // En escritorio —la rama sin táctil— sigue siendo decoración: sin manejador
+    // y sin botón, porque el clic es del video entero y el mando que se anuncia
+    // es el de la barra. En táctil sí es el único botón, y por eso se anuncia.
+    const escritorio = overlay.slice(overlay.indexOf(') : ('))
+    expect(escritorio).toContain('aria-hidden="true"')
+    expect(escritorio).not.toContain('onClick')
+    expect(escritorio).not.toContain('<button')
+    expect(overlay).toContain("aria-label={t(DEFAULT_LOCALE, 'player.play')}")
   })
 
   test('la URL que recibe es la del proxy, no una del upstream', () => {

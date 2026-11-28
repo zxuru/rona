@@ -2643,3 +2643,151 @@ body.player-extendido {
   cursor: not-allowed;
   opacity: 0.6;
 }
+
+/*
+ * Reproductor táctil/móvil (puntero grueso).
+ *
+ * Todo este bloque está detrás de `pointer: coarse`: el escritorio conserva sus
+ * mandos, su reloj y sus bordes. Aquí el video manda: un solo mando de
+ * reproducir, cabecera con volver y título, carril fino con pulgar redondo y el
+ * tiempo restante pegado a la barra.
+ */
+@media (pointer: coarse) {
+  /* El botón central: circular, sin borde ni sombra de la casa. */
+  .player__overlay {
+    pointer-events: auto;
+  }
+
+  .player__play-icon {
+    padding: 0;
+    cursor: pointer;
+    width: var(--player-play-size-touch);
+    height: var(--player-play-size-touch);
+    border: 0;
+    border-radius: 50%;
+    background: var(--player-play-backdrop);
+    box-shadow: none;
+  }
+
+  .player__play-glyph {
+    width: var(--player-play-glyph-touch);
+    height: var(--player-play-glyph-touch);
+    fill: var(--color-on-overlay);
+  }
+
+  /* Mandos sin caja: icono blanco sobre el scrim, sin borde ni sombra. */
+  .player__controls .button.player__control:not(.button--primary) {
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    color: var(--color-on-overlay);
+  }
+
+  .player__controls {
+    background: var(--player-scrim-strong);
+  }
+
+  /* Cabecera del video. */
+  .player__top {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline: 0;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-3) var(--player-top-pad-end-touch) var(--space-6) var(--space-3);
+    background: var(--player-scrim-top);
+    transition: opacity var(--transition-normal);
+  }
+
+  .player__top[data-oculto="true"] {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .player__top .player__back {
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    color: var(--color-on-overlay);
+  }
+
+  .player__title {
+    margin: 0;
+    overflow: hidden;
+    color: var(--color-on-overlay);
+    font-size: var(--player-title-size-touch);
+    font-weight: 600;
+    line-height: 1.3;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Las acciones (PiP, cast, AirPlay) suben a la cabecera. */
+  .player__acciones {
+    inset-block-start: var(--space-3);
+    inset-block-end: auto;
+    inset-inline-end: var(--space-3);
+  }
+
+  /* El carril: 4 px visibles, pulgar circular de 14 px. */
+  .player__seek .player__range {
+    height: var(--control-size);
+  }
+
+  .player__seek .player__range::-webkit-slider-thumb {
+    width: var(--seek-thumb-touch);
+    height: var(--seek-thumb-touch);
+    border: 0;
+    border-radius: 50%;
+    background: var(--color-on-overlay);
+  }
+
+  .player__seek .player__range::-moz-range-thumb {
+    width: var(--seek-thumb-touch);
+    height: var(--seek-thumb-touch);
+    border: 0;
+    border-radius: 50%;
+    background: var(--color-on-overlay);
+  }
+
+  .player__seek .player__range::-webkit-slider-runnable-track {
+    height: var(--seek-height-touch);
+  }
+
+  .player__seek .player__range::-moz-range-track {
+    height: var(--seek-height-touch);
+  }
+
+  .player__track,
+  .player__seek:hover .player__track,
+  .player__seek:focus-within .player__track {
+    height: var(--seek-height-touch);
+  }
+
+  /* El tiempo restante, a la derecha del carril. */
+  .player__seek {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .player__seek > .player__track {
+    inset-inline: 0 calc(var(--space-7) + var(--space-2));
+  }
+
+  .player__time--restante {
+    position: absolute;
+    inset-inline-end: 0;
+    color: var(--color-on-overlay);
+    font-size: var(--text-xs);
+    pointer-events: none;
+  }
+
+  /* Subtítulos por encima de la banda de mandos. */
+  .player__subtitles,
+  .player__caption {
+    inset-block-end: calc(var(--player-band-height) + var(--space-4));
+  }
+}

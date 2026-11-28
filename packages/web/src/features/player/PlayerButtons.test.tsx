@@ -110,6 +110,15 @@ describe('la fila de mandos', () => {
     expect(html).toContain('aria-label="Pantalla completa"')
   })
 
+  test('en táctil el único reproducir es el central, y el reloj sale de la fila', () => {
+    const html = render({ tactil: true })
+
+    expect(html).not.toContain('aria-label="Reproducir"')
+    expect(html).not.toContain('player__time')
+    // En escritorio siguen los dos: el de la fila y el del centro.
+    expect(render()).toContain('aria-label="Reproducir"')
+  })
+
   test('los relojes se leen como tiempos, no como números', () => {
     const html = render()
 
