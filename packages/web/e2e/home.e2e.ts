@@ -906,7 +906,11 @@ test.describe('el filtro de formato', () => {
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     )
     expect(desborde).toBeLessThanOrEqual(0)
-    await expect(page.locator('.formato')).toBeVisible()
+
+    // El carril de la pantalla se apaga y el filtro cabe en la cabecera: es una
+    // píldora, no una segunda fila.
+    await expect(page.locator('.shell__main .formato')).toBeHidden()
+    await expect(page.locator('.filtro-compacto')).toBeVisible()
   })
 
   /**

@@ -345,11 +345,108 @@
   color: var(--color-accent-contrast);
 }
 
+/*
+ * La versión de la cabecera: una píldora con el formato actual.
+ *
+ * En escritorio no existe; el carril de la pantalla es el que manda. En un
+ * teléfono el carril se apaga y este desplegable ocupa su sitio dentro de la
+ * cabecera, que es lo que quita la segunda fila de la home.
+ */
+.filtro-compacto {
+  display: none;
+}
+
+.formato__select {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.formato__select select {
+  appearance: none;
+  min-block-size: var(--control-size);
+  padding-inline: var(--space-3) var(--space-6);
+  border: var(--border-width-strong) solid var(--color-control-border);
+  border-radius: var(--radius-full);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.formato__select-icono {
+  position: absolute;
+  inset-inline-end: var(--space-2);
+  color: var(--color-text-dim);
+  pointer-events: none;
+}
+
 /* En una pantalla estrecha el rótulo se queda para quien lo escucha: la píldora
    ya ocupa el ancho que hay y repetirlo en texto no cabe sin desbordar. */
 @media (max-width: 40rem) {
+  /*
+   * La franja del recorte se queda cuando la cabecera se guarda.
+   *
+   * Sin ella, el contenido de la página pasaba por debajo de la hora y los
+   * iconos del sistema, que quedaban sobre una portada o un título sin fondo. La
+   * franja no se mueve con la cabecera y comparte su color.
+   */
+  body::before {
+    content: "";
+    position: fixed;
+    inset-block-start: 0;
+    inset-inline: 0;
+    z-index: var(--layer-barra);
+    block-size: var(--safe-top);
+    background: var(--color-bg);
+    pointer-events: none;
+  }
+
+  /*
+   * La cabecera se guarda al bajar y vuelve al subir.
+   *
+   * El estado lo decide `app.tsx` con el sentido del desplazamiento; aquí sólo
+   * se pinta. El foco la devuelve: si alguien llega con el tabulador a un destino
+   * que está fuera de la pantalla, la cabecera tiene que estar para enseñarlo.
+   */
+  .shell__header {
+    transition: transform var(--transition-normal) var(--ease-piece);
+    will-change: transform;
+  }
+
+  .shell__header--oculta {
+    transform: translateY(-100%);
+  }
+
+  .shell__header--oculta:focus-within {
+    transform: none;
+  }
+
+  /* El «?» de la guía, al borde derecho: a la izquierda competía con la marca. */
+  .shell__guia {
+    margin-inline-start: auto;
+  }
+
   .formato {
     position: static;
+  }
+
+  .filtro-compacto {
+    display: flex;
+    position: static;
+    gap: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  /* La fila de la pantalla se apaga: el filtro vive en la cabecera. */
+  .shell__main .formato {
+    display: none;
   }
 
   .formato__rotulo {
@@ -758,6 +855,10 @@
   .home > *,
   .player__bar::after {
     animation: none;
+  }
+
+  .shell__header {
+    transition: none;
   }
 }
 

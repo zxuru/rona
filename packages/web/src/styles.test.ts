@@ -280,6 +280,30 @@ describe('tokens de diseño', () => {
   })
 
   /**
+   * La cabecera se guarda al bajar y el filtro se muda a ella en el teléfono.
+   *
+   * Son tres piezas de la misma decisión: el alto de la cabecera es una franja
+   * que se resta a la pantalla, el filtro de formato deja de ser una fila y el
+   * «?» se va al borde derecho. La franja del recorte se queda fija para que el
+   * contenido no pase por debajo de la hora cuando la cabecera se esconde.
+   */
+  test('la cabecera se guarda al bajar y el filtro vive en ella en el móvil', async () => {
+    const css = await estructura()
+    const desde = css.indexOf('@media (max-width: 40rem)')
+    const hasta = css.indexOf('@media', desde + 1)
+    const movil = css.slice(desde, hasta)
+
+    expect(movil, 'falta el bloque de 40rem').not.toBe('')
+    expect(movil).toContain('.shell__header--oculta')
+    expect(movil).toContain('transform: translateY(-100%)')
+    expect(movil).toMatch(/\.shell__guia\s*\{[^}]*margin-inline-start:\s*auto/)
+    expect(movil).toMatch(/\.shell__main \.formato\s*\{[^}]*display:\s*none/)
+    expect(movil).toMatch(/\.filtro-compacto\s*\{[^}]*display:\s*flex/)
+    expect(movil).toContain('body::before')
+    expect(movil).toContain('block-size: var(--safe-top)')
+  })
+
+  /**
    * El botón de reproducir no cambia de ancho al cambiar de estado.
    *
    * Es lo que se mide: «Reproducir» y «Pausa» no ocupan lo mismo, y el botón
@@ -786,8 +810,13 @@ describe('la cabecera y el filtro de formato', () => {
    * apaga con el resto de la navegación y la barra inferior es la que lo lleva.
    */
   test('el Perfil cierra la cabecera, empujado por un solo margen', async () => {
+    const css = await estructura()
+
     expect(await reglaDe('.shell__nav--separado')).toContain('margin-inline-start: auto')
-    expect(await reglaDe('.shell__guia')).toContain('margin-inline-start: 0')
+    // La guía no lleva margen en la cabecera ancha: el `auto` de la derecha es
+    // el del Perfil. En el móvil sí lo lleva, y lo mide la prueba de la cabecera
+    // estrecha.
+    expect(css).toMatch(/\.shell__guia \{[^}]*margin-inline-start: 0/)
   })
 })
 
@@ -1167,6 +1196,28 @@ describe('la deuda visual del shell', () => {
     const movil = css.slice(desdeMovil, hastaMovil)
     expect(movil).toContain('grid-template-columns: repeat(2, minmax(0, 1fr))')
     expect(movil).not.toContain('var(--pieza-banda)')
+  })
+
+  /**
+   * La sinopsis larga no empuja los episodios fuera del teléfono.
+   *
+   * Cuatro líneas y un mando para abrir el resto; en escritorio el párrafo se
+   * lee entero y el mando se apaga. El corte se pone por atributo para que el
+   * marcado diga si está recortada y la hoja no tenga que adivinarlo.
+   */
+  test('la sinopsis se acota en el móvil y el mando no se pinta en escritorio', async () => {
+    const css = await estructura()
+
+    expect(css).toContain('.detail__synopsis[data-recortada="true"]')
+    expect(css).toMatch(/-webkit-line-clamp:\s*4/)
+    expect(css).toContain('.detail__sinopsis-mas')
+    expect(css).toMatch(/\.detail__sinopsis-mas \{[^}]*display:\s*none/)
+    expect(css).toMatch(
+      /@media \(max-width: 700px\)[\s\S]*?\.detail__synopsis\[data-recortada="true"\]/,
+    )
+    expect(css).toMatch(
+      /@media \(max-width: 700px\)[\s\S]*?\.detail__sinopsis-mas \{[^}]*display:\s*inline-flex/,
+    )
   })
 
   test('la banda de la ficha baja cuando no hay banner', async () => {

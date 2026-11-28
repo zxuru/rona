@@ -124,17 +124,53 @@ test.describe('la navegación del móvil', () => {
     expect(carteles.alto / carteles.ancho).toBeGreaterThan(1.4)
   })
 
-  test('el filtro de formato conserva sus tres opciones en el móvil', async ({ page }) => {
+  test('la cabecera se guarda al bajar y vuelve al subir de verdad', async ({ page }) => {
     await entrar(page)
     await esperarApp(page)
 
-    const formato = page.locator('.formato')
-    await expect(formato).toBeVisible()
-    await expect(formato.getByRole('link', { name: 'Todo', exact: true })).toBeVisible()
-    await expect(formato.getByRole('link', { name: 'Series', exact: true })).toBeVisible()
-    await expect(formato.getByRole('link', { name: 'Películas', exact: true })).toBeVisible()
+    await page.evaluate(() => window.scrollTo(0, 800))
+    await page.waitForTimeout(500)
+    await expect(page.locator('.shell__header')).toHaveClass(/shell__header--oculta/)
 
-    await formato.getByRole('link', { name: 'Películas', exact: true }).click()
+    // Menos de 48 px de subida no la devuelve: el umbral es el que evita que
+    // parpadee con el rebote del dedo.
+    await page.evaluate(() => window.scrollBy(0, -20))
+    await page.waitForTimeout(400)
+    await expect(page.locator('.shell__header')).toHaveClass(/shell__header--oculta/)
+
+    await page.evaluate(() => window.scrollBy(0, -120))
+    await page.waitForTimeout(500)
+    await expect(page.locator('.shell__header')).not.toHaveClass(/shell__header--oculta/)
+  })
+
+  test('la barra inferior deja los nombres para quien los escucha', async ({ page }) => {
+    await entrar(page)
+    await esperarApp(page)
+
+    const etiqueta = page.locator('.barra__texto').first()
+    await expect(etiqueta).toHaveCSS('clip-path', 'inset(50%)')
+    // El nombre accesible sigue ahí: el enlace se anuncia con su texto.
+    await expect(page.locator('.barra').getByRole('link', { name: 'Inicio' })).toBeVisible()
+  })
+
+  test('el filtro de formato vive en la cabecera y conserva sus tres opciones', async ({
+    page,
+  }) => {
+    await entrar(page)
+    await esperarApp(page)
+
+    // La fila grande de la pantalla ya no ocupa sitio: el filtro es la píldora
+    // de la cabecera.
+    await expect(page.locator('.shell__main .formato')).toBeHidden()
+
+    const filtro = page.locator('.filtro-compacto')
+    await expect(filtro).toBeVisible()
+
+    const selector = filtro.getByRole('combobox', { name: 'Formato' })
+    await expect(selector.locator('option')).toHaveCount(3)
+
+    await selector.selectOption('movie')
     await expect(page).toHaveURL(/formato=movie/)
+    await expect(selector).toHaveValue('movie')
   })
 })

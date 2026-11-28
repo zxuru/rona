@@ -214,6 +214,54 @@
 }
 
 /*
+ * La sinopsis larga, acotada en el teléfono.
+ *
+ * Cuatro líneas y un mando para abrir el resto. El mando tiene el alto de un
+ * objetivo táctil aunque su texto sea pequeño; en escritorio no se pinta y el
+ * párrafo se lee entero.
+ */
+.detail__sinopsis-mas {
+  display: none;
+  min-block-size: var(--control-size);
+  margin-block-start: var(--space-1);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  text-decoration: underline;
+  text-underline-offset: var(--space-1);
+  cursor: pointer;
+}
+
+.detail__sinopsis-mas:hover {
+  color: var(--color-accent-strong);
+}
+
+.detail__sinopsis-mas:focus-visible {
+  outline: var(--border-width-strong) solid var(--color-accent);
+  outline-offset: var(--space-1);
+}
+
+@media (max-width: 700px) {
+  .detail__synopsis[data-recortada="true"] {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
+    overflow: hidden;
+  }
+
+  .detail__sinopsis-mas {
+    display: inline-flex;
+    align-items: center;
+  }
+}
+
+/*
  * Las etiquetas de la ficha: los géneros y los estudios.
  *
  * Son enlaces y se ven como tales **en reposo**, no sólo con el puntero encima: el

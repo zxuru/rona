@@ -835,6 +835,10 @@ export const messages: Messages = {
    */
   'adult.mark': '+18',
   'detail.synopsis': 'Sinopsis',
+  // La sinopsis larga se recorta en el móvil; sin esta salida, el resto del
+  // texto no se podría leer desde la ficha.
+  'detail.synopsis.more': 'Leer más',
+  'detail.synopsis.less': 'Leer menos',
   'detail.meta': 'Año {year} · {status}',
   'detail.status.airing': 'en emisión',
   'detail.status.finished': 'terminado',

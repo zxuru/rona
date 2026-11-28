@@ -656,7 +656,7 @@
    * y no había forma de llegar a él.
    */
   --layer-barra: 9;
-  --barra-alto: 3.75rem;
+  --barra-alto: 3.5rem;
 
   /**
    * La capa del modo extendido del reproductor.
@@ -793,6 +793,15 @@
    * tanto.
    */
   --seccion-aire-tenue: clamp(1.25rem, 3vw, 2.5rem);
+  /**
+   * El mismo descanso, en el teléfono.
+   *
+   * A 390 px `6vw` son 23 px y el `clamp()` se queda en el mínimo de 40; siete
+   * tramos sumaban 280 px de aire. El valor vive aquí para que la hoja de
+   * estructura no tenga medidas literales.
+   */
+  --seccion-aire-movil: 1.75rem;
+  --seccion-aire-tenue-movil: 1rem;
 
   /** El mando redondo que abre el asomo de una pieza. */
   --pieza-mando: var(--control-size);

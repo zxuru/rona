@@ -2247,6 +2247,14 @@
   :root {
     --marquesina-motivo-lineas: 2;
     --marquesina-acciones-alto: calc(2 * var(--header-height) + var(--space-2));
+    /*
+     * El descanso entre tramos, a la mitad. A 390 px, 6vw son 23 px y el
+     * `clamp()` se quedaba en el mínimo de 40: siete tramos de home sumaban
+     * 280 px de aire, y la recomendación —que es lo que se viene a ver— caía
+     * lejos de la marquesina. El tramo vacío baja en la misma proporción.
+     */
+    --seccion-aire: var(--seccion-aire-movil);
+    --seccion-aire-tenue: var(--seccion-aire-tenue-movil);
   }
 
   .mosaico {

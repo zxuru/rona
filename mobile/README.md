@@ -80,6 +80,14 @@ está declarada en `SECURITY.md`. La superficie de IPC sigue cerrada: sólo `cor
   `Medium_Phone_API_37.0`: cabecera por debajo de la barra de notificaciones,
   barra inferior por encima del tirador y carteles a dos columnas con la portada
   entera.
+- **La cabecera se guarda al bajar.** En pantalla estrecha la cabecera se
+  esconde a los 16 px de bajada pasados los 72 del principio y vuelve con 48 px
+  de subida; el foco también la devuelve. El «?» de la guía va al borde derecho,
+  la barra inferior deja sólo los iconos (el nombre sigue en el documento para
+  el lector de pantalla) y el filtro de formato es una píldora en la cabecera,
+  no una fila sobre la home. Medido en el e2e a 390×844: cabecera oculta al
+  bajar y visible al subir, barra sin etiquetas visibles y chip de formato en la
+  cabecera.
 - `minSdk 26`, `targetSdk 37`, `versionCode 11004` para la `0.11.4`.
 - APK de debug ARM64 generado y firmado con la clave de debug en esta máquina.
 - Instalado y abierto en el emulador `Medium_Phone_API_37.0` (Android 37): la interfaz arranca con
