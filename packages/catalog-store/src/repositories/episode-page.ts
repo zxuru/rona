@@ -24,7 +24,7 @@ import {
   StoreError,
 } from '@rona/core'
 import { cacheHit, TTL_SECONDS } from '../cache-policy'
-import { animeIdOf } from './episodes'
+import { animeIdOf, upsertEpisodes } from './episodes'
 
 /** Lo que se guarda de una página: el contrato, sin la referencia del título. */
 export interface StoredEpisodePage {
@@ -121,6 +121,11 @@ export function createEpisodePageRepository(db: SqlDatabase): EpisodePageReposit
         now,
         ttlS,
       )
+
+      // El visionado y el historial necesitan la fila del episodio, no sólo el
+      // JSON de la página: sin esto, una fuente paginada no podía registrar una
+      // posición. Se añaden sin borrar las de otras páginas.
+      upsertEpisodes(db, animeId, value.episodes, now, TTL_SECONDS.episodes)
     },
   }
 }

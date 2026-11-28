@@ -102,6 +102,50 @@ export function replaceEpisodes(
 }
 
 /**
+ * Añade o actualiza episodios **sin borrar los de otras páginas**.
+ *
+ * Una fuente que pagina sus episodios guarda cada página en `episode_page`, pero
+ * el visionado y el historial necesitan la fila del episodio. Sin este alta,
+ * abrir un episodio de una fuente paginada contestaba «el episodio no está» y no
+ * se guardaba ni la posición ni el historial. Se actualiza por referencia y no
+ * se toca el resto.
+ */
+export function upsertEpisodes(
+  db: SqlDatabase,
+  animeId: number,
+  episodes: readonly Episode[],
+  now: number,
+  ttlS: number,
+): void {
+  const insert = db.query(
+    `INSERT INTO episode (anime_id, provider_ref, number, season, title, duration_s, mode, fetched_at, ttl_s)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT (anime_id, provider_ref) DO UPDATE SET
+       number     = excluded.number,
+       season     = excluded.season,
+       title      = excluded.title,
+       duration_s = excluded.duration_s,
+       mode       = excluded.mode,
+       fetched_at = excluded.fetched_at,
+       ttl_s      = excluded.ttl_s`,
+  )
+
+  for (const episode of episodes) {
+    insert.run(
+      animeId,
+      episode.ref.value,
+      episode.number,
+      episode.season ?? null,
+      episode.title ?? null,
+      episode.durationS ?? null,
+      episode.mode,
+      now,
+      ttlS,
+    )
+  }
+}
+
+/**
  * Identificador interno de un episodio, a partir de su referencia.
  *
  * Hace falta un `JOIN` con el anime porque la tabla de episodios no guarda el

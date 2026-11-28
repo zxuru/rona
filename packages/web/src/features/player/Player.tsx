@@ -67,6 +67,7 @@ import { usePlayerGestos } from './usePlayerGestos'
 import { usePlayerMandos } from './usePlayerMandos'
 import { usePlayerSubtitulos } from './usePlayerSubtitulos'
 import { usePlayerTeclado } from './usePlayerTeclado'
+import { useResolvedTracks } from './useResolvedTracks'
 
 export type { PlayerProps, PlayerSkip } from './player-props'
 
@@ -117,6 +118,7 @@ export function Player(props: PlayerProps): ReactNode {
       fullscreenTarget: objetivoPantalla,
     })
   const pistas = props.tracks ?? []
+  const pistasResueltas = useResolvedTracks(pistas)
   const intervalos = props.intervals ?? []
 
   /**
@@ -391,7 +393,7 @@ export function Player(props: PlayerProps): ReactNode {
     seekTo: seekToConCast,
   })
   const subtitulos = usePlayerSubtitulos({
-    declaradas: pistas,
+    declaradas: pistasResueltas,
     manifiesto: hlsTracks,
     pickHlsTrack,
     elemento,
@@ -709,11 +711,11 @@ export function Player(props: PlayerProps): ReactNode {
         </button>
 
         {enCast ? (
-          pistas.length === 0 ? null : (
+          pistasResueltas.length === 0 ? null : (
             <div className="player__menu-block">
               <p className="player__menu-title">{t(DEFAULT_LOCALE, 'player.tracks.pick')}</p>
               <ul className="player__menu-list">
-                {pistas.map((pista, indice) => (
+                {pistasResueltas.map((pista, indice) => (
                   <li key={pista.url}>
                     <button
                       type="button"
@@ -781,7 +783,7 @@ export function Player(props: PlayerProps): ReactNode {
           onDoubleClick={alDobleClic}
           poster={props.poster}
           etiqueta={props.title ?? t(DEFAULT_LOCALE, 'player.label')}
-          pistas={pistas}
+          pistas={pistasResueltas}
           pintando={pintando}
           canvasRef={canvasRef}
           espera={espera}
@@ -1019,9 +1021,9 @@ export function Player(props: PlayerProps): ReactNode {
       {/* El aviso cuenta las dos clases de pista: para quien lee, «subtítulos
           disponibles» son las que puede elegir, vengan del proveedor o del
           manifiesto. */}
-      {pistas.length + hlsTracks.length === 0 ? null : (
+      {pistasResueltas.length + hlsTracks.length === 0 ? null : (
         <p className="player__note">
-          {t(DEFAULT_LOCALE, 'player.tracks', { count: pistas.length + hlsTracks.length })}
+          {t(DEFAULT_LOCALE, 'player.tracks', { count: pistasResueltas.length + hlsTracks.length })}
         </p>
       )}
 
