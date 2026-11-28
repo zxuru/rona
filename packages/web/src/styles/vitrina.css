@@ -449,8 +449,12 @@
   .shell__header {
     gap: var(--space-2);
     /* El aire de arriba y de abajo se conserva: es el mismo que separa el mando de
-       los dos bordes de la barra, y en un teléfono sigue haciendo falta. */
+       los dos bordes de la barra, y en un teléfono sigue haciendo falta. El atajo
+       no puede llevarse el recorte del sistema: el `padding-block-start` de la
+       cabecera se vuelve a declarar después para que la marca no se meta debajo de
+       la barra de notificaciones. */
     padding: var(--space-1) var(--space-3);
+    padding-block-start: calc(var(--space-1) + var(--safe-top));
   }
 
   .shell__brand {

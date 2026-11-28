@@ -72,11 +72,14 @@ está declarada en `SECURITY.md`. La superficie de IPC sigue cerrada: sólo `cor
 
 - `tauri android init` genera un manifiesto con `LEANBACK_LAUNCHER`,
   `android.software.leanback` y `usesCleartextTraffic=false` en release.
-- **Barras del sistema.** `MainActivity` dibuja de borde a borde y aparta el
-  WebView con el recorte real de `WindowInsets`; el hueco se pinta con el fondo
-  del tema y los iconos de estado y navegación cambian de claro a oscuro con
-  `data-theme`. Sin ese relleno, `env(safe-area-inset-top)` vale cero en el
-  WebView de Android y la cabecera se metía debajo de la barra de notificaciones.
+- **Barras del sistema.** `MainActivity` lee `WindowInsets` y escribe el recorte
+  como `--inset-*`; las hojas lo suman además de `env(safe-area-inset-*)`. Con
+  navegación por gestos `safe-area-inset-bottom` vale cero y la barra inferior
+  quedaba debajo del tirador. El fondo del WebView se tiñe con el tema y los
+  iconos de estado y navegación cambian con `data-theme`. Medido en el emulador
+  `Medium_Phone_API_37.0`: cabecera por debajo de la barra de notificaciones,
+  barra inferior por encima del tirador y carteles a dos columnas con la portada
+  entera.
 - `minSdk 26`, `targetSdk 37`, `versionCode 11004` para la `0.11.4`.
 - APK de debug ARM64 generado y firmado con la clave de debug en esta máquina.
 - Instalado y abierto en el emulador `Medium_Phone_API_37.0` (Android 37): la interfaz arranca con

@@ -145,16 +145,17 @@
   /**
    * El recorte del aparato, en una sola medida por lado.
    *
-   * Lo pone el sistema con `env()`. En el WebView de Android esa función sigue
-   * valiendo cero aunque la ventana dibuje de borde a borde, así que la cáscara
-   * aparta el WebView con el recorte real y aquí no hay nada que sumar; en iOS lo
-   * resuelve el propio sistema. La variable existe para que la cabecera, el
-   * filtro pegajoso y la barra inferior no tengan que repetir el `env()`.
+   * En el navegador y en iOS lo pone `env()`. En el WebView de Android no basta:
+   * `safe-area-inset-bottom` sigue valiendo cero con la navegación por gestos y
+   * la barra inferior se metía debajo del tirador. La cáscara escribe
+   * `--inset-*` con los píxeles de `WindowInsets` y `max()` se queda con la
+   * medida mayor: así el mismo CSS sirve en las tres cáscaras y no se suma dos
+   * veces cuando `env()` ya trae el recorte.
    */
-  --safe-top: env(safe-area-inset-top, 0px);
-  --safe-right: env(safe-area-inset-right, 0px);
-  --safe-bottom: env(safe-area-inset-bottom, 0px);
-  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-top: max(env(safe-area-inset-top), var(--inset-top, 0px));
+  --safe-right: max(env(safe-area-inset-right), var(--inset-right, 0px));
+  --safe-bottom: max(env(safe-area-inset-bottom), var(--inset-bottom, 0px));
+  --safe-left: max(env(safe-area-inset-left), var(--inset-left, 0px));
 
   /* Color, tema oscuro por defecto: es una sala a oscuras y el arte manda. */
   --color-bg: #08080a;

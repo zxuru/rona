@@ -716,17 +716,35 @@ describe('la cabecera y el filtro de formato', () => {
    * El recorte del sistema tiene un solo nombre en toda la hoja.
    *
    * La cabecera, el filtro pegajoso y la barra inferior suman el mismo token. En
-   * Android lo resuelve la cáscara con el relleno del WebView y aquí vale cero; en
-   * iOS y en el navegador lo pone `env()`. Si la cabecera no lo sumara, la marca y
-   * la fila de destinos se meterían debajo de la isla o del recorte.
+   * el navegador y en iOS lo pone `env()`; en Android, donde `safe-area-inset-bottom`
+   * vale cero con la navegación por gestos, lo escribe la cáscara en `--inset-*`.
+   * `max()` se queda con la medida mayor, así que no se suma dos veces. Si la
+   * cabecera no lo sumara, la marca y la fila de destinos se meterían debajo de la
+   * isla o del recorte.
    */
   test('el recorte del sistema entra por el token y la cabecera lo suma', async () => {
     const tokens = await read(TOKENS)
+    const css = await estructura()
 
-    expect(tokens).toContain('--safe-top: env(safe-area-inset-top, 0px)')
-    expect(tokens).toContain('--safe-bottom: env(safe-area-inset-bottom, 0px)')
+    expect(tokens).toContain('--safe-top: max(env(safe-area-inset-top), var(--inset-top, 0px))')
+    expect(tokens).toContain(
+      '--safe-bottom: max(env(safe-area-inset-bottom), var(--inset-bottom, 0px))',
+    )
     expect(await reglaDe('.shell__header')).toContain(
       'padding-block-start: calc(var(--space-1) + var(--safe-top))',
+    )
+
+    /*
+     * El atajo `padding` del móvil vuelve a poner el aire de la cabecera y se
+     * llevaba por delante el `padding-block-start` con el recorte: en el emulador
+     * el logo quedaba debajo de la barra de notificaciones. La regla estrecha
+     * tiene que volver a declarar el borde de arriba.
+     */
+    const desde = css.indexOf('@media (max-width: 600px)')
+    const hasta = css.indexOf('@media', desde + 1)
+    const movil = css.slice(desde, hasta)
+    expect(movil).toMatch(
+      /\.shell__header\s*\{[^}]*padding-block-start:\s*calc\(var\(--space-1\) \+ var\(--safe-top\)\)/,
     )
   })
 

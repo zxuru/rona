@@ -18,13 +18,16 @@ import androidx.webkit.WebViewFeature
  * La app dibuja de borde a borde —lo exige Android 15 para target 35 o mayor— y
  * el WebView no rellena `env(safe-area-inset-*)`: sin ayuda, la cabecera se metía
  * debajo de la barra de notificaciones y la barra inferior, debajo del gesto del
- * sistema. Aquí se aparta la ventana con el recorte real y se pinta el hueco con
- * el fondo del tema. El tema viaja en el otro sentido para que los iconos del
- * sistema contrasten con la franja clara u oscura.
+ * sistema. Aquí se leen los recortes de verdad y se escriben como `--inset-*`,
+ * que es lo que suman las hojas. El tema viaja en el otro sentido para que los
+ * iconos del sistema contrasten con la cabecera clara u oscura.
  *
  * No hay lógica de producto: sólo medidas de la ventana y el color de los iconos.
  */
 class MainActivity : TauriActivity() {
+  /** El último recorte, en píxeles físicos: `arriba, abajo, izquierda, derecha`. */
+  private var ultimoRecorte = intArrayOf(0, 0, 0, 0)
+
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
@@ -45,22 +48,43 @@ class MainActivity : TauriActivity() {
     aplicarIconos(claroInicial)
 
     /*
-     * El recorte se aplica como relleno del WebView, no como variable CSS.
+     * El recorte se escribe como variable CSS, no como relleno del WebView.
      *
-     * El WebView no rellena `env(safe-area-inset-*)` en Android y su versión no
-     * siempre trae el script de arranque de `androidx.webkit`; el relleno sí
-     * funciona en cualquier teléfono con API 26. El CSS queda como estaba para el
-     * navegador y para iOS, donde `env()` sí trae la medida.
+     * `setPadding` no aparta el contenido del WebView: la barra inferior, que es
+     * `position: fixed`, seguía pegada al borde y el tirador del sistema le
+     * tapaba las etiquetas. Las hojas ya suman `--inset-*`, así que la medida
+     * entra por ahí. `systemBars()` trae la barra de estado y la de navegación;
+     * con navegación por gestos la segunda vale cero y el tirador vive en
+     * `systemGestures()`, por eso el fondo toma el mayor de los dos. Los gestos
+     * laterales no se suman: son el borde de atrás y no deben encoger la página.
      */
-    ViewCompat.setOnApplyWindowInsetsListener(webView) { vista, insets ->
+    ViewCompat.setOnApplyWindowInsetsListener(webView) { _, insets ->
       val barras = insets.getInsets(
         WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
       )
-      vista.setPadding(barras.left, barras.top, barras.right, barras.bottom)
+      val gestos = insets.getInsets(WindowInsetsCompat.Type.systemGestures())
+      guardarRecorte(
+        webView,
+        barras.top,
+        maxOf(barras.bottom, gestos.bottom),
+        barras.left,
+        barras.right,
+      )
       insets
     }
 
     ViewCompat.requestApplyInsets(webView)
+
+    /*
+     * El recorte se aplica en cada documento desde el arranque, no desde el aviso
+     * de insets: ese aviso llega cuando la página ya empezó a cargar, así que el
+     * script de arranque se registraba tarde y una recarga se quedaba sin las
+     * medidas. El puente devuelve el último recorte guardado y el script lo
+     * escribe en cuanto hay `documentElement`.
+     */
+    if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+      WebViewCompat.addDocumentStartJavaScript(webView, APLICAR_RECORTE, setOf("*"))
+    }
 
     /*
      * El tema se observa desde el documento, no desde Kotlin: la preferencia vive
@@ -78,6 +102,27 @@ class MainActivity : TauriActivity() {
     }
   }
 
+  /**
+   * Guarda el recorte y lo aplica al documento que ya está cargado.
+   *
+   * El valor se guarda para que el script de arranque lo encuentre al recargar o
+   * al abrir un documento nuevo; la escritura inmediata cubre el caso de que el
+   * aviso del sistema llegue con la página ya montada (rotación, barra de estado
+   * que cambia de alto). Si los números no cambian, no se toca el DOM.
+   */
+  private fun guardarRecorte(
+    webView: WebView,
+    arriba: Int,
+    abajo: Int,
+    izquierda: Int,
+    derecha: Int,
+  ) {
+    if (ultimoRecorte.contentEquals(intArrayOf(arriba, abajo, izquierda, derecha))) return
+    ultimoRecorte = intArrayOf(arriba, abajo, izquierda, derecha)
+
+    webView.evaluateJavascript(APLICAR_RECORTE, null)
+  }
+
   /** El tono de la franja: los mismos dos colores que `tokens.css`. */
   private fun fondo(claro: Boolean): Int =
     if (claro) Color.rgb(0xF2, 0xED, 0xE3) else Color.rgb(0x08, 0x08, 0x0A)
@@ -89,7 +134,7 @@ class MainActivity : TauriActivity() {
     controlador.isAppearanceLightNavigationBars = claro
   }
 
-  /** El puente que usa el script del tema; no expone nada más. */
+  /** El puente que usan los scripts del tema y del recorte; no expone nada más. */
   private inner class BarrasDelSistema(private val webView: WebView) {
     @JavascriptInterface
     fun tema(claro: Boolean) {
@@ -97,6 +142,14 @@ class MainActivity : TauriActivity() {
         webView.setBackgroundColor(fondo(claro))
         aplicarIconos(claro)
       }
+    }
+
+    /** El recorte en píxeles CSS: `arriba,abajo,izquierda,derecha`. */
+    @JavascriptInterface
+    fun recorte(): String {
+      val densidad = resources.displayMetrics.density
+      return "${ultimoRecorte[0] / densidad},${ultimoRecorte[1] / densidad}," +
+        "${ultimoRecorte[2] / densidad},${ultimoRecorte[3] / densidad}"
     }
   }
 
@@ -123,6 +176,30 @@ class MainActivity : TauriActivity() {
         }
         document.addEventListener('DOMContentLoaded', avisar)
         avisar()
+      })()
+    """.trimIndent()
+
+    /**
+     * Lleva el recorte guardado a las variables CSS de cada documento.
+     *
+     * Se registra antes de que cargue la página y se repite en
+     * `DOMContentLoaded`, porque en el arranque del documento el puente ya
+     * responde con la última medida pero `documentElement` puede no existir aún.
+     */
+    val APLICAR_RECORTE = """
+      (() => {
+        const aplicar = () => {
+          const medidas = window.RoNaBarras?.recorte?.()
+          const raiz = document.documentElement
+          if (!medidas || raiz === null) return
+          const [arriba, abajo, izquierda, derecha] = medidas.split(',')
+          raiz.style.setProperty('--inset-top', arriba + 'px')
+          raiz.style.setProperty('--inset-bottom', abajo + 'px')
+          raiz.style.setProperty('--inset-left', izquierda + 'px')
+          raiz.style.setProperty('--inset-right', derecha + 'px')
+        }
+        aplicar()
+        document.addEventListener('DOMContentLoaded', aplicar)
       })()
     """.trimIndent()
   }
