@@ -2588,3 +2588,29 @@ details[open] > .library__settings-summary .library__settings-flecha {
   inline-size: var(--control-size);
   block-size: var(--control-size);
 }
+
+/*
+ * PiP de actividad Android: el sistema pinta la actividad entera, así que se
+ * quedan sólo el vídeo y su marco. Sin esto, la ventana flotante enseñaba la
+ * cabecera, la barra inferior y la lista de episodios alrededor de un vídeo
+ * diminuto.
+ */
+html[data-pip] .shell__header,
+html[data-pip] .shell__nav,
+html[data-pip] .shell__footer,
+html[data-pip] .watch__head,
+html[data-pip] .watch__aside,
+html[data-pip] .watch__nav,
+html[data-pip] .watch__next {
+  display: none !important;
+}
+
+html[data-pip] .shell__main {
+  max-width: none !important;
+  padding: 0 !important;
+}
+
+html[data-pip] .player__frame {
+  position: fixed;
+  inset: 0;
+}

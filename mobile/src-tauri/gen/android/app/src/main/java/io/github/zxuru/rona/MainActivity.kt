@@ -1,8 +1,12 @@
 package io.github.zxuru.rona
 
+import android.app.PictureInPictureParams
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
+import android.util.Rational
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
@@ -28,13 +32,50 @@ class MainActivity : TauriActivity() {
   /** El último recorte, en píxeles físicos: `arriba, abajo, izquierda, derecha`. */
   private var ultimoRecorte = intArrayOf(0, 0, 0, 0)
 
+  /** El WebView, para avisar del cambio de modo cuando entra o sale del PiP. */
+  private var webView: WebView? = null
+
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
   }
 
+  /**
+   * El sistema entró o salió del PiP: se avisa a la página.
+   *
+   * El botón del reproductor no puede saberlo por su cuenta —el PiP de Android no
+   * es el `requestPictureInPicture` del navegador—, y el estado del mando tiene
+   * que decir la verdad. El evento lo escucha `usePictureInPicture`.
+   */
+  override fun onPictureInPictureModeChanged(
+    isInPictureInPictureMode: Boolean,
+    newConfig: Configuration,
+  ) {
+    super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+
+    val vista = webView ?: return
+
+    // El WebView se pausa con la actividad al entrar en PiP; sin reanudarlo, el
+    // vídeo se queda congelado aunque el sistema siga pintando la ventana.
+    if (isInPictureInPictureMode) vista.onResume()
+
+    vista.evaluateJavascript(
+      """
+      (() => {
+        window.dispatchEvent(new CustomEvent('rona:pip', { detail: { activo: $isInPictureInPictureMode } }))
+        if ($isInPictureInPictureMode && document.documentElement.dataset.pipEstaba === '1') {
+          document.querySelector('video')?.play?.().catch(() => {})
+        }
+      })()
+      """.trimIndent(),
+      null,
+    )
+  }
+
   override fun onWebViewCreate(webView: WebView) {
+    this.webView = webView
     webView.addJavascriptInterface(BarrasDelSistema(webView), "RoNaBarras")
+    webView.addJavascriptInterface(PipDelSistema(), "RoNaPip")
 
     /*
      * El color de la franja que dejan las barras del sistema. Es el mismo
@@ -132,6 +173,38 @@ class MainActivity : TauriActivity() {
     val controlador = WindowCompat.getInsetsController(window, window.decorView)
     controlador.isAppearanceLightStatusBars = claro
     controlador.isAppearanceLightNavigationBars = claro
+  }
+
+  /**
+   * El puente del PiP de actividad.
+   *
+   * No entra si el sistema no lo ofrece o si la versión es anterior a Android 8:
+   * el mando del reproductor sólo se pinta cuando `disponible()` dice la verdad.
+   * El modo lo pide la actividad, no el `<video>`: el PiP web no existe en el
+   * WebView de Android.
+   */
+  private inner class PipDelSistema {
+    @JavascriptInterface
+    fun disponible(): Boolean =
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+        packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+
+    @JavascriptInterface
+    fun entrar() {
+      if (!disponible()) return
+
+      runOnUiThread {
+        try {
+          val parametros = PictureInPictureParams.Builder()
+            .setAspectRatio(Rational(16, 9))
+            .build()
+          enterPictureInPictureMode(parametros)
+        } catch (_: Throwable) {
+          // El sistema puede rechazarlo —permisos, otra actividad delante—: el
+          // evento no llegará y el botón seguirá diciendo la verdad.
+        }
+      }
+    }
   }
 
   /** El puente que usan los scripts del tema y del recorte; no expone nada más. */
