@@ -15,7 +15,7 @@
  * servible», porque un enlace de ayer no se sirve un poco viejo, se pide otra vez.
  */
 
-import type { Database } from 'bun:sqlite'
+import type { SqlDatabase } from '@rona/core'
 import {
   type CacheHit,
   type Episode,
@@ -24,7 +24,7 @@ import {
   StoreError,
 } from '@rona/core'
 import { cacheHit, TTL_SECONDS } from '../cache-policy'
-import { animeIdOf } from './episodes'
+import { animeIdOf, upsertEpisodes } from './episodes'
 
 /** Lo que se guarda de una página: el contrato, sin la referencia del título. */
 export interface StoredEpisodePage {
@@ -47,7 +47,7 @@ export interface EpisodePageRepository {
   write(ref: ProviderRef, page: number, value: StoredEpisodePage, now?: number): void
 }
 
-export function createEpisodePageRepository(db: Database): EpisodePageRepository {
+export function createEpisodePageRepository(db: SqlDatabase): EpisodePageRepository {
   const ttlS = TTL_SECONDS.episodePage
   const select = db.query<PageRow, [number, number]>(
     `SELECT episodes_json, has_more, total, fetched_at, ttl_s
@@ -121,6 +121,11 @@ export function createEpisodePageRepository(db: Database): EpisodePageRepository
         now,
         ttlS,
       )
+
+      // El visionado y el historial necesitan la fila del episodio, no sólo el
+      // JSON de la página: sin esto, una fuente paginada no podía registrar una
+      // posición. Se añaden sin borrar las de otras páginas.
+      upsertEpisodes(db, animeId, value.episodes, now, TTL_SECONDS.episodes)
     },
   }
 }

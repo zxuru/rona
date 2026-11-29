@@ -336,7 +336,7 @@ describe('el anfitrión de ventana', () => {
   })
 
   test('el servidor nombra la base y los directorios que no pudo preparar', async () => {
-    const config = await leer(join(ROOT, 'packages', 'core', 'src', 'config.ts'))
+    const config = await leer(join(ROOT, 'packages', 'cli', 'src', 'dirs.ts'))
     const boot = await leer(join(ROOT, 'packages', 'cli', 'src', 'boot.ts'))
     const index = await leer(join(ROOT, 'packages', 'cli', 'src', 'index.ts'))
 

@@ -16,6 +16,7 @@ import {
   fijarContenidoAdultos,
   fijarPresenciaDiscord,
   fijarPrioridadProveedores,
+  fijarProveedoresApagados,
   fijarTema,
   recargarAjustes,
   registrarProveedor,
@@ -40,6 +41,8 @@ export interface Settings extends Ajustes {
   readonly setDiscordPresence: (mode: SettingsResponse['discordPresence']) => void
   /** Guarda el orden de preferencia de proveedores, del primero al último. */
   readonly setProviderPriority: (order: readonly string[]) => void
+  /** Enciende o apaga proveedores incluidos, sin desinstalarlos. */
+  readonly setDisabledProviders: (disabled: readonly string[]) => void
   /** Registra un proveedor y refresca la lista. Lanza si no se pudo. */
   readonly register: (draft: unknown) => Promise<ProviderSummary>
   /** Vuelve a leer los ajustes. */
@@ -104,6 +107,7 @@ export function useSettings(): Settings {
     // gancho devuelva otro objeto.
     setTheme: fijarTema,
     setProviderPriority: fijarPrioridadProveedores,
+    setDisabledProviders: fijarProveedoresApagados,
     setAdultContent: fijarContenidoAdultos,
     setDiscordPresence: fijarPresenciaDiscord,
     register: registrarProveedor,

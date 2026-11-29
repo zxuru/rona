@@ -1,9 +1,8 @@
-import type { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { AnimeDetail, ProviderRef } from '@rona/core'
+import type { AnimeDetail, ProviderRef, SqlDatabase } from '@rona/core'
 import { openDb } from '../db'
 import { runMigrations } from '../migrations/runner'
 import { createAdultRepository } from './adult'
@@ -23,7 +22,10 @@ function anime(ref: ProviderRef, title: string): AnimeDetail {
  * consulta por fila», y eso se mide contando, no leyendo la sentencia. Los métodos
  * se atan al objeto original porque los de `bun:sqlite` esperan su propio `this`.
  */
-function contarConsultas(db: Database): { readonly db: Database; readonly llamadas: () => number } {
+function contarConsultas(db: SqlDatabase): {
+  readonly db: SqlDatabase
+  readonly llamadas: () => number
+} {
   let llamadas = 0
 
   const envuelta = new Proxy(db, {
@@ -39,7 +41,7 @@ function contarConsultas(db: Database): { readonly db: Database; readonly llamad
 }
 
 interface Contexto {
-  readonly db: Database
+  readonly db: SqlDatabase
   readonly adult: ReturnType<typeof createAdultRepository>
   readonly anime: ReturnType<typeof createAnimeRepository>
 }

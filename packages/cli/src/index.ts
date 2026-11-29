@@ -20,10 +20,20 @@ import {
   pruneOrphans,
   shouldPrune,
 } from '@rona/catalog-store'
-import { createLogger, DEFAULT_LOCALE, readSettings, t } from '@rona/core'
-import { ALLOW_LOOPBACK_ENV, allowLoopbackFromEnv, hasMpv } from '@rona/media-proxy'
+import { createLogger, DEFAULT_LOCALE, t } from '@rona/core'
+import {
+  ALLOW_LOOPBACK_ENV,
+  allowLoopbackFromEnv,
+  hasMpv,
+  pluginFetchFactory,
+} from '@rona/media-proxy'
 import { loadProviders } from '@rona/provider-sdk'
-import { createBootToken, createContainer, createSession } from '@rona/server'
+import {
+  createBootToken,
+  createContainer,
+  createPresenceService,
+  createSession,
+} from '@rona/server'
 import { version } from '../package.json'
 import { boot, listenOnFreePort, type Migrate } from './boot'
 import { configEnvironment } from './env'
@@ -32,6 +42,7 @@ import { openInBrowser } from './open-browser'
 import { resolveResources } from './resources'
 import { type CliIO, run } from './run'
 import { serverEnvironment } from './server-env'
+import { readSettings } from './settings'
 import { createStarter } from './start'
 
 const io: CliIO = {
@@ -228,7 +239,12 @@ const code = await run(Bun.argv.slice(2), {
      * cierre del server supiera si le toca cerrarla o no.
      */
     openContainer: (config) =>
-      createContainer({ db: openDb(config.dbPath), mpvAvailable: mpvDisponible }),
+      createContainer({
+        db: openDb(config.dbPath),
+        mpvAvailable: mpvDisponible,
+        presence: createPresenceService(),
+        pluginFetch: pluginFetchFactory,
+      }),
     mpvVersion,
     allowLoopback,
     createSession,

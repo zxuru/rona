@@ -34,6 +34,11 @@
         },
         {
           "type": "json",
+          "path": "packages/mobile-runtime/package.json",
+          "jsonpath": "$.version"
+        },
+        {
+          "type": "json",
           "path": "packages/provider-sdk/package.json",
           "jsonpath": "$.version"
         },

@@ -1116,6 +1116,8 @@ export const anilistRelatedResponseSchema = z.strictObject({
  * lista sin límite es una fila que crece con cada petición.
  */
 const providerPrioritySchema = z.array(z.string().min(1)).max(64)
+/** Los proveedores incluidos que el usuario apagó a mano. */
+const disabledProvidersSchema = z.array(z.string().min(1)).max(64)
 
 /** Los tres estados de la presencia de Discord. */
 export const discordPresenceSchema = z.enum(['off', 'discreto', 'completo'])
@@ -1124,6 +1126,15 @@ export const discordPresenceSchema = z.enum(['off', 'discreto', 'completo'])
 export const settingsResponseSchema = z.strictObject({
   theme: z.enum(['dark', 'light', 'system']),
   providerPriority: providerPrioritySchema,
+  /**
+   * Los proveedores que el usuario apagó desde Ajustes.
+   *
+   * En móvil los proveedores viajan dentro del APK y no hay alta de plugins, así
+   * que encender o apagar uno es la única forma de elegir con qué se busca. En
+   * escritorio se aplica igual sobre los que ya cargaron; el archivo sigue en su
+   * carpeta y volver a encenderlo lo devuelve sin reiniciar.
+   */
+  disabledProviders: disabledProvidersSchema.default([]),
   /**
    * Si la vitrina enseña también lo que AniList marca para adultos.
    *
@@ -1178,6 +1189,7 @@ export const settingsPatchSchema = z
   .strictObject({
     theme: z.enum(['dark', 'light', 'system']).optional(),
     providerPriority: providerPrioritySchema.optional(),
+    disabledProviders: disabledProvidersSchema.optional(),
     adultContent: z.boolean().optional(),
     discordPresence: discordPresenceSchema.optional(),
   })
@@ -1185,6 +1197,7 @@ export const settingsPatchSchema = z
     (parche) =>
       parche.theme !== undefined ||
       parche.providerPriority !== undefined ||
+      parche.disabledProviders !== undefined ||
       parche.adultContent !== undefined ||
       parche.discordPresence !== undefined,
     'el parche no cambia ningún ajuste',

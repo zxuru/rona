@@ -1,12 +1,19 @@
-import type { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { AniListEntry, AnimeDetail, Episode, ProviderRef, WatchEventInput } from '@rona/core'
+import type {
+  AniListEntry,
+  AnimeDetail,
+  Episode,
+  ProviderRef,
+  SqlDatabase,
+  WatchEventInput,
+} from '@rona/core'
 import { z } from 'zod'
 import { TTL_SECONDS } from './cache-policy'
 import { openDb } from './db'
+import { listMigrations } from './migrations/runner'
 import { createRevalidator, markRevalidateError } from './revalidate'
 import { createCatalogStore } from './store'
 import { createWriteQueue } from './write-queue'
@@ -69,7 +76,7 @@ function visionado(ref: ProviderRef, numero = 1): WatchEventInput {
 }
 
 /** Cierra la base sin lanzar: algún test la cierra por su cuenta. */
-function cerrarBase(db: Database): void {
+function cerrarBase(db: SqlDatabase): void {
   try {
     db.close()
   } catch {
@@ -87,7 +94,7 @@ async function withStore<T>(
   const dir = await mkdtemp(join(tmpdir(), 'rona-fachada-'))
   const db = openDb(join(dir, 'rona.db'))
   const queue = createWriteQueue()
-  const store = createCatalogStore(db, { queue })
+  const store = createCatalogStore(db, { queue, migrations: listMigrations() })
 
   try {
     await store.runMigrations()
@@ -398,7 +405,7 @@ describe('cierre', () => {
     const db = openDb(join(dir, 'rona.db'))
     const queue = createWriteQueue()
     const revalidator = createRevalidator()
-    const store = createCatalogStore(db, { queue, revalidator })
+    const store = createCatalogStore(db, { queue, revalidator, migrations: listMigrations() })
 
     try {
       await store.runMigrations()
@@ -419,7 +426,7 @@ describe('cierre', () => {
   test('después de cerrar, escribir falla en vez de tocar una base cerrada', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'rona-fachada-'))
     const db = openDb(join(dir, 'rona.db'))
-    const store = createCatalogStore(db)
+    const store = createCatalogStore(db, { migrations: listMigrations() })
 
     try {
       await store.runMigrations()
@@ -435,7 +442,7 @@ describe('cierre', () => {
   test('lo que quedaba en la cola se escribe antes de cerrar', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'rona-fachada-'))
     const db = openDb(join(dir, 'rona.db'))
-    const store = createCatalogStore(db)
+    const store = createCatalogStore(db, { migrations: listMigrations() })
 
     try {
       await store.runMigrations()
@@ -498,7 +505,7 @@ describe('mantenimiento desde la fachada', () => {
   test('los avisos de revalidación se leen desde el mismo sitio', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'rona-fachada-'))
     const db = openDb(join(dir, 'rona.db'))
-    const store = createCatalogStore(db)
+    const store = createCatalogStore(db, { migrations: listMigrations() })
 
     try {
       await store.runMigrations()

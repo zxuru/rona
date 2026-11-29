@@ -1,11 +1,11 @@
-import { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
-import { emptyTasteProfile, type TasteProfile } from '@rona/core'
+import { emptyTasteProfile, type SqlDatabase, type TasteProfile } from '@rona/core'
+import { openDb } from '../db'
 import { runMigrations } from '../migrations/runner'
 import { createTasteRepository } from './taste'
 
-function db(): Database {
-  const base = new Database(':memory:')
+function db(): SqlDatabase {
+  const base = openDb(':memory:')
   runMigrations(base)
 
   return base

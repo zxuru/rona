@@ -1,5 +1,6 @@
 node_modules/
 dist/
+dist-mobile/
 build/
 coverage/
 .vite/
@@ -59,6 +60,10 @@ test-results/
 *.sqlite3
 *.dump
 .data/
+
+# El paquete de proveedores del build móvil: son scrapers de sitios reales y no
+# viven en el repositorio. Se copian o se apunta `RONA_MOBILE_PROVIDERS`.
+mobile/providers/
 
 # Temporales locales del sandbox
 .tmp/

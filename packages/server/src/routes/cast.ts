@@ -30,7 +30,6 @@ import {
 import type { CallOptions, Provider } from '@rona/provider-sdk'
 import type { Hono } from 'hono'
 import type { ServerContainer } from '../container'
-import { lanUrls } from '../party/lan'
 import { findProvider } from './anime'
 
 export interface CastRouteOptions {
@@ -100,7 +99,7 @@ export function registerCastRoutes(
       )
     }
 
-    const urls = (options.urls ?? lanUrls)(getPort()).filter(utilParaLaTv)
+    const urls = (options.urls ?? (() => []))(getPort()).filter(utilParaLaTv)
 
     if (urls.length === 0) {
       return c.json(
@@ -260,7 +259,7 @@ export function registerCastSessionRoutes(
       }
     }
 
-    const bases = (options.urls ?? lanUrls)(getPort()).filter(utilParaLaTv)
+    const bases = (options.urls ?? (() => []))(getPort()).filter(utilParaLaTv)
     if (bases.length === 0) {
       return c.json(
         errorResponseSchema.parse({

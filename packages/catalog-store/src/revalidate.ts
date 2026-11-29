@@ -19,7 +19,7 @@
  * con una revalidación a medias deja la promesa colgada y el proceso no sale.
  */
 
-import type { Database } from 'bun:sqlite'
+import type { SqlDatabase } from '@rona/core'
 import { type ProviderRef, StoreError } from '@rona/core'
 
 /**
@@ -60,7 +60,7 @@ export function refKey(ref: ProviderRef): string {
 }
 
 export function markRevalidateError(
-  db: Database,
+  db: SqlDatabase,
   resource: RevalidateResource,
   key: string,
   message: string,
@@ -75,14 +75,14 @@ export function markRevalidateError(
 
 /** Limpia el error: la revalidación funcionó, así que ya no hay nada que avisar. */
 export function clearRevalidateError(
-  db: Database,
+  db: SqlDatabase,
   resource: RevalidateResource,
   key: string,
 ): void {
   db.query('DELETE FROM revalidate_error WHERE resource = ? AND key = ?').run(resource, key)
 }
 
-export function listRevalidateErrors(db: Database): readonly RevalidateError[] {
+export function listRevalidateErrors(db: SqlDatabase): readonly RevalidateError[] {
   const rows = db
     .query<ErrorRow, []>('SELECT resource, key, message, at FROM revalidate_error ORDER BY at DESC')
     .all()

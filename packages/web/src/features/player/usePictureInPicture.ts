@@ -40,6 +40,29 @@ export interface VideoWebKit {
   readonly webkitSetPresentationMode?: (mode: 'picture-in-picture' | 'inline') => void
 }
 
+/**
+ * El puente del PiP de actividad Android.
+ *
+ * El WebView no tiene `document.pictureInPictureEnabled`: en Android el PiP es
+ * una propiedad de la actividad, no del `<video>`. `MainActivity` expone este
+ * objeto y avisa con `rona:pip` cuando el sistema entra o sale.
+ */
+export interface VentanaNativa {
+  disponible(): boolean
+  entrar(): void
+}
+
+declare global {
+  interface Window {
+    readonly RoNaPip?: VentanaNativa
+  }
+}
+
+/** ¿La cáscara ofrece el PiP de actividad? */
+function soporteNativo(): boolean {
+  return typeof window !== 'undefined' && window.RoNaPip?.disponible() === true
+}
+
 /** ¿El navegador ofrece la ventana flotante por la vía estándar? */
 function soporteEstandar(): boolean {
   return typeof document !== 'undefined' && document.pictureInPictureEnabled === true
@@ -57,7 +80,7 @@ export function presentacionWebKit(video: VideoWebKit): boolean {
  * decide si el mando existe, y la que más fácil se rompe al tocar una rama.
  */
 export function soporteDeVentanaFlotante(video: VideoWebKit | null): boolean {
-  if (soporteEstandar()) return true
+  if (soporteEstandar() || soporteNativo()) return true
   if (video === null) return false
 
   return video.webkitSupportsPresentationMode?.('picture-in-picture') === true
@@ -98,6 +121,16 @@ export function usePictureInPicture(video: HTMLVideoElement | null): PictureInPi
     const alEntrar = (): void => setActivo(true)
     const alSalir = (): void => setActivo(false)
     const alCambiarWebKit = (): void => setActivo(presentacionWebKit(webkit))
+    const alNativo = (evento: Event): void => {
+      const detalle = (evento as CustomEvent<{ activo?: boolean }>).detail
+      if (typeof detalle?.activo !== 'boolean') return
+
+      setActivo(detalle.activo)
+      // El CSS esconde la cabecera y la lista de episodios mientras dura el PiP:
+      // el sistema pinta la actividad entera y el vídeo tiene que llenar la
+      // ventana.
+      document.documentElement.toggleAttribute('data-pip', detalle.activo)
+    }
 
     video.addEventListener('enterpictureinpicture', alEntrar)
     video.addEventListener('leavepictureinpicture', alSalir)
@@ -105,16 +138,34 @@ export function usePictureInPicture(video: HTMLVideoElement | null): PictureInPi
     // nombre y el navegador lo emite igual.
     const escucha = video as unknown as EventTarget
     escucha.addEventListener('webkitpresentationmodechanged', alCambiarWebKit)
+    window.addEventListener('rona:pip', alNativo)
 
     return () => {
       video.removeEventListener('enterpictureinpicture', alEntrar)
       video.removeEventListener('leavepictureinpicture', alSalir)
       escucha.removeEventListener('webkitpresentationmodechanged', alCambiarWebKit)
+      window.removeEventListener('rona:pip', alNativo)
+      document.documentElement.removeAttribute('data-pip')
     }
   }, [video])
 
   const alternar = useCallback(async () => {
     if (!disponible || video === null) return
+
+    // En Android el PiP es de la actividad: el `<video>` no sabe pedirlo. Se
+    // esconde la interfaz **antes** de entrar, porque el sistema toma la foto de
+    // la ventana en ese instante; si se espera al evento, la miniatura enseña la
+    // cabecera y la lista en vez del vídeo.
+    if (soporteNativo() && !soporteEstandar()) {
+      document.documentElement.setAttribute('data-pip', '')
+      // El WebView se pausa al pasar la actividad a PiP. Se guarda si estaba
+      // sonando para que el puente lo reanude justo después del cambio; entrar
+      // en pausa no debe arrancar la reproducción.
+      document.documentElement.dataset.pipEstaba = video.paused ? '0' : '1'
+      window.RoNaPip?.entrar()
+
+      return
+    }
 
     const webkit = webkitDe(video)
 

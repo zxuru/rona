@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { renderToString } from 'react-dom/server'
+import { setResourceLoader } from '../api/resources'
 import { Cover, type FalloDePortada, portadaFallida } from './Cover'
 
 describe('la portada', () => {
@@ -64,5 +65,19 @@ describe('la portada', () => {
     expect(renderToString(<Cover src="/api/cover/fixture/b" />)).toContain(
       'src="/api/cover/fixture/b"',
     )
+  })
+
+  test('con cargador, no se pide la ruta cruda al origen del WebView', () => {
+    // En el móvil el origen no tiene servidor: pedir `/api/cover/...` devuelve
+    // el `index.html` con un 200 y el `onError` deja el hueco para siempre.
+    setResourceLoader(async () => 'blob:http://tauri.localhost/portada')
+
+    try {
+      const html = renderToString(<Cover providerId="fixture" ref="aurora-nocturna" />)
+
+      expect(html).not.toContain('/api/cover/fixture/aurora-nocturna')
+    } finally {
+      setResourceLoader(undefined)
+    }
   })
 })

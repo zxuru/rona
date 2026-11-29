@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { openDb, runMigrations } from '@rona/catalog-store'
-import { DEV_BOOT_PATH } from '@rona/core'
+import { DEV_BOOT_PATH, type Features, resolveFeatures } from '@rona/core'
 import type { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { type AppOptions, createApp } from './app'
@@ -291,6 +291,26 @@ describe('origin-guard', () => {
 
     expect(response.status).toBe(200)
   })
+
+  test('en proceso, un método mutante sin Origin pasa', async () => {
+    // El WebView construye la `Request` a mano y el navegador elimina `Origin`
+    // (es una cabecera prohibida). Sin socket, el transporte es de confianza.
+    const response = await app({ inProcess: true }).request(`${BASE}/api/health`, {
+      method: 'POST',
+      headers: GOOD_COOKIE,
+    })
+
+    expect(response.status).not.toBe(403)
+  })
+
+  test('en proceso, un Origin ajeno sigue rechazado', async () => {
+    const response = await app({ inProcess: true }).request(`${BASE}/api/health`, {
+      method: 'POST',
+      headers: { ...GOOD_COOKIE, origin: 'https://evil.example' },
+    })
+
+    expect(response.status).toBe(403)
+  })
 })
 
 describe('modo servidor: Host y Origin declarados', () => {
@@ -406,7 +426,13 @@ describe('tabla de rutas', () => {
    */
   async function conRutas<T>(
     body: (target: Hono) => Promise<T>,
-    options: { readonly locked?: boolean } = {},
+    options: {
+      readonly locked?: boolean
+      readonly features?: Features
+      readonly cast?: boolean
+      readonly party?: boolean
+      readonly downloads?: boolean
+    } = {},
   ): Promise<T> {
     const dir = await mkdtemp(join(tmpdir(), 'rona-rutas-'))
     const db = openDb(join(dir, 'rona.db'))
@@ -419,6 +445,12 @@ describe('tabla de rutas', () => {
           container,
           providersDir: join(dir, 'providers'),
           locked: options.locked ?? false,
+          ...(options.features === undefined ? {} : { features: options.features }),
+          ...(options.cast === true
+            ? { cast: { enabled: true, host: '127.0.0.1', token: true } }
+            : {}),
+          ...(options.party === true ? { party: { enabled: true } } : {}),
+          ...(options.downloads === true ? { downloadsDir: join(dir, 'downloads') } : {}),
           paths: {
             dataDir: dir,
             configDir: dir,
@@ -495,6 +527,43 @@ describe('tabla de rutas', () => {
         expect(((await settings.json()) as { locked: boolean }).locked).toBe(true)
       },
       { locked: true },
+    )
+  })
+
+  test('la cáscara móvil no registra las rutas de escritorio', async () => {
+    await conRutas(
+      async (target) => {
+        const rutas = protectedRoutes(target)
+        const hay = (prefijo: string): boolean =>
+          rutas.some((route) => route.path.startsWith(prefijo))
+
+        expect(hay('/api/play/mpv')).toBe(false)
+        expect(hay('/api/cast')).toBe(false)
+        expect(hay('/api/party')).toBe(false)
+        expect(hay('/api/downloads')).toBe(false)
+        expect(hay('/api/provider-repos')).toBe(false)
+        expect(
+          rutas.some((route) => route.path === '/api/providers' && route.method !== 'GET'),
+        ).toBe(false)
+      },
+      { features: resolveFeatures('mobile'), cast: true, party: true, downloads: true },
+    )
+  })
+
+  test('la cáscara de escritorio conserva esas rutas', async () => {
+    await conRutas(
+      async (target) => {
+        const rutas = protectedRoutes(target)
+        const hay = (prefijo: string): boolean =>
+          rutas.some((route) => route.path.startsWith(prefijo))
+
+        expect(hay('/api/play/mpv')).toBe(true)
+        expect(hay('/api/cast')).toBe(true)
+        expect(hay('/api/party')).toBe(true)
+        expect(hay('/api/downloads')).toBe(true)
+        expect(hay('/api/provider-repos')).toBe(true)
+      },
+      { features: resolveFeatures('desktop'), cast: true, party: true, downloads: true },
     )
   })
 

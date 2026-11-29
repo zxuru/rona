@@ -30,7 +30,7 @@
  * la precarga especulativa.
  */
 
-import type { Database, Statement } from 'bun:sqlite'
+import type { SqlDatabase, SqlStatement } from '@rona/core'
 import {
   type AnimeSummary,
   franchiseTitle,
@@ -227,7 +227,7 @@ export function byYearProximity(year: number | undefined) {
   }
 }
 
-export function createRelatedRepository(db: Database) {
+export function createRelatedRepository(db: SqlDatabase) {
   const selectPropia = db.query<OwnRow, [string, string]>(
     'SELECT title, title_alt, year FROM anime WHERE provider_id = ? AND provider_ref = ?',
   )
@@ -239,7 +239,7 @@ export function createRelatedRepository(db: Database) {
    * Quien sólo lee hermanos y fuentes no paga por una consulta que no usa, y el
    * contador de sentencias de las pruebas de esos dos sigue midiendo lo mismo: dos.
    */
-  let selectPorNombre: Statement<RelatedRow, [string, number]> | undefined
+  let selectPorNombre: SqlStatement<RelatedRow, [string, number]> | undefined
 
   return {
     /**

@@ -9,7 +9,8 @@
  */
 
 import { describe, expect, test } from 'bun:test'
-import { destinoDeNav, esNavActual, NAV_ITEMS } from './nav'
+import { resolveFeatures } from '@rona/core/capabilities'
+import { destinoDeNav, esNavActual, NAV_ITEMS, visibleNavItems } from './nav'
 
 describe('los destinos de la navegación', () => {
   test('son cinco, con dirección propia y su dibujo', () => {
@@ -66,5 +67,15 @@ describe('los destinos de la navegación', () => {
     for (const name of ['detail', 'watch', 'not-found'] as const) {
       expect(NAV_ITEMS.filter((item) => esNavActual(item, name))).toHaveLength(0)
     }
+  })
+
+  test('sin descargas no se ofrece la Biblioteca; con ellas vuelve', () => {
+    const movil = visibleNavItems(resolveFeatures('mobile')).map((item) => item.to)
+    const escritorio = visibleNavItems(resolveFeatures('desktop')).map((item) => item.to)
+
+    expect(movil).not.toContain('/library')
+    expect(escritorio).toContain('/library')
+    expect(movil).toContain('/')
+    expect(movil).toContain('/settings')
   })
 })

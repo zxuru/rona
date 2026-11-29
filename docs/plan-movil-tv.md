@@ -449,7 +449,27 @@ tienda ni revisión legal. Cada fase termina con criterios medidos, dispositivos
 **Riesgo principal:** el refactor toca casi todo el servidor. Se hace por pasos, con el listón verde
 en cada commit; no se mezcla con F2.
 
+**Estado (2026-11-27, rama `tarea/T412`):** el núcleo y los adaptadores de escritorio están hechos y
+verdes. `packages/core` no importa `node:*` ni `bun:*`, con una prueba de frontera; `capabilities`,
+`SqlDatabase`, `FileStore` y la inyección de presencia/cast ya están en el árbol. La composición del
+servidor ya separa las rutas que necesitan `node:*` (descargas, party, presencia y medios) y el
+móvil las apaga por capacidad; el `MediaTransport` nativo sigue pendiente y es el primer trabajo de
+F2 después de este corte.
+
 ### Fase 2 — Android funcional y autocontenido (7–9 semanas)
+
+**Estado (2026-11-27, rama `tarea/T412`):** la app arranca en el emulador `API 37` con el núcleo
+**dentro del WebView**: Hono en proceso, SQLite en WebAssembly (`sql.js`) persistido en IndexedDB,
+migraciones del bundle y el paquete de proveedores incluido en el build. La API responde sin abrir
+un socket y la interfaz filtra por capacidad (Biblioteca/descargas ocultas). Los proveedores
+incluidos se encienden o apagan en `Ajustes → Fuentes`; la elección persiste y se aplica al registro
+vivo sin reiniciar. Medido con seis proveedores reales: búsqueda de `jujutsu` con 23 resultados de 4
+fuentes, ficha de `jujutsu-kaisen-tv` con 24 episodios y el episodio 1 reproduciéndose en HLS
+(23:56) con hls.js y el transporte nativo. El proxy de bytes y los proveedores salen desde Rust
+(`tauri-plugin-http`), que es lo que evita el CORS; las portadas, el progreso y los ajustes se
+midieron tras recargar. Lo que falta para cerrar F2: **PiP**, la medición de 30 minutos en un
+dispositivo real y los proveedores que bloquean la petición. La decisión de SQLite en WASM sustituye
+al comando `rusqlite` de este plan: el puerto es el mismo y no hace falta un proceso aparte.
 
 **Entra**
 

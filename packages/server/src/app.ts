@@ -15,16 +15,16 @@
  * inalcanzable.
  */
 
-import { mkdir, statfs } from 'node:fs/promises'
-import { join } from 'node:path'
 import {
   AppError,
   type ConfigPaths,
   DEV_BOOT_NEXT_PARAM,
   DEV_BOOT_PATH,
   errorResponseSchema,
+  type Features,
   healthResponseSchema,
   type Logger,
+  resolveFeatures,
 } from '@rona/core'
 import type { FetchLike, RemuxFn, Resolver } from '@rona/media-proxy'
 import type { LoadReport } from '@rona/provider-sdk'
@@ -42,7 +42,6 @@ import { originGuard } from './middleware/origin-guard'
 import { securityHeaders } from './middleware/security-headers'
 import { sessionGuard } from './middleware/session-guard'
 import { tokenGuard } from './middleware/token-guard'
-import { lanUrls } from './party/lan'
 import { type PartyFetch, registerRemotePartyRoutes } from './party/remote'
 import { registerPartyRoutes } from './party/routes'
 import { PROTECTED_PREFIXES } from './paths'
@@ -95,6 +94,12 @@ export interface NetworkPolicy {
 /** Reexportado para no obligar a nadie a saber de qué archivo sale. */
 export type { ProviderSummary } from '@rona/core'
 
+/** El informe de proveedores que consumen la app y las rutas. */
+export type { PluginReport } from './routes/providers'
+
+/** Lo que el arranque móvil lee antes de montar la aplicación. */
+export { disabledProvidersOf } from './routes/settings'
+
 /** Configuración del watch party. Apagado salvo que el arranque lo encienda. */
 export interface PartyOptions {
   readonly enabled: boolean
@@ -136,6 +141,13 @@ export interface AppOptions {
   readonly auth?: { readonly token: string; readonly secureCookie: boolean }
   /** Hosts y orígenes extra del modo servidor. */
   readonly network?: NetworkPolicy
+  /**
+   * La aplicación no escucha en un socket: la llamada viene del mismo proceso.
+   *
+   * Lo usa la cáscara móvil, que monta Hono dentro del WebView. Nunca se pone en
+   * el servidor: ahí el guard de `Origin` es la defensa contra otro sitio local.
+   */
+  readonly inProcess?: boolean
   /** Modo restringido: no se pueden añadir ni activar plugins desde la API. */
   readonly locked?: boolean
   /** Token de un solo uso que el CLI pone en la URL de arranque. */
@@ -206,6 +218,13 @@ export interface AppOptions {
    * no sabe dónde escribir no debe ofrecer un botón que va a fallar.
    */
   readonly downloadsDir?: string
+  /**
+   * Espacio libre en la carpeta de descargas. En escritorio lo mide el CLI con
+   * `statfs`; en una cáscara que no descargue no se llama. Sin la función, el
+   * servidor no inventa un disco lleno: deja pasar y que el motor falle al
+   * escribir, que es un error que sí puede contar.
+   */
+  readonly downloadsFreeBytes?: ((root: string) => Promise<number>) | undefined
   /**
    * Cuántas omisiones seguidas de la encuesta se aguantan.
    *
@@ -286,6 +305,23 @@ export interface AppOptions {
   readonly logger?: Logger
   /** Reloj del canje de arranque, inyectable para testear la caducidad. */
   readonly bootstrapClock?: () => number
+  /**
+   * Qué funciones existen en la cáscara que monta la aplicación.
+   *
+   * Por defecto, escritorio: así el servidor de siempre no cambia. Una cáscara
+   * móvil pasa las suyas y las rutas que no aplican **no se registran**, que es
+   * distinto de registrarlas y contestar 403: un 404 dice que la función no
+   * existe en esta plataforma.
+   */
+  readonly features?: Features
+  /**
+   * Los proveedores que no deben quedar activos.
+   *
+   * En móvil el paquete viaja en el APK y el usuario no tiene un directorio de
+   * plugins: esta lista es la que convierte «todos incluidos» en «los que quiero».
+   * El informe completo se conserva para que Ajustes los pueda volver a encender.
+   */
+  readonly disabledProviders?: readonly string[]
 }
 
 /** Rutas que exigen sesión. Todo lo que cuelga de aquí pasa por los tres guards. */
@@ -296,6 +332,16 @@ function resolvePort(source: PortSource): number {
 
 export function createApp(options: AppOptions): Hono {
   const app = new Hono()
+  const features = options.features ?? resolveFeatures('desktop')
+  /**
+   * Las opciones que encienden una función se apagan con la capacidad.
+   *
+   * No basta con no registrar la ruta: las cabeceras del cast añaden hosts de
+   * Google a la CSP, y el health dice si la sala está encendida. Si la cáscara
+   * no tiene la función, no debe ni anunciarla.
+   */
+  const cast = features.cast ? options.cast : undefined
+  const party = features.party ? options.party : undefined
 
   /**
    * Un fallo no controlado no sale en texto plano.
@@ -338,9 +384,9 @@ export function createApp(options: AppOptions): Hono {
   app.use(
     '*',
     securityHeaders({
-      cast: options.cast?.enabled === true,
-      ...(options.cast?.enabled === true
-        ? { mediaOrigins: () => (options.cast?.urls ?? lanUrls)(getPort()) }
+      cast: cast?.enabled === true,
+      ...(cast?.enabled === true
+        ? { mediaOrigins: () => (cast.urls ?? (() => []))(getPort()) }
         : {}),
     }),
   )
@@ -371,13 +417,13 @@ export function createApp(options: AppOptions): Hono {
   // traen su propio guard y su propio CORS. El guard de `Host`, las cabeceras de
   // seguridad y el tope de cuerpo sí la cubren, porque van sobre `*` o los pone
   // Bun antes del manejador.
-  if (options.party?.enabled === true) {
+  if (party?.enabled === true) {
     registerPartyRoutes(app, {
       session,
       getPort,
-      ...(options.party.now === undefined ? {} : { now: options.party.now }),
-      ...(options.party.ttlMs === undefined ? {} : { ttlMs: options.party.ttlMs }),
-      ...(options.party.urls === undefined ? {} : { urls: options.party.urls }),
+      ...(party.now === undefined ? {} : { now: party.now }),
+      ...(party.ttlMs === undefined ? {} : { ttlMs: party.ttlMs }),
+      ...(party.urls === undefined ? {} : { urls: party.urls }),
     })
   }
 
@@ -404,6 +450,7 @@ export function createApp(options: AppOptions): Hono {
     originGuard(getPort, {
       ...(options.network === undefined ? {} : { extraOrigins: options.network.extraOrigins }),
       ...(options.network === undefined ? {} : { sameOrigin: options.network.sameOrigin }),
+      ...(options.inProcess === true ? { inProcess: true } : {}),
     }),
     sessionGuard(session, {
       ...(options.container === undefined ? {} : { tickets: options.container.tickets }),
@@ -456,9 +503,9 @@ export function createApp(options: AppOptions): Hono {
   // La pestaña del invitado habla con su **propio** servidor, que es quien sale
   // a la sala del anfitrión. Estas rutas sí llevan el guard de sesión normal, y
   // van después de él por eso.
-  if (options.party?.enabled === true) {
+  if (party?.enabled === true) {
     registerRemotePartyRoutes(app, {
-      ...(options.party.fetchImpl === undefined ? {} : { fetchImpl: options.party.fetchImpl }),
+      ...(party.fetchImpl === undefined ? {} : { fetchImpl: party.fetchImpl }),
     })
   }
 
@@ -475,6 +522,7 @@ export function createApp(options: AppOptions): Hono {
     ...(options.providersDir === undefined ? {} : { directory: options.providersDir }),
     ...(options.plugins === undefined ? {} : { initial: options.plugins }),
     ...(options.loadPlugins === undefined ? {} : { load: options.loadPlugins }),
+    ...(options.disabledProviders === undefined ? {} : { disabled: options.disabledProviders }),
     ...(store === undefined || dataDir === undefined
       ? {}
       : { extraFiles: () => enabledProviderFiles(store, dataDir) }),
@@ -504,7 +552,7 @@ export function createApp(options: AppOptions): Hono {
         // orden fue justo el fallo: el contenedor decía que había mpv y la salud
         // decía que no.
         mpv: options.container?.mpv.available ?? options.mpvAvailable ?? false,
-        party: options.party?.enabled === true,
+        party: party?.enabled === true,
         providers: summarizePlugins(plugins),
       }),
     ),
@@ -513,15 +561,15 @@ export function createApp(options: AppOptions): Hono {
   // El cast sólo dice si se puede; el ticket se emite al abrir la sesión. La
   // ruta va después de los guards de `/api/*`, así que un ticket de emisión no
   // la abre.
-  if (options.cast !== undefined) {
-    registerCastRoutes(app, getPort, options.cast)
+  if (cast !== undefined) {
+    registerCastRoutes(app, getPort, cast)
   }
 
-  registerProvidersRoute(app, { plugins })
+  registerProvidersRoute(app, { plugins, disabled: () => hub.disabled() })
   // En modo restringido el alta de un plugin declarativo no existe: escribir un
   // archivo en el directorio de configuración es una superficie de ejecución de
   // código, y el servidor no la ofrece.
-  if (!options.locked && options.providersDir !== undefined) {
+  if (!options.locked && features.pluginInstall && options.providersDir !== undefined) {
     registerProviderRoute(app, { hub, directory: options.providersDir })
   }
   // Las rutas de metadatos necesitan el store: sin contenedor no se registran,
@@ -541,11 +589,11 @@ export function createApp(options: AppOptions): Hono {
 
     registerAnimeRoutes(app, routeOptions)
 
-    const downloadsRoot =
-      options.downloadsDir ??
-      (options.paths === undefined ? undefined : join(options.paths.dataDir, 'downloads'))
+    // La raíz la decide la cáscara: el servidor no concatena rutas ni sabe si
+    // `dataDir` existe en esta plataforma.
+    const downloadsRoot = options.downloadsDir
 
-    if (downloadsRoot !== undefined) {
+    if (downloadsRoot !== undefined && features.downloads) {
       const queue = createDownloadQueue({
         store: {
           get: (id) => container.store.getDownload(id),
@@ -600,11 +648,11 @@ export function createApp(options: AppOptions): Hono {
           : { concurrency: options.downloadConcurrency }),
         freeBytes: async () => {
           // La carpeta puede no existir todavía: el espacio se mide en el disco
-          // que la va a contener, no en una ruta que aún no está.
-          const raiz = queue.root()
-          await mkdir(raiz, { recursive: true })
-          const espacio = await statfs(raiz)
-          return espacio.bavail * espacio.bsize
+          // que la va a contener, no en una ruta que aún no está. Quien mide es
+          // el adaptador; el servidor no abre `statfs`.
+          if (options.downloadsFreeBytes === undefined) return Number.MAX_SAFE_INTEGER
+
+          return await options.downloadsFreeBytes(queue.root())
         },
       })
 
@@ -692,9 +740,9 @@ export function createApp(options: AppOptions): Hono {
     })
     registerStreamRoutes(app, { ...routeOptions, ...proxyOptions })
     registerSubtitlesRoute(app, { container, ...proxyOptions })
-    if (options.cast !== undefined) {
+    if (cast !== undefined) {
       registerCastSessionRoutes(app, getPort, {
-        ...options.cast,
+        ...cast,
         providers: hub.providers,
         container,
         ...(proxyOptions.fetchImpl === undefined ? {} : { fetchImpl: proxyOptions.fetchImpl }),
@@ -722,22 +770,26 @@ export function createApp(options: AppOptions): Hono {
       locked: options.locked ?? false,
       ...(options.paths === undefined ? {} : { paths: options.paths }),
       ...(options.mpvVersion === undefined ? {} : { mpvVersion: options.mpvVersion }),
+      onDisabledProvidersChange: (apagados) => hub.setDisabled(apagados),
     })
     // La presencia se registra también en modo restringido para que el
     // reproductor no reciba un 404 al mandar su foto; la ruta no publica nada y
     // la interfaz esconde el ajuste.
-    registerPresenceRoutes(app, { container, locked: options.locked ?? false })
+    registerPresenceRoutes(app, {
+      container,
+      locked: (options.locked ?? false) || !features.discordPresence,
+    })
     // Lanzar un reproductor en el servidor no es una operación de un modo
     // restringido: cualquier cliente con el token podría hacerlo, y no hay
     // pantalla ni altavoz que lo justifique.
-    if (!options.locked) registerPlayRoutes(app, routeOptions)
+    if (!options.locked && features.mpv) registerPlayRoutes(app, routeOptions)
   }
 
   // Los repositorios necesitan las tres cosas: el store donde vive la ficha —
   // «qué está habilitado»—, la carpeta de datos donde vive el contenido y el hub
   // que recarga. Sin las tres, las rutas no se registran y una petición a ellas
   // es un 404 explicable en vez de un 500 por dentro.
-  if (container !== undefined && options.paths !== undefined) {
+  if (container !== undefined && options.paths !== undefined && features.pluginInstall) {
     registerProviderReposRoutes(app, {
       container,
       hub,

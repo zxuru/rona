@@ -1429,6 +1429,22 @@ describe('la lectura en dos pistas', () => {
     expect(html).toContain('De AniList')
   })
 
+  test('la sinopsis larga se acota y ofrece leer el resto', () => {
+    const larga = 'Una cartógrafa recorre el cielo. '.repeat(8)
+    const html = render(<Lectura detail={{ ...detalle, synopsis: larga }} enrichment={null} />)
+
+    expect(html).toContain('data-recortada="true"')
+    expect(html).toContain(t(DEFAULT_LOCALE, 'detail.synopsis.more'))
+    expect(html).toContain(larga)
+  })
+
+  test('la sinopsis corta no lleva mando ni marca de recorte', () => {
+    const html = render(<Lectura detail={detalle} enrichment={null} />)
+
+    expect(html).not.toContain('data-recortada')
+    expect(html).not.toContain(t(DEFAULT_LOCALE, 'detail.synopsis.more'))
+  })
+
   test('sin estudios no se pinta el titular, ni la sección vacía debajo', () => {
     const html = render(<Lectura detail={detalle} enrichment={enriquecido} />)
 

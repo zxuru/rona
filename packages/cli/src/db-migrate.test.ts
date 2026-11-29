@@ -3,7 +3,7 @@ import { mkdtemp, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { listMigrations, openDb, runMigrations } from '@rona/catalog-store'
-import { loadConfig } from '@rona/core'
+import { loadConfig } from './config'
 import { type MigrationTarget, migrate } from './db-migrate'
 import type { CliIO } from './run'
 

@@ -1,9 +1,8 @@
-import type { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
 import { mkdtemp, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { AnimeDetail, Episode, ProviderRef, WatchEventInput } from '@rona/core'
+import type { AnimeDetail, Episode, ProviderRef, SqlDatabase, WatchEventInput } from '@rona/core'
 import { z } from 'zod'
 import { openDb } from './db'
 import { runMigrations } from './migrations/runner'
@@ -62,13 +61,13 @@ function visionado(providerRef: ProviderRef, cuando: number): WatchEventInput {
 }
 
 interface Store {
-  readonly db: Database
+  readonly db: SqlDatabase
   readonly anime: ReturnType<typeof createAnimeRepository>
   readonly episodios: ReturnType<typeof createEpisodesRepository>
 }
 
 /** Cierra la base sin lanzar: algún test la cierra por su cuenta. */
-function cerrarBase(db: Database): void {
+function cerrarBase(db: SqlDatabase): void {
   try {
     db.close()
   } catch {
@@ -107,7 +106,7 @@ function sembrar(store: Store, providerRef: ProviderRef, cuando: number): void {
   )
 }
 
-function cuenta(db: Database, tabla: string): number {
+function cuenta(db: SqlDatabase, tabla: string): number {
   const fila = db.query(`SELECT COUNT(*) AS total FROM ${tabla}`).get() as { total: number }
 
   return fila.total

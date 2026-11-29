@@ -24,6 +24,7 @@ import { DEFAULT_LOCALE } from '@rona/core/i18n'
 import type { AnimeDetail } from '@rona/core/models'
 import { Fragment, type ReactNode, useState } from 'react'
 import { FALLO_SIN_CAUSA } from '../../api/fallo'
+import { useFeature } from '../../capabilities'
 import { Cover } from '../../components/Cover'
 import { t } from '../../i18n'
 import { detailTitleParts, useDocumentTitle } from '../../lib/document-title'
@@ -159,6 +160,44 @@ export function sinopsis(
   return detail.synopsis ?? enrichment?.synopsis
 }
 
+/**
+ * La sinopsis, acotada en el teléfono.
+ *
+ * En una ficha de móvil el texto del proveedor puede ocupar media pantalla y
+ * empujar los episodios —que es a lo que se viene— muy abajo. Se recorta a
+ * cuatro líneas con una salida explícita: sin «Leer más», el resto sería texto
+ * que existe pero no se puede leer. El corte y el botón viven sólo en la hoja
+ * estrecha; en escritorio la sinopsis se lee entera y el botón no se pinta.
+ *
+ * El umbral es una heurística de longitud, no una medida del DOM: la ficha se
+ * pinta también en el servidor y ahí no hay `scrollHeight`. Cuatro líneas a la
+ * medida de lectura rondan los 180 caracteres; por debajo, el botón sobra.
+ */
+const RECORTE_SINOPSIS = 160
+
+export function Sinopsis(props: { readonly texto: string }): ReactNode {
+  const [abierta, setAbierta] = useState(false)
+  const larga = props.texto.length > RECORTE_SINOPSIS
+
+  return (
+    <>
+      <p className="detail__synopsis" data-recortada={larga && !abierta ? 'true' : undefined}>
+        {props.texto}
+      </p>
+      {larga ? (
+        <button
+          type="button"
+          className="detail__sinopsis-mas"
+          aria-expanded={abierta}
+          onClick={() => setAbierta(!abierta)}
+        >
+          {t(DEFAULT_LOCALE, abierta ? 'detail.synopsis.less' : 'detail.synopsis.more')}
+        </button>
+      ) : null}
+    </>
+  )
+}
+
 /** Los géneros: los de la fuente mandan; AniList sólo llena el vacío. */
 export function generos(
   detail: AnimeDetail,
@@ -276,7 +315,7 @@ export function Lectura(props: {
             <h2>{t(DEFAULT_LOCALE, 'detail.synopsis')}</h2>
             {/* Texto, nunca HTML: la sinopsis viene de fuera. Y con su medida de
                 lectura, que es lo único de la ficha que quiere ser estrecho. */}
-            <p className="detail__synopsis">{texto}</p>
+            <Sinopsis texto={texto} />
           </section>
         </div>
       )}
@@ -416,6 +455,7 @@ export function DetailPage(props: DetailPageProps): ReactNode {
     y no inventa ninguna.
   */
   const consulta = consultaDeLaFicha(usePath())
+  const descargas = useFeature('downloads')
   const {
     detail,
     related,
@@ -587,16 +627,19 @@ export function DetailPage(props: DetailPageProps): ReactNode {
           </div>
 
           {/* La serie entera como objetivo de descarga. Va debajo de las marcas
-              porque es la misma clase de gesto —decidir qué hacer con la obra— y
-              no una preferencia de reproducción. */}
-          <section>
-            <h2>{t(DEFAULT_LOCALE, 'detail.download.title')}</h2>
-            <SeriesDownloadButton
-              providerId={props.providerId}
-              animeRef={{ providerId: props.providerId, value: props.ref }}
-              movie={esPelicula}
-            />
-          </section>
+              porque es la misma clase de gesto -decidir qué hacer con la obra- y
+              no una preferencia de reproducción. Sin motor de descargas no se
+              pinta la sección entera: un título sin botón es una promesa vacía. */}
+          {descargas ? (
+            <section>
+              <h2>{t(DEFAULT_LOCALE, 'detail.download.title')}</h2>
+              <SeriesDownloadButton
+                providerId={props.providerId}
+                animeRef={{ providerId: props.providerId, value: props.ref }}
+                movie={esPelicula}
+              />
+            </section>
+          ) : null}
 
           {/* Con un solo modo no hay nada que elegir: el componente no pinta la
               sección. El modo sigue viajando con cada episodio. */}

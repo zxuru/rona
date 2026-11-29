@@ -24,6 +24,7 @@
  */
 
 import { useEffect, useState } from 'react'
+import { useResourceUrl } from '../../api/resources'
 
 /**
  * El umbral de luminancia que separa un campo claro de uno oscuro.
@@ -193,6 +194,12 @@ function leerBanner(imagen: HTMLImageElement): Tinta | undefined {
  */
 export function useBannerDeLaMarquesina(url: string | undefined): BannerMedido | undefined {
   const [banner, setBanner] = useState<BannerMedido | undefined>(undefined)
+  /*
+    En el móvil la ruta `/api/anilist/image/...` no la resuelve nadie: el cargador
+    de recursos la convierte en `blob:`. En escritorio devuelve la misma ruta y el
+    resto del gancho no cambia.
+  */
+  const resuelta = useResourceUrl(url)
 
   useEffect(() => {
     // Cada dirección empieza de cero: mientras la imagen nueva no llegue, la
@@ -200,7 +207,7 @@ export function useBannerDeLaMarquesina(url: string | undefined): BannerMedido |
     // anterior, que ya no es la que se está enseñando.
     setBanner(undefined)
 
-    if (url === undefined || !isAniListImagePath(url)) return
+    if (url === undefined || !isAniListImagePath(url) || resuelta === undefined) return
 
     let vivo = true
     const imagen = new Image()
@@ -211,21 +218,21 @@ export function useBannerDeLaMarquesina(url: string | undefined): BannerMedido |
       // Sin medida se pinta con la tinta de siempre, que el velo sostiene sobre
       // cualquier imagen: quedarse sin banner por no poder leer unos píxeles sería
       // perder lo que se venía a enseñar.
-      setBanner({ src: url, tinta: leerBanner(imagen) ?? 'clara' })
+      setBanner({ src: resuelta, tinta: leerBanner(imagen) ?? 'clara' })
     }
 
     imagen.onerror = () => {
       if (vivo) setBanner(undefined)
     }
 
-    imagen.src = url
+    imagen.src = resuelta
 
     return () => {
       vivo = false
       imagen.onload = null
       imagen.onerror = null
     }
-  }, [url])
+  }, [url, resuelta])
 
   return banner
 }

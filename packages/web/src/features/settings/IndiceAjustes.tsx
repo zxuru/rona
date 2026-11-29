@@ -15,7 +15,7 @@
 import { DEFAULT_LOCALE } from '@rona/core/i18n'
 import { type ReactNode, useEffect, useState } from 'react'
 import { t } from '../../i18n'
-import { IDS_SECCIONES, type IdSeccion, SECCIONES_AJUSTES } from './secciones'
+import { IDS_SECCIONES, type IdSeccion, SECCIONES_AJUSTES, type SeccionAjustes } from './secciones'
 
 /**
  * La primera sección visible en el orden del documento.
@@ -44,7 +44,10 @@ export function primeraVisible(
  * contando como visible. Lo que queda es una franja a media pantalla, que es
  * donde mira quien lee.
  */
-export function useSeccionActiva(listo: boolean): IdSeccion | undefined {
+export function useSeccionActiva(
+  listo: boolean,
+  ids: readonly IdSeccion[] = IDS_SECCIONES,
+): IdSeccion | undefined {
   const [activa, setActiva] = useState<IdSeccion | undefined>(undefined)
 
   useEffect(() => {
@@ -58,12 +61,12 @@ export function useSeccionActiva(listo: boolean): IdSeccion | undefined {
           else visibles.delete(entrada.target.id)
         }
 
-        setActiva(primeraVisible(IDS_SECCIONES, visibles))
+        setActiva(primeraVisible(ids, visibles))
       },
       { rootMargin: '-20% 0px -20% 0px' },
     )
 
-    for (const id of IDS_SECCIONES) {
+    for (const id of ids) {
       const seccion = document.getElementById(id)
       if (seccion !== null) observador.observe(seccion)
     }
@@ -71,7 +74,7 @@ export function useSeccionActiva(listo: boolean): IdSeccion | undefined {
     return () => {
       observador.disconnect()
     }
-  }, [listo])
+  }, [ids, listo])
 
   return activa
 }
@@ -84,15 +87,25 @@ export interface IndiceAjustesProps {
    * sabe qué se está viendo es `useSeccionActiva`.
    */
   readonly activa?: IdSeccion | undefined
+  /**
+   * Las secciones que existen en esta cáscara.
+   *
+   * Por defecto, todas. La página quita las que no tienen contenido —Descargas
+   * en un móvil sin motor de descargas— para que el índice no enlace a un hueco.
+   */
+  readonly secciones?: readonly SeccionAjustes[] | undefined
 }
 
-export function IndiceAjustes({ activa }: IndiceAjustesProps = {}): ReactNode {
+export function IndiceAjustes({
+  activa,
+  secciones = SECCIONES_AJUSTES,
+}: IndiceAjustesProps = {}): ReactNode {
   return (
     <nav className="settings__indice" aria-label={t(DEFAULT_LOCALE, 'settings.index')}>
       <p className="settings__indice-titulo">{t(DEFAULT_LOCALE, 'settings.index.title')}</p>
 
       <ul className="settings__indice-lista">
-        {SECCIONES_AJUSTES.map((seccion) => (
+        {secciones.map((seccion) => (
           <li key={seccion.id}>
             <a
               className="settings__indice-enlace"

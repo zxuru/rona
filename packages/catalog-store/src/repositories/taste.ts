@@ -11,14 +11,14 @@
  * arranque en frío, que es exactamente lo que hay cuando no se ha contestado.
  */
 
-import type { Database } from 'bun:sqlite'
+import type { SqlDatabase } from '@rona/core'
 import { LOCAL_TASTE_USER, type TasteProfile, tasteProfileSchema } from '@rona/core'
 
 interface TasteRow {
   readonly profile_json: string
 }
 
-export function createTasteRepository(db: Database) {
+export function createTasteRepository(db: SqlDatabase) {
   const select = db.query<TasteRow, [string]>(
     'SELECT profile_json FROM taste_profile WHERE user_id = ?',
   )

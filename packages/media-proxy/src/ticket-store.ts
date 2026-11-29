@@ -21,6 +21,7 @@
  */
 
 import { AppError } from '@rona/core'
+import { base64Url } from '@rona/core/base64'
 
 /** Entradas vivas a la vez. */
 export const DEFAULT_CAPACITY = 500
@@ -74,7 +75,7 @@ const TICKET_BYTES = 24
 function randomTicket(randomBytes: (size: number) => Uint8Array): string {
   const bytes = randomBytes(TICKET_BYTES)
 
-  return Buffer.from(bytes).toString('base64url')
+  return base64Url(bytes)
 }
 
 /**

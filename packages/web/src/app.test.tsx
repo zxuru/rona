@@ -201,7 +201,7 @@ describe('App: cabecera', () => {
     expect(navegacion('/profile')).not.toContain('href="/profile"')
   })
 
-  test('la barra inferior repite los cinco destinos, con dibujo', () => {
+  test('la barra inferior repite los cinco destinos, con dibujo y nombre oculto', () => {
     const html = render('/')
     const barra = /<nav class="barra"[^>]*>([\s\S]*?)<\/nav>/.exec(html)?.[1] ?? ''
 
@@ -212,6 +212,17 @@ describe('App: cabecera', () => {
     for (const destino of ['Inicio', 'Buscar', 'Perfil', 'Biblioteca', 'Ajustes']) {
       expect(barra).toContain(destino)
     }
+    // En la pantalla sólo va el icono; el nombre sigue en el documento para el
+    // lector de pantalla y para el nombre accesible del enlace.
+    expect(barra.match(/class="barra__texto solo-lectores"/g)).toHaveLength(5)
+  })
+
+  test('el formato compacto vive en la cabecera de las listas', () => {
+    for (const path of ['/', '/search']) {
+      expect(render(path), `${path} no lleva el filtro en la cabecera`).toContain('filtro-compacto')
+    }
+
+    expect(render('/settings')).not.toContain('filtro-compacto')
   })
 
   /**

@@ -13,7 +13,7 @@
  * comprobación se olvida una vez por consumidor.
  */
 
-import type { Database } from 'bun:sqlite'
+import type { SqlDatabase } from '@rona/core'
 import {
   type AnimeDetail,
   animeDetailSchema,
@@ -120,7 +120,7 @@ function encajaElNombre(nombre: string, buscado: string): boolean {
  * corta con el límite aquí, que es donde el `LIMIT` puede contar lo que se
  * devuelve y no lo que se miró.
  */
-function porIds(db: Database, ids: readonly number[], limit: number): readonly SearchResult[] {
+function porIds(db: SqlDatabase, ids: readonly number[], limit: number): readonly SearchResult[] {
   if (ids.length === 0 || limit <= 0) return []
 
   const huecos = ids.map(() => '?').join(', ')
@@ -208,7 +208,7 @@ function parseDetail(row: AnimeRow, ref: ProviderRef): AnimeDetail {
   return parsed.data
 }
 
-export function createAnimeRepository(db: Database, ttlS: number = TTL_SECONDS.anime) {
+export function createAnimeRepository(db: SqlDatabase, ttlS: number = TTL_SECONDS.anime) {
   const select = db.query<AnimeRow, [string, string]>(
     'SELECT id, fetched_at, ttl_s, raw_json FROM anime WHERE provider_id = ? AND provider_ref = ?',
   )
@@ -367,7 +367,7 @@ export function createAnimeRepository(db: Database, ttlS: number = TTL_SECONDS.a
 
 /** La fila del anime y sus géneros. Se usa dentro de una transacción. */
 function writeAnimeRow(
-  db: Database,
+  db: SqlDatabase,
   ref: ProviderRef,
   detail: AnimeDetail,
   now: number,

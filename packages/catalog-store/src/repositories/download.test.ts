@@ -1,8 +1,8 @@
-import type { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { SqlDatabase } from '@rona/core'
 import { openDb } from '../db'
 import { runMigrations } from '../migrations/runner'
 import { createDownloadRepository, type NewDownload, type NewDownloadSubtitle } from './download'
@@ -35,7 +35,7 @@ const PISTA_SRT: NewDownloadSubtitle = {
 
 const PISTAS: readonly NewDownloadSubtitle[] = [PISTA_VTT, PISTA_SRT]
 
-async function conBase<T>(body: (db: Database) => T): Promise<T> {
+async function conBase<T>(body: (db: SqlDatabase) => T): Promise<T> {
   const dir = await mkdtemp(join(tmpdir(), 'rona-descargas-'))
   const db = openDb(join(dir, 'rona.db'))
 

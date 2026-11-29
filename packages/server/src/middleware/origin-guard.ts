@@ -56,6 +56,17 @@ export interface OriginGuardOptions {
   readonly extraOrigins?: readonly string[] | undefined
   /** Acepta el origen cuyo host coincide con el `Host` de la petición. */
   readonly sameOrigin?: boolean | undefined
+  /**
+   * La aplicación no escucha en un socket: la llamada viene del mismo proceso.
+   *
+   * En el móvil la API vive dentro del WebView y el transporte le entrega una
+   * `Request` construida por JavaScript. El navegador **elimina** la cabecera
+   * `Origin` de una `Request` creada a mano (es una cabecera prohibida), así que
+   * exigirla rechazaría todas las mutaciones de la app. Sin socket no hay otro
+   * origen que pueda llamar, y por eso aquí se acepta su ausencia. Nunca se
+   * activa en el servidor de escritorio.
+   */
+  readonly inProcess?: boolean | undefined
 }
 
 export function originGuard(
@@ -66,7 +77,15 @@ export function originGuard(
     if (MUTATING_METHODS.has(c.req.method.toUpperCase())) {
       const origin = c.req.header('origin')
 
-      if (origin === undefined) return c.text('', 403)
+      if (origin === undefined) {
+        if (options.inProcess === true) {
+          await next()
+
+          return
+        }
+
+        return c.text('', 403)
+      }
 
       const allowed = allowedOrigins(getPort(), options.extraOrigins)
       if (allowed.has(origin.toLowerCase())) {

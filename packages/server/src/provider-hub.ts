@@ -34,6 +34,16 @@ export interface ProviderHub {
   readonly report: PluginReport
   /** Vuelve a leer el directorio. Sin directorio, devuelve lo que ya hay. */
   reload(): Promise<PluginReport>
+  /**
+   * Apaga o enciende proveedores ya cargados sin recargar archivos.
+   *
+   * En móvil no hay directorio de plugins: el paquete viaja en el APK y esto es
+   * lo único que puede cambiar la lista viva. En escritorio también sirve para
+   * desmarcar un plugin sin borrar su archivo.
+   */
+  setDisabled(disabled: readonly string[]): void
+  /** Los ids apagados ahora mismo. */
+  disabled(): ReadonlySet<string>
 }
 
 export interface ProviderHubOptions {
@@ -53,6 +63,8 @@ export interface ProviderHubOptions {
    * los ajustes: pregunta.
    */
   readonly extraFiles?: (() => Promise<readonly string[]>) | undefined
+  /** Los proveedores que no deben quedar activos, aunque estén en el paquete. */
+  readonly disabled?: readonly string[] | undefined
 }
 
 const EMPTY: LoadReport = { active: [], rejected: [] }
@@ -63,6 +75,9 @@ type RejectedEntry = PluginReport['rejected'][number]
 
 export function createProviderHub(options: ProviderHubOptions = {}): ProviderHub {
   const providers: Provider[] = []
+  /** Todos los que cargaron, encendidos o no. El informe los enseña todos. */
+  const todos: Provider[] = []
+  let apagados = new Set(options.disabled ?? [])
   // Se declaran con la forma del informe y no con la del loader: un rechazo se
   // enseña por su mensaje, y un `PluginReport` sólo promete eso.
   const active: ActiveEntry[] = []
@@ -73,14 +88,24 @@ export function createProviderHub(options: ProviderHubOptions = {}): ProviderHub
     options.load ??
     ((target: string, files: readonly string[]) => loadProviders({ directory: target, files }))
 
-  /** Copia en el sitio. Es lo único que puede tocar los tres arrays. */
+  /**
+   * Copia en el sitio. Es lo único que puede tocar los tres arrays.
+   *
+   * `report.active` conserva **todos** los que cargaron —Ajustes tiene que poder
+   * enseñar y volver a encender uno apagado— y `providers`, el que ven las rutas,
+   * sólo los encendidos. La lista de apagados se aplica aquí y en
+   * `setDisabled`, para que recargar no vuelva a encender lo que el usuario apagó.
+   */
   function apply(loaded: PluginReport): void {
     active.length = 0
     active.push(...loaded.active)
     rejected.length = 0
     rejected.push(...loaded.rejected)
+    todos.length = 0
+    todos.push(...loaded.active.map((entry) => entry.provider))
+
     providers.length = 0
-    providers.push(...loaded.active.map((entry) => entry.provider))
+    providers.push(...todos.filter((provider) => !apagados.has(provider.id)))
   }
 
   apply(
@@ -92,6 +117,16 @@ export function createProviderHub(options: ProviderHubOptions = {}): ProviderHub
   return {
     providers,
     report,
+
+    setDisabled(disabled: readonly string[]): void {
+      apagados = new Set(disabled)
+      providers.length = 0
+      providers.push(...todos.filter((provider) => !apagados.has(provider.id)))
+    },
+
+    disabled(): ReadonlySet<string> {
+      return apagados
+    },
 
     async reload(): Promise<PluginReport> {
       // Sin directorio no hay recarga, y devolver una lista vacía mentiría sobre

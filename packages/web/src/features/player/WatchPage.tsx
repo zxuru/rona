@@ -495,7 +495,6 @@ export function WatchPage(props: WatchPageProps): ReactNode {
   }
 
   const pistas = toSafeTracks(tracksFromSource(fuente))
-
   return (
     <section className="watch">
       <div className="watch__layout">

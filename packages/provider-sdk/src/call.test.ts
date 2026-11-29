@@ -130,6 +130,25 @@ describe('call: la excepción del plugin se convierte en Result', () => {
     if (!aborted.ok) expect(aborted.error.context.kind).toBe('aborted')
   })
 
+  test('un proveedor que se cuelga se corta por el plazo del SDK', async () => {
+    const colgado = provider({
+      capabilities: { search: true, sub: true, dub: false, trending: false, feed: true },
+      getFeed: () => new Promise(() => {}),
+    })
+    const inicio = Date.now()
+    const result = await getFeed(colgado, {
+      signal: new AbortController().signal,
+      timeoutMs: 25,
+    })
+
+    expect(result.ok).toBe(false)
+    if (!result.ok) {
+      expect(result.error.context.kind).toBe('timeout')
+      expect(result.error.message).toContain('no respondió en 25 ms')
+    }
+    expect(Date.now() - inicio).toBeLessThan(1000)
+  })
+
   test('la cancelación del usuario se distingue por la señal que se pasó', async () => {
     const controller = new AbortController()
     const result = await search(

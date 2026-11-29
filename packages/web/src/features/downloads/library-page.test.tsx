@@ -8,8 +8,10 @@
 
 import { describe, expect, test } from 'bun:test'
 import type { DownloadItem } from '@rona/core/api'
+import { resolveCapabilities } from '@rona/core/capabilities'
 import type { ReactNode } from 'react'
 import { renderToString } from 'react-dom/server'
+import { CapabilitiesProvider } from '../../capabilities'
 import { createMemoryHistory, HistoryProvider } from '../../router'
 import { LibraryPage, MarcasDelEpisodio } from './LibraryPage'
 
@@ -20,6 +22,17 @@ function render(node: ReactNode): string {
 }
 
 describe('la biblioteca mientras carga', () => {
+  test('sin motor de descargas dice que no está, en vez de pedir la cola', () => {
+    const html = render(
+      <CapabilitiesProvider value={resolveCapabilities({ platform: 'mobile', input: 'touch' })}>
+        <LibraryPage />
+      </CapabilitiesProvider>,
+    )
+
+    expect(html).toContain('Esta versión no guarda descargas')
+    expect(html).not.toContain('aria-busy="true"')
+  })
+
   test('la espera tiene la forma de la estantería', () => {
     const html = render(<LibraryPage />)
 

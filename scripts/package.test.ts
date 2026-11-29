@@ -71,7 +71,7 @@ describe('el nombre de los recursos incrustados', () => {
 })
 
 describe('la lista de manifiestos de release-please', () => {
-  test('nombra exactamente los nueve paquetes, ni uno menos', async () => {
+  test('nombra exactamente los diez paquetes, ni uno menos', async () => {
     const config = (await Bun.file(join(ROOT, 'release-please-config.json')).json()) as {
       packages?: Record<
         string,

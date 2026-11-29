@@ -17,6 +17,7 @@ import { DEFAULT_LOCALE } from '@rona/core/i18n'
 import { ChevronRight, Film, HardDrive, Library, ListVideo, Play, Trash2 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useEffect, useRef, useState } from 'react'
+import { useFeature } from '../../capabilities'
 import { Confirmacion } from '../../components/Confirmacion'
 import { Cover } from '../../components/Cover'
 import { Skeleton } from '../../components/Skeleton'
@@ -358,8 +359,22 @@ function DetalleSerie(props: {
   )
 }
 
+/** La pantalla cuando la cáscara no tiene motor de descargas. */
+export function BibliotecaNoDisponible(): ReactNode {
+  return (
+    <section className="pagina library">
+      <header className="library__head">
+        <h1>{t(LOCALE, 'library.title')}</h1>
+        <p className="library__lede">{t(LOCALE, 'library.unavailable')}</p>
+      </header>
+    </section>
+  )
+}
+
 export function LibraryPage(): ReactNode {
-  const { items, space, loading, error, pause, resume, remove, cleanup, setDir } = useDownloads()
+  const descargas = useFeature('downloads')
+  const { items, space, loading, error, pause, resume, remove, cleanup, setDir } =
+    useDownloads(descargas)
   const velocidades = useVelocidades(items)
   const activas = ordenarActivas(items.filter(estaActiva))
   const series = agruparBiblioteca(items)
@@ -408,6 +423,8 @@ export function LibraryPage(): ReactNode {
             }),
             confirmar: t(LOCALE, 'library.cleanup.confirm'),
           }
+
+  if (!descargas) return <BibliotecaNoDisponible />
 
   return (
     <section className="pagina library" aria-busy={loading}>

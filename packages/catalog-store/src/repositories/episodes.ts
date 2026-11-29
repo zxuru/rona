@@ -11,7 +11,7 @@
  * vez la lista vacía. El MISS es que no haya fila del anime.
  */
 
-import type { Database } from 'bun:sqlite'
+import type { SqlDatabase } from '@rona/core'
 import {
   type CacheHit,
   type Episode,
@@ -71,7 +71,7 @@ function parseEpisode(row: EpisodeRow, anime: ProviderRef): Episode {
  * medio.
  */
 export function replaceEpisodes(
-  db: Database,
+  db: SqlDatabase,
   animeId: number,
   episodes: readonly Episode[],
   now: number,
@@ -102,13 +102,57 @@ export function replaceEpisodes(
 }
 
 /**
+ * Añade o actualiza episodios **sin borrar los de otras páginas**.
+ *
+ * Una fuente que pagina sus episodios guarda cada página en `episode_page`, pero
+ * el visionado y el historial necesitan la fila del episodio. Sin este alta,
+ * abrir un episodio de una fuente paginada contestaba «el episodio no está» y no
+ * se guardaba ni la posición ni el historial. Se actualiza por referencia y no
+ * se toca el resto.
+ */
+export function upsertEpisodes(
+  db: SqlDatabase,
+  animeId: number,
+  episodes: readonly Episode[],
+  now: number,
+  ttlS: number,
+): void {
+  const insert = db.query(
+    `INSERT INTO episode (anime_id, provider_ref, number, season, title, duration_s, mode, fetched_at, ttl_s)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT (anime_id, provider_ref) DO UPDATE SET
+       number     = excluded.number,
+       season     = excluded.season,
+       title      = excluded.title,
+       duration_s = excluded.duration_s,
+       mode       = excluded.mode,
+       fetched_at = excluded.fetched_at,
+       ttl_s      = excluded.ttl_s`,
+  )
+
+  for (const episode of episodes) {
+    insert.run(
+      animeId,
+      episode.ref.value,
+      episode.number,
+      episode.season ?? null,
+      episode.title ?? null,
+      episode.durationS ?? null,
+      episode.mode,
+      now,
+      ttlS,
+    )
+  }
+}
+
+/**
  * Identificador interno de un episodio, a partir de su referencia.
  *
  * Hace falta un `JOIN` con el anime porque la tabla de episodios no guarda el
  * proveedor: lo hereda del anime al que pertenece, y una referencia de episodio
  * sólo es única dentro de su proveedor.
  */
-export function episodeIdOf(db: Database, ref: ProviderRef): number | undefined {
+export function episodeIdOf(db: SqlDatabase, ref: ProviderRef): number | undefined {
   return db
     .query<{ id: number }, [string, string]>(
       `SELECT episode.id AS id
@@ -127,7 +171,7 @@ export function episodeIdOf(db: Database, ref: ProviderRef): number | undefined 
  * anunciado se pediría en cada visita o —peor— se serviría vacío para siempre.
  */
 export function markEpisodesFetched(
-  db: Database,
+  db: SqlDatabase,
   animeId: number,
   now: number,
   ttlS: number,
@@ -140,7 +184,7 @@ export function markEpisodesFetched(
 }
 
 /** Identificador interno de un anime, o `undefined` si no está. */
-export function animeIdOf(db: Database, ref: ProviderRef): number | undefined {
+export function animeIdOf(db: SqlDatabase, ref: ProviderRef): number | undefined {
   return db
     .query<{ id: number }, [string, string]>(
       'SELECT id FROM anime WHERE provider_id = ? AND provider_ref = ?',
@@ -148,7 +192,7 @@ export function animeIdOf(db: Database, ref: ProviderRef): number | undefined {
     .get(ref.providerId, ref.value)?.id
 }
 
-export function createEpisodesRepository(db: Database, ttlS: number = TTL_SECONDS.episodes) {
+export function createEpisodesRepository(db: SqlDatabase, ttlS: number = TTL_SECONDS.episodes) {
   const animeSelect = db.query<AnimeClockRow, [string, string]>(
     `SELECT id, provider_id, provider_ref, fetched_at, ttl_s, episodes_fetched_at, episodes_ttl_s
        FROM anime WHERE provider_id = ? AND provider_ref = ?`,

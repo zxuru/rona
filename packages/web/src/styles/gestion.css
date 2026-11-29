@@ -1903,7 +1903,7 @@ a.settings__link {
   flex-direction: column;
   gap: var(--space-4);
   padding-block: var(--space-6);
-  scroll-margin-block-start: calc(var(--header-height) + var(--space-4));
+  scroll-margin-block-start: calc(var(--header-height) + var(--safe-top) + var(--space-4));
 }
 
 .settings__seccion:first-child {
@@ -1950,7 +1950,7 @@ a.settings__link {
      el primer desplazamiento. */
   .settings__indice {
     position: sticky;
-    inset-block-start: calc(var(--header-height) + var(--space-4));
+    inset-block-start: calc(var(--header-height) + var(--safe-top) + var(--space-4));
   }
 
   .settings__indice-lista {
@@ -2026,12 +2026,22 @@ a.settings__link {
     inset-block-end: 0;
     inset-inline: 0;
     z-index: var(--layer-barra);
-    /* Cinco pistas, pero ninguna más estrecha que su etiqueta: a 320 px
-       «Biblioteca» mide 67 px y en un quinto de 64 se salía de su celda y se
-       pegaba a «Ajustes». `max-content` como mínimo deja que las cinco se
-       repartan el sobrante sin recortar ninguna. */
-    grid-template-columns: repeat(5, minmax(max-content, 1fr));
-    padding-block-end: env(safe-area-inset-bottom);
+    /*
+     * Una pista por destino, no cinco fijas.
+     *
+     * La lista se filtra por capacidad —en un móvil sin motor de descargas no
+     * hay Biblioteca— y con `repeat(5, …)` los cuatro que quedan ocupaban las
+     * cuatro primeras pistas: se apilaban a la izquierda y el quinto hueco se
+     * quedaba vacío a la derecha. Las pistas implícitas se crean para los
+     * destinos que de verdad se pintan, y el sobrante se reparte entre ellos.
+     *
+     * Ninguna baja de su etiqueta: a 320 px «Biblioteca» mide 67 px y en un
+     * quinto de 64 se salía de su celda y se pegaba a «Ajustes». `max-content`
+     * como mínimo deja que se repartan el sobrante sin recortar ninguna.
+     */
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(max-content, 1fr);
+    padding-block-end: var(--safe-bottom);
     border-block-start: var(--border-width-strong) solid var(--color-border);
     background: var(--color-bg);
   }
@@ -2041,7 +2051,6 @@ a.settings__link {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: var(--space-2);
     min-block-size: var(--barra-alto);
     padding: var(--space-1);
     color: var(--color-text-dim);
@@ -2067,7 +2076,7 @@ a.settings__link {
   }
 
   .shell__main {
-    padding-block-end: calc(var(--barra-alto) + var(--space-6) + env(safe-area-inset-bottom));
+    padding-block-end: calc(var(--barra-alto) + var(--space-6) + var(--safe-bottom));
   }
 
   /*
@@ -2076,7 +2085,7 @@ a.settings__link {
    * tapaba el renglón.
    */
   .shell__footer-interior {
-    padding-block-end: calc(var(--barra-alto) + var(--space-6) + env(safe-area-inset-bottom));
+    padding-block-end: calc(var(--barra-alto) + var(--space-6) + var(--safe-bottom));
   }
 
   /*
@@ -2744,4 +2753,30 @@ a.settings__link {
 .shell__guia {
   inline-size: var(--control-size);
   block-size: var(--control-size);
+}
+
+/*
+ * PiP de actividad Android: el sistema pinta la actividad entera, así que se
+ * quedan sólo el vídeo y su marco. Sin esto, la ventana flotante enseñaba la
+ * cabecera, la barra inferior y la lista de episodios alrededor de un vídeo
+ * diminuto.
+ */
+html[data-pip] .shell__header,
+html[data-pip] .shell__nav,
+html[data-pip] .shell__footer,
+html[data-pip] .watch__head,
+html[data-pip] .watch__aside,
+html[data-pip] .watch__nav,
+html[data-pip] .watch__next {
+  display: none !important;
+}
+
+html[data-pip] .shell__main {
+  max-width: none !important;
+  padding: 0 !important;
+}
+
+html[data-pip] .player__frame {
+  position: fixed;
+  inset: 0;
 }

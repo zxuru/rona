@@ -144,4 +144,54 @@ describe('registro vivo de proveedores', () => {
     // No se vació nada: el registro sigue sirviendo lo que ya tenía.
     expect(hub.providers.map((p) => p.id)).toEqual(['fixture'])
   })
+
+  test('apagar un proveedor lo saca de la lista viva sin borrarlo del informe', async () => {
+    const hub = createProviderHub({
+      initial: {
+        active: [
+          { provider: { ...proveedor, id: 'uno' }, file: '/p/uno.ts' },
+          { provider: { ...proveedor, id: 'dos' }, file: '/p/dos.ts' },
+        ],
+        rejected: [],
+      },
+    })
+
+    hub.setDisabled(['dos'])
+
+    expect(hub.providers.map((p) => p.id)).toEqual(['uno'])
+    expect(hub.report.active.map((e) => e.provider.id)).toEqual(['uno', 'dos'])
+    expect([...hub.disabled()]).toEqual(['dos'])
+  })
+
+  test('volver a encender devuelve el proveedor a su sitio', async () => {
+    const hub = createProviderHub({
+      initial: {
+        active: [
+          { provider: { ...proveedor, id: 'uno' }, file: '/p/uno.ts' },
+          { provider: { ...proveedor, id: 'dos' }, file: '/p/dos.ts' },
+        ],
+        rejected: [],
+      },
+      disabled: ['uno'],
+    })
+
+    expect(hub.providers.map((p) => p.id)).toEqual(['dos'])
+
+    hub.setDisabled([])
+
+    expect(hub.providers.map((p) => p.id)).toEqual(['uno', 'dos'])
+  })
+
+  test('la recarga respeta lo que el usuario apagó', async () => {
+    const hub = createProviderHub({
+      directory: '/p',
+      load: async () => report(['uno', 'dos']),
+      disabled: ['dos'],
+    })
+
+    await hub.reload()
+
+    expect(hub.providers.map((p) => p.id)).toEqual(['uno'])
+    expect(hub.report.active.length).toBe(2)
+  })
 })

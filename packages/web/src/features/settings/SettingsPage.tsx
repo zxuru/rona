@@ -21,8 +21,9 @@
 
 import { DEFAULT_LOCALE } from '@rona/core/i18n'
 import { ExternalLink, TriangleAlert } from 'lucide-react'
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { FALLO_SIN_CAUSA } from '../../api/fallo'
+import { useCapabilities } from '../../capabilities'
 import { ErrorNotice } from '../../components/ErrorNotice'
 import { Skeleton } from '../../components/Skeleton'
 import { t } from '../../i18n'
@@ -54,17 +55,49 @@ export function SettingsPage(): ReactNode {
     error,
     setTheme,
     setProviderPriority,
+    setDisabledProviders,
     setAdultContent,
     setDiscordPresence,
     register,
     refresh,
   } = useSettings()
-  const repos = useProviderRepos(refresh)
+  const features = useCapabilities().features
+
+  /**
+   * Enciende o apaga un proveedor ya cargado.
+   *
+   * El `PATCH` lo aplica al registro vivo, así que la búsqueda deja de consultarlo
+   * en el acto; no hay que reiniciar. La lista de apagados se guarda entera para
+   * que «incluidos en el APK» sea el valor de partida y no una condena.
+   */
+  function toggleProvider(id: string, enabled: boolean): void {
+    const actual = data?.disabledProviders ?? []
+    const siguiente = enabled ? actual.filter((apagado) => apagado !== id) : [...actual, id]
+
+    setDisabledProviders([...new Set(siguiente)])
+  }
+  const repos = useProviderRepos(refresh, undefined, features.pluginInstall)
   const [noticeOpen, setNoticeOpen] = useState(false)
   const notice = useSecurityNotice(noticeOpen)
+  /*
+    Las secciones que esta cáscara puede enseñar. Descargas no existe hasta F3 en
+    móvil; el índice y el esqueleto salen de la misma lista para que no enlacen a
+    un hueco.
+  */
+  const seccionesVisibles = useMemo(
+    () =>
+      SECCIONES_AJUSTES.filter(
+        (seccion) => seccion.id !== SECCIONES.descargas.id || features.downloads,
+      ),
+    [features.downloads],
+  )
+  const idsVisibles = useMemo(
+    () => seccionesVisibles.map((seccion) => seccion.id),
+    [seccionesVisibles],
+  )
   // La sección que se está leyendo. Sin observador se queda sin marcar; el índice
   // sigue navegando igual. Sólo hay secciones que observar cuando los datos están.
-  const activa = useSeccionActiva(data !== undefined)
+  const activa = useSeccionActiva(data !== undefined, idsVisibles)
 
   /**
    * El ancla de la dirección.
@@ -143,13 +176,13 @@ export function SettingsPage(): ReactNode {
           <div className="settings__indice" aria-hidden="true">
             <p className="settings__indice-titulo">{t(DEFAULT_LOCALE, 'settings.index.title')}</p>
             <Skeleton h="var(--text-xs)" w="55%" />
-            {SECCIONES_AJUSTES.map((seccion) => (
+            {seccionesVisibles.map((seccion) => (
               <Skeleton key={seccion.id} h="var(--control-size)" w="100%" />
             ))}
           </div>
 
           <div className="settings__secciones" aria-hidden="true">
-            {SECCIONES_AJUSTES.map((seccion) => (
+            {seccionesVisibles.map((seccion) => (
               <section className="settings__seccion" key={seccion.id}>
                 <h2>{t(DEFAULT_LOCALE, seccion.titulo)}</h2>
                 <Skeleton h="var(--text-xs)" w="22%" />
@@ -207,7 +240,7 @@ export function SettingsPage(): ReactNode {
       ) : null}
 
       <div className="settings__cuerpo">
-        <IndiceAjustes activa={activa} />
+        <IndiceAjustes activa={activa} secciones={seccionesVisibles} />
 
         <div className="settings__secciones">
           {/*
@@ -227,10 +260,15 @@ export function SettingsPage(): ReactNode {
 
             <section data-tour={ANCLAS.ajustesProveedores}>
               <h3>{t(DEFAULT_LOCALE, 'settings.providers')}</h3>
+              {features.pluginInstall ? null : (
+                <p className="card__meta">{t(DEFAULT_LOCALE, 'settings.providers.toggleBody')}</p>
+              )}
               <ProviderList
                 providers={data.providers}
                 priority={data.providerPriority}
+                disabledProviders={data.disabledProviders}
                 onReorder={setProviderPriority}
+                {...(features.pluginInstall ? {} : { onToggle: toggleProvider })}
               />
             </section>
 
@@ -238,7 +276,7 @@ export function SettingsPage(): ReactNode {
                 forma de llenarla, y la lista de arriba es donde se ve el resultado.
                 En modo restringido no se ofrecen: escribir un plugin o marcar un
                 archivo es ejecutar código, y la API tampoco registra esas rutas. */}
-            {data.locked ? null : <ProviderRepos {...repos} />}
+            {data.locked || !features.pluginInstall ? null : <ProviderRepos {...repos} />}
 
             {/*
               El alta manual va después de la lista y del repositorio, y
@@ -247,7 +285,7 @@ export function SettingsPage(): ReactNode {
               —el resumen dice lo que hay dentro—, sólo deja de darle el mismo
               peso que al camino que funciona en dos pasos.
             */}
-            {data.locked ? null : (
+            {data.locked || !features.pluginInstall ? null : (
               <details className="settings__advanced">
                 <summary>{t(DEFAULT_LOCALE, 'settings.register.manual')}</summary>
                 <RegisterProvider register={register} />
@@ -270,14 +308,16 @@ export function SettingsPage(): ReactNode {
               {t(DEFAULT_LOCALE, SECCIONES.reproduccion.titulo)}
             </h2>
 
-            <section>
-              <h3>{t(DEFAULT_LOCALE, 'settings.mpv')}</h3>
-              <p>
-                {data.mpv.available
-                  ? t(DEFAULT_LOCALE, 'settings.mpv.yes', { version: data.mpv.version ?? '?' })
-                  : t(DEFAULT_LOCALE, 'settings.mpv.no')}
-              </p>
-            </section>
+            {features.mpv ? (
+              <section>
+                <h3>{t(DEFAULT_LOCALE, 'settings.mpv')}</h3>
+                <p>
+                  {data.mpv.available
+                    ? t(DEFAULT_LOCALE, 'settings.mpv.yes', { version: data.mpv.version ?? '?' })
+                    : t(DEFAULT_LOCALE, 'settings.mpv.no')}
+                </p>
+              </section>
+            ) : null}
 
             <SkipSettings />
 
@@ -348,17 +388,19 @@ export function SettingsPage(): ReactNode {
             delante; aquí sólo se dice dónde está y se enlaza. Duplicar el
             formulario sería tener dos sitios que guardan la misma ruta.
           */}
-          <section
-            className="settings__seccion"
-            id={SECCIONES.descargas.id}
-            aria-labelledby={`${SECCIONES.descargas.id}-titulo`}
-          >
-            <h2 id={`${SECCIONES.descargas.id}-titulo`}>
-              {t(DEFAULT_LOCALE, SECCIONES.descargas.titulo)}
-            </h2>
+          {features.downloads ? (
+            <section
+              className="settings__seccion"
+              id={SECCIONES.descargas.id}
+              aria-labelledby={`${SECCIONES.descargas.id}-titulo`}
+            >
+              <h2 id={`${SECCIONES.descargas.id}-titulo`}>
+                {t(DEFAULT_LOCALE, SECCIONES.descargas.titulo)}
+              </h2>
 
-            <DownloadsSettings />
-          </section>
+              <DownloadsSettings />
+            </section>
+          ) : null}
 
           {/*
             Perfil: la copia portátil de las marcas. Va después de las descargas
@@ -447,7 +489,7 @@ export function SettingsPage(): ReactNode {
               otros ajustes de privacidad, y no con el reproductor: lo que decide es qué
               se publica fuera de la aplicación.
             */}
-            {data.locked ? null : (
+            {data.locked || !features.discordPresence ? null : (
               <section>
                 <h3>{t(DEFAULT_LOCALE, 'settings.discord')}</h3>
                 <fieldset

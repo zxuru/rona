@@ -12,7 +12,7 @@
  * veinte consultas, y una home que tarda un segundo con una base diminuta—.
  */
 
-import type { Database } from 'bun:sqlite'
+import type { SqlDatabase } from '@rona/core'
 import {
   isFinished,
   modeSchema,
@@ -101,7 +101,7 @@ const WATCH_SELECT = `SELECT w.id AS id, w.provider_id AS provider_id, w.mode AS
                         JOIN episode e ON e.id = w.episode_id
                         JOIN anime a ON a.id = w.anime_id`
 
-export function createWatchRepository(db: Database) {
+export function createWatchRepository(db: SqlDatabase) {
   const episodeLookup = (ref: ProviderRef): number | undefined => episodeIdOf(db, ref)
 
   return {

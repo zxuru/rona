@@ -88,6 +88,11 @@ export const UMBRALES: Readonly<Record<string, Umbral>> = {
   // justo para eso y ni un punto más.
   'media-proxy': { minimo: 0.92, medido: 0.932 },
 
+  // `mobile-runtime`: medido 97,40 %. Umbral 96 %: es el adaptador del WebView
+  // (SQL, red y persistencia) y sus pruebas cargan `sql.ts`; el margen de un
+  // punto y medio cubre un adaptador nuevo que llegue sin la suya.
+  'mobile-runtime': { minimo: 0.96, medido: 0.974 },
+
   // `cli`: medido 91,50 %. Umbral 88 %: el arranque y el modo empaquetado se
   // prueban de punta a punta, no línea a línea, así que el número baja solo;
   // tres puntos y medio de margen evitan que un archivo nuevo lo baje más.

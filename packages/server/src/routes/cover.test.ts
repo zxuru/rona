@@ -119,7 +119,7 @@ describe('GET /api/cover/:providerId/:ref', () => {
       expect(respuesta.status).toBe(200)
       expect(respuesta.headers.get('content-type')).toBe('image/webp')
       expect(respuesta.headers.get('cache-control')).toBe(`public, max-age=${COVER_MAX_AGE_S}`)
-      expect(respuesta.headers.get('etag')).toBe(coverEtag('fixture', REF))
+      expect(respuesta.headers.get('etag')).toBe(await coverEtag('fixture', REF))
       expect(upstream.llamadas).toBe(1)
     })
   })
@@ -172,7 +172,7 @@ describe('GET /api/cover/:providerId/:ref', () => {
 
   test('con el ETag que ya tiene, responde 304 sin volver al upstream', async () => {
     await conApp(async ({ pedir, upstream }) => {
-      const etag = coverEtag('fixture', REF)
+      const etag = await coverEtag('fixture', REF)
       const respuesta = await pedir(`/api/cover/fixture/${REF}`, {
         headers: { ...GOOD, 'if-none-match': etag },
       })
@@ -250,8 +250,8 @@ describe('GET /api/cover/:providerId/:ref', () => {
     })
   })
 
-  test('el ETag no se deriva de la referencia en claro', () => {
-    const etag = coverEtag('fixture', '../../etc/passwd')
+  test('el ETag no se deriva de la referencia en claro', async () => {
+    const etag = await coverEtag('fixture', '../../etc/passwd')
 
     expect(etag).not.toContain('passwd')
     expect(etag).not.toContain('..')

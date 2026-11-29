@@ -8,7 +8,11 @@ export type DlnaDevice = {
   avTransport: boolean
 }
 
-export function parseDescription(xml: string): { udn: string; friendlyName: string; avTransport: boolean } {
+export function parseDescription(xml: string): {
+  udn: string
+  friendlyName: string
+  avTransport: boolean
+} {
   const udn = (xml.match(/<UDN>([^<]+)<\/UDN>/i)?.[1] ?? '').trim()
   const friendlyName = (xml.match(/<friendlyName>([^<]+)<\/friendlyName>/i)?.[1] ?? '').trim()
   const avTransport = /AVTransport/i.test(xml)
@@ -48,5 +52,9 @@ export function seekSoap(position: string): string {
 }
 
 function escapeXml(s: string): string {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
 }

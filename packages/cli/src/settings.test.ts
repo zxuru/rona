@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'bun:test'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { parseArgs } from './args'
-import { applySettings } from './settings'
+import { applySettings, readSettings } from './settings'
 
 function options(argv: readonly string[] = []) {
   const parsed = parseArgs(argv)
@@ -13,6 +16,50 @@ describe('sin archivo de ajustes', () => {
     const original = options(['naruto', '--port', '8080'])
 
     expect(applySettings(original, undefined)).toEqual(original)
+  })
+})
+
+describe('la lectura del archivo', () => {
+  async function conArchivo<T>(
+    contenido: string | undefined,
+    body: (path: string) => Promise<T>,
+  ): Promise<T> {
+    const dir = await mkdtemp(join(tmpdir(), 'rona-cli-ajustes-'))
+
+    try {
+      const path = join(dir, 'config.json')
+      if (contenido !== undefined) await writeFile(path, contenido)
+      return await body(path)
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  }
+
+  test('sin archivo no es un error', async () => {
+    await conArchivo(undefined, async (path) => {
+      const result = await readSettings(path)
+
+      expect(result.ok).toBe(true)
+      if (result.ok) expect(result.value).toBeUndefined()
+    })
+  })
+
+  test('un archivo válido llega tipado', async () => {
+    await conArchivo('{"port":9999,"providers":["uno"]}', async (path) => {
+      const result = await readSettings(path)
+
+      expect(result.ok).toBe(true)
+      if (result.ok) expect(result.value).toEqual({ port: 9999, providers: ['uno'] })
+    })
+  })
+
+  test('un JSON roto es un error de configuración', async () => {
+    await conArchivo('{', async (path) => {
+      const result = await readSettings(path)
+
+      expect(result.ok).toBe(false)
+      if (!result.ok) expect(result.error.code).toBe('config')
+    })
   })
 })
 

@@ -30,8 +30,7 @@
  * que importa antes de limpiar datos ajenos.
  */
 
-import type { Database } from 'bun:sqlite'
-import type { PruneReport } from '@rona/core'
+import type { PruneReport, SqlDatabase } from '@rona/core'
 
 /** Días sin actividad antes de poder limpiar un detalle. */
 export const PRUNE_AFTER_DAYS = 90
@@ -62,7 +61,7 @@ function placeholders(count: number): string {
  * exactamente lo que se contó, y no lo que la base decida entre una sentencia y
  * la siguiente.
  */
-function doomedAnime(db: Database, cutoff: number): readonly number[] {
+function doomedAnime(db: SqlDatabase, cutoff: number): readonly number[] {
   const filas = db
     .query<{ id: number }, [number, number]>(
       `SELECT a.id AS id
@@ -120,7 +119,7 @@ const TTL_TABLES: readonly string[] = [
   'aniskip_cache',
 ]
 
-export function pruneOrphans(db: Database, now: Date = new Date()): PruneReport {
+export function pruneOrphans(db: SqlDatabase, now: Date = new Date()): PruneReport {
   const ahora = now.getTime()
   const limiteDetalle = ahora - PRUNE_AFTER_DAYS * DAY_MS
   const borradas: Record<string, number> = Object.fromEntries(

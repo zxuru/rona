@@ -21,13 +21,9 @@ import {
   openDb,
   runMigrations,
 } from '@rona/catalog-store'
-import {
-  type ConfigEnvironment,
-  DEFAULT_LOCALE,
-  ensureDirs,
-  type Locale,
-  loadConfig,
-} from '@rona/core'
+import { DEFAULT_LOCALE, type Locale } from '@rona/core'
+import { type ConfigEnvironment, loadConfig } from './config'
+import { ensureDirs } from './dirs'
 import { configEnvironment } from './env'
 import { t } from './i18n'
 import type { CliIO } from './run'

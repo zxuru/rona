@@ -1,14 +1,14 @@
-import type { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { AnimeDetail, Episode, ProviderRef } from '@rona/core'
+import type { AnimeDetail, Episode, ProviderRef, SqlDatabase } from '@rona/core'
 import { TTL_SECONDS } from '../cache-policy'
 import { openDb } from '../db'
 import { runMigrations } from '../migrations/runner'
 import { createAnimeRepository } from './anime'
 import { createEpisodePageRepository } from './episode-page'
+import { createWatchRepository } from './watch'
 
 const ANIME: ProviderRef = { providerId: 'fixture', value: 'aurora-nocturna' }
 const FANTASMA: ProviderRef = { providerId: 'fixture', value: 'no-existe' }
@@ -28,7 +28,7 @@ function episodio(numero: number): Episode {
 }
 
 /** Cierra la base sin lanzar: algún test la cierra por su cuenta. */
-function cerrarBase(db: Database): void {
+function cerrarBase(db: SqlDatabase): void {
   try {
     db.close()
   } catch {
@@ -37,7 +37,7 @@ function cerrarBase(db: Database): void {
 }
 
 /** Base temporal con el título ya escrito, que es lo que la página necesita. */
-async function withDb<T>(body: (db: Database) => Promise<T> | T): Promise<T> {
+async function withDb<T>(body: (db: SqlDatabase) => Promise<T> | T): Promise<T> {
   const dir = await mkdtemp(join(tmpdir(), 'rona-episode-page-'))
   const path = join(dir, 'rona.db')
   const db = openDb(path)
@@ -79,6 +79,29 @@ describe('episode_page: la ventana del selector', () => {
 
   test('los cinco minutos son los del enunciado, ni uno más', () => {
     expect(TTL_SECONDS.episodePage).toBe(300)
+  })
+
+  test('una página escrita deja el episodio listo para registrar el visionado', async () => {
+    await withDb((db) => {
+      const t0 = 1_700_000_000_000
+      createEpisodePageRepository(db).write(
+        ANIME,
+        1,
+        { episodes: [episodio(1)], page: 1, hasMore: false },
+        t0,
+      )
+
+      const id = createWatchRepository(db).recordWatch({
+        animeRef: ANIME,
+        episodeRef: episodio(1).ref,
+        mode: 'sub',
+        positionS: 10,
+        durationS: 1440,
+        startedAt: new Date(),
+      })
+
+      expect(id).toBeGreaterThan(0)
+    })
   })
 
   test('pasada la ventana, la página queda vieja', async () => {

@@ -2,8 +2,9 @@ import { describe, expect, test } from 'bun:test'
 import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
-import { ensureDirs, LEGACY_APP_DIR_NAME, loadConfig } from './config'
-import { AppError } from './errors'
+import { AppError, LEGACY_APP_DIR_NAME } from '@rona/core'
+import { loadConfig } from './config'
+import { ensureDirs } from './dirs'
 
 const HOME = '/home/prueba'
 

@@ -16,7 +16,6 @@
  * error de «base cerrada» en un sitio que no tiene nada que ver.
  */
 
-import type { Database } from 'bun:sqlite'
 import type {
   AniListEntry,
   AniListImageKind,
@@ -25,12 +24,12 @@ import type {
   CacheHit,
   Episode,
   FeedEntry,
-  MigrationReport,
   ProviderRef,
   PruneReport,
   SearchRecord,
   SearchResult,
   SkipInterval,
+  SqlDatabase,
   StreamMode,
   StreamRequest,
   StreamSource,
@@ -41,7 +40,7 @@ import type {
 } from '@rona/core'
 import type { z } from 'zod'
 import { findCoverUrl } from './cover-ref'
-import { runMigrations } from './migrations/runner'
+import { type MigrationFile, type MigrationReport, runMigrations } from './migrations/apply'
 import { pruneOrphans } from './prune'
 import { type AdultRepository, createAdultRepository } from './repositories/adult'
 import { type AniListRepository, createAniListRepository } from './repositories/anilist'
@@ -77,6 +76,14 @@ import { createWriteQueue, type WriteQueue } from './write-queue'
 export interface CatalogStoreOptions {
   /** Se comparte con quien revalide en segundo plano. Por defecto, una nueva. */
   readonly queue?: WriteQueue
+  /**
+   * Las migraciones que conoce esta cáscara.
+   *
+   * En escritorio las lee `listMigrations`; el móvil las lleva dentro del
+   * bundle. Se pasan al crear la fachada para que `runMigrations()` no dependa
+   * de un directorio del sistema.
+   */
+  readonly migrations?: readonly MigrationFile[]
   /** Si se indica, `close` la para antes de cerrar la base. */
   readonly revalidator?: Revalidator
   /** Reloj inyectable, para probar caducidades sin esperar. */
@@ -372,7 +379,10 @@ export interface CatalogStore {
   close(): Promise<void>
 }
 
-export function createCatalogStore(db: Database, options: CatalogStoreOptions = {}): CatalogStore {
+export function createCatalogStore(
+  db: SqlDatabase,
+  options: CatalogStoreOptions = {},
+): CatalogStore {
   const queue = options.queue ?? createWriteQueue()
   const ahora = options.now ?? Date.now
 
@@ -640,7 +650,7 @@ export function createCatalogStore(db: Database, options: CatalogStoreOptions = 
       await queue.run(() => of().settings.set(key, value))
     },
     async runMigrations() {
-      return queue.run(() => runMigrations(db))
+      return queue.run(() => runMigrations(db, options.migrations ?? []))
     },
     async pruneOrphans(now = new Date()) {
       return queue.run(() => pruneOrphans(db, now))

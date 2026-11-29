@@ -238,11 +238,11 @@ dependencies = [
 })
 
 describe('el repositorio', () => {
-  test('la raíz y los nueve paquetes dicen la misma versión', async () => {
+  test('la raíz y los diez paquetes dicen la misma versión', async () => {
     const [root, ...paquetes] = await readManifests()
 
     expect(root?.version).toBeDefined()
-    expect(paquetes).toHaveLength(9)
+    expect(paquetes).toHaveLength(10)
     expect(divergences(root as Manifest, paquetes)).toEqual([])
   })
 

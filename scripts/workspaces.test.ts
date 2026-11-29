@@ -76,7 +76,7 @@ describe('scriptOf', () => {
 })
 
 describe('listWorkspaces', () => {
-  test('encuentra los nueve paquetes del monorepo', async () => {
+  test('encuentra los diez paquetes del monorepo', async () => {
     const names = (await listWorkspaces()).map((workspace) => workspace.name).sort()
 
     expect(names).toEqual(
@@ -85,6 +85,7 @@ describe('listWorkspaces', () => {
         'cli',
         'core',
         'media-proxy',
+        'mobile-runtime',
         'provider-sdk',
         'providers-fixture',
         'recsys',

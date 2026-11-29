@@ -936,9 +936,13 @@ export function podarTmp(confirmado: boolean, raiz: string = RAIZ): ResumenTmp {
   const paraBorrar = entradas.filter((e) => e.borrar)
   const conservados = entradas.filter((e) => !e.borrar)
 
-  console.log(`.tmp/: ${entradas.length} entradas, ${formatBytes(entradas.reduce((a, e) => a + e.tamano, 0))}.`)
+  console.log(
+    `.tmp/: ${entradas.length} entradas, ${formatBytes(entradas.reduce((a, e) => a + e.tamano, 0))}.`,
+  )
   for (const e of entradas) {
-    console.log(`  ${e.nombre}  ${formatBytes(e.tamano)}  ${e.edadDias.toFixed(1)}d  → ${e.borrar ? 'se borra' : 'se conserva'} (${e.motivo})`)
+    console.log(
+      `  ${e.nombre}  ${formatBytes(e.tamano)}  ${e.edadDias.toFixed(1)}d  → ${e.borrar ? 'se borra' : 'se conserva'} (${e.motivo})`,
+    )
   }
   console.log('')
   console.log(`Plan: borrar ${paraBorrar.length}, conservar ${conservados.length}.`)

@@ -6,13 +6,12 @@ import { openDb, runMigrations } from '@rona/catalog-store'
 import {
   AppError,
   type ConfigPaths,
-  loadConfig,
   type ProviderError,
   parseBootLine,
   RECOMMENDED_PROVIDER_REPO,
 } from '@rona/core'
 import { type Provider, providerFailure } from '@rona/provider-sdk'
-import { createContainer, type RunningServer, saveRepoRecords } from '@rona/server'
+import { createContainer, lanUrls, type RunningServer, saveRepoRecords } from '@rona/server'
 import { type CliOptions, parseArgs } from './args'
 import {
   boot,
@@ -25,6 +24,7 @@ import {
   type OpenContainer,
   type ReadSettings,
 } from './boot'
+import { loadConfig } from './config'
 import { createLifecycle } from './lifecycle'
 import type { CliIO } from './run'
 import { DEFAULT_SERVER_ENV } from './server-env'
@@ -335,6 +335,7 @@ describe('arranque correcto', () => {
         enabled: true,
         host: '127.0.0.1',
         token: false,
+        urls: lanUrls,
       })
     })
   })

@@ -36,7 +36,9 @@ import {
   rmSync,
 } from 'node:fs'
 import { dirname, join } from 'node:path'
+import type { SqlDatabase } from '@rona/core'
 import { StoreError } from '@rona/core'
+import { wrapDatabase } from '../db'
 
 /** Cuántas copias se conservan por defecto. */
 export const BACKUP_RETENTION = 5
@@ -174,7 +176,7 @@ function limpiarTemporales(dir: string): void {
  * una copia antigua, y escribirle una tabla para preguntarle la versión sería
  * modificarla.
  */
-function versionOf(db: Database): number {
+function versionOf(db: SqlDatabase): number {
   const existe = db
     .query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'schema_version'")
     .get()
@@ -198,7 +200,7 @@ function versionOf(db: Database): number {
  * que migran en memoria no tienen datos que perder.
  */
 export function backupDatabase(
-  db: Database,
+  db: SqlDatabase,
   options: BackupOptions & { readonly dbPath?: string } = {},
 ): BackupResult | undefined {
   const dbPath = options.dbPath ?? db.filename
@@ -312,7 +314,7 @@ export interface VerifiedDatabase {
  * es peor que no tener copia, porque parece que la hay.
  */
 export function verifyDatabase(path: string): VerifiedDatabase {
-  const db = new Database(path, { readonly: true })
+  const db = wrapDatabase(new Database(path, { readonly: true }))
 
   try {
     const integridad = db.query<{ integrity_check: string }, []>('PRAGMA integrity_check').get()

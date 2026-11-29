@@ -13,7 +13,7 @@
  * desempatar.
  */
 
-import type { Database } from 'bun:sqlite'
+import type { SqlDatabase } from '@rona/core'
 import { type AnimeSummary, type ProviderRef, StoreError } from '@rona/core'
 import { clasificacionDe } from './clasificacion'
 import { animeIdOf } from './episodes'
@@ -33,7 +33,7 @@ interface WatchedRow {
   readonly created_at: number
 }
 
-export function createWatchedTitlesRepository(db: Database) {
+export function createWatchedTitlesRepository(db: SqlDatabase) {
   return {
     /** `true` deja la obra como vista; `false` la quita. Idempotente. */
     setWatchedTitle(ref: ProviderRef, value: boolean): void {

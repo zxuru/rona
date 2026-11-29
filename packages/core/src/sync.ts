@@ -32,7 +32,11 @@ export function contentKey(providerId: string, providerRef: string): string {
   return `p:${encodeURIComponent(providerId)}:${encodeURIComponent(providerRef)}`
 }
 
-export function episodeKey(season: number | null | undefined, number: number | null | undefined, providerRef: string | null | undefined): string {
+export function episodeKey(
+  season: number | null | undefined,
+  number: number | null | undefined,
+  providerRef: string | null | undefined,
+): string {
   if (season != null && number != null) return `s${season}e${number}`
   if (number != null) return `e${number}`
   if (providerRef) return `r:${encodeURIComponent(providerRef)}`
@@ -43,7 +47,13 @@ export function progressKey(ck: string, ek: string): string {
   return `${ck}#${ek}`
 }
 
-export const SYNC_ENTITIES = ['progress', 'favorite', 'watched', 'plan_to_watch', 'setting'] as const
+export const SYNC_ENTITIES = [
+  'progress',
+  'favorite',
+  'watched',
+  'plan_to_watch',
+  'setting',
+] as const
 export type SyncEntity = (typeof SYNC_ENTITIES)[number]
 
 export const SYNCED_SETTINGS = ['theme', 'providerPriority', 'playerPrefs'] as const
@@ -95,15 +105,24 @@ export type LibraryPayload = z.infer<typeof libraryPayloadSchema>
 
 export type HlcState = { wall: number; counter: number }
 
-export function nextHlc(state: HlcState, now: number, device: string): { hlc: Hlc; state: HlcState } {
-  let wall = Math.max(now, state.wall)
+export function nextHlc(
+  state: HlcState,
+  now: number,
+  device: string,
+): { hlc: Hlc; state: HlcState } {
+  const wall = Math.max(now, state.wall)
   let counter = 0
   if (wall === state.wall) counter = state.counter + 1
   const hlc: Hlc = { wall, counter, device }
   return { hlc, state: { wall, counter } }
 }
 
-export function receiveHlc(state: HlcState, remote: Hlc, now: number, device: string): { hlc: Hlc; state: HlcState; skew: boolean } {
+export function receiveHlc(
+  state: HlcState,
+  remote: Hlc,
+  now: number,
+  device: string,
+): { hlc: Hlc; state: HlcState; skew: boolean } {
   const cappedRemoteWall = Math.min(remote.wall, now + SYNC_MAX_CLOCK_SKEW_MS)
   const wall = Math.max(now, state.wall, cappedRemoteWall)
   let counter = 0
@@ -125,7 +144,11 @@ export function shouldApply(existing: SyncItem | null, incoming: SyncItem): bool
   return cmp > 0
 }
 
-export function mergeProgress(existingFinished: boolean, incomingFinished: boolean, incomingHlcWins: boolean): boolean {
+export function mergeProgress(
+  existingFinished: boolean,
+  incomingFinished: boolean,
+  incomingHlcWins: boolean,
+): boolean {
   // finished is sticky: once true, a rewind does not un-finish; only explicit delete.
   return existingFinished || (incomingHlcWins ? incomingFinished : false)
 }

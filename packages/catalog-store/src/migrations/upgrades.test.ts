@@ -12,11 +12,11 @@
  * las tablas que llegan después se comprueban al final.
  */
 
-import type { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { SqlDatabase } from '@rona/core'
 import { openDb } from '../db'
 import { migrateDatabase } from './migrate'
 import { listMigrations, runMigrations, schemaVersion } from './runner'
@@ -32,7 +32,7 @@ interface DatosDelUsuario {
 }
 
 /** Escribe datos con las tablas que ya existen en la versión `hasta`. */
-function sembrar(db: Database): DatosDelUsuario {
+function sembrar(db: SqlDatabase): DatosDelUsuario {
   db.exec(
     "INSERT INTO anime (provider_id, provider_ref, title, fetched_at, ttl_s) VALUES ('fixture', 'aurora', 'Aurora Nocturna', 0, 0)",
   )

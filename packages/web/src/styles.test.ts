@@ -273,10 +273,34 @@ describe('tokens de diseño', () => {
     expect(bloque, 'falta el bloque de 640').not.toBe('')
     expect(bloque).toMatch(/\.shell__nav\s*\{[^}]*display:\s*none/)
     expect(bloque).toMatch(/\.barra\s*\{[^}]*position:\s*fixed/)
-    expect(bloque).toContain('env(safe-area-inset-bottom)')
+    expect(bloque).toContain('padding-block-end: var(--safe-bottom)')
     expect(bloque).toContain('var(--barra-alto)')
     expect(bloque).toContain('.icon-label--con-corto .icon-label__largo')
     expect(bloque).toMatch(/\.shell__main\s*\{[^}]*padding-block-end/)
+  })
+
+  /**
+   * La cabecera se guarda al bajar y el filtro se muda a ella en el teléfono.
+   *
+   * Son tres piezas de la misma decisión: el alto de la cabecera es una franja
+   * que se resta a la pantalla, el filtro de formato deja de ser una fila y el
+   * «?» se va al borde derecho. La franja del recorte se queda fija para que el
+   * contenido no pase por debajo de la hora cuando la cabecera se esconde.
+   */
+  test('la cabecera se guarda al bajar y el filtro vive en ella en el móvil', async () => {
+    const css = await estructura()
+    const desde = css.indexOf('@media (max-width: 40rem)')
+    const hasta = css.indexOf('@media', desde + 1)
+    const movil = css.slice(desde, hasta)
+
+    expect(movil, 'falta el bloque de 40rem').not.toBe('')
+    expect(movil).toContain('.shell__header--oculta')
+    expect(movil).toContain('transform: translateY(-100%)')
+    expect(movil).toMatch(/\.shell__guia\s*\{[^}]*margin-inline-start:\s*auto/)
+    expect(movil).toMatch(/\.shell__main \.formato\s*\{[^}]*display:\s*none/)
+    expect(movil).toMatch(/\.filtro-compacto\s*\{[^}]*display:\s*flex/)
+    expect(movil).toContain('body::before')
+    expect(movil).toContain('block-size: var(--safe-top)')
   })
 
   /**
@@ -508,12 +532,11 @@ describe('tokens de diseño', () => {
   /**
    * El asomo se enseña donde cabe.
    *
-   * La caja del asomo mide entre 7 y 9,5 rem —112 a 152 px— y el cartel de 2:3 de
-   * una columna unos 350: cabe, y de eso depende que se lea entero dentro de la
-   * pieza. La excepción es la banda del régimen de una columna, que mide 6 rem como
-   * mucho: ahí sigue apagado.
+   * En táctil no existe —se abre con el puntero— y la pieza del teléfono abre el
+   * detalle en la hoja del botón «i». Es la única regla que lo apaga, y tiene que
+   * vivir en el punto de corte del móvil.
    */
-  test('el asomo sólo se apaga en la banda del móvil', async () => {
+  test('el asomo sólo se apaga en el móvil táctil', async () => {
     const css = await estructura()
     const apagados = [...css.matchAll(/[^{}]*\.pz__asomo[^{}]*\{[^}]*display:\s*none[^}]*\}/g)]
 
@@ -713,11 +736,47 @@ describe('la cabecera y el filtro de formato', () => {
     expect(await reglaDe('.shell__header')).toContain('padding: var(--space-1) var(--space-6)')
   })
 
+  /**
+   * El recorte del sistema tiene un solo nombre en toda la hoja.
+   *
+   * La cabecera, el filtro pegajoso y la barra inferior suman el mismo token. En
+   * el navegador y en iOS lo pone `env()`; en Android, donde `safe-area-inset-bottom`
+   * vale cero con la navegación por gestos, lo escribe la cáscara en `--inset-*`.
+   * `max()` se queda con la medida mayor, así que no se suma dos veces. Si la
+   * cabecera no lo sumara, la marca y la fila de destinos se meterían debajo de la
+   * isla o del recorte.
+   */
+  test('el recorte del sistema entra por el token y la cabecera lo suma', async () => {
+    const tokens = await read(TOKENS)
+    const css = await estructura()
+
+    expect(tokens).toContain('--safe-top: max(env(safe-area-inset-top), var(--inset-top, 0px))')
+    expect(tokens).toContain(
+      '--safe-bottom: max(env(safe-area-inset-bottom), var(--inset-bottom, 0px))',
+    )
+    expect(await reglaDe('.shell__header')).toContain(
+      'padding-block-start: calc(var(--space-1) + var(--safe-top))',
+    )
+
+    /*
+     * El atajo `padding` del móvil vuelve a poner el aire de la cabecera y se
+     * llevaba por delante el `padding-block-start` con el recorte: en el emulador
+     * el logo quedaba debajo de la barra de notificaciones. La regla estrecha
+     * tiene que volver a declarar el borde de arriba.
+     */
+    const desde = css.indexOf('@media (max-width: 600px)')
+    const hasta = css.indexOf('@media', desde + 1)
+    const movil = css.slice(desde, hasta)
+    expect(movil).toMatch(
+      /\.shell__header\s*\{[^}]*padding-block-start:\s*calc\(var\(--space-1\) \+ var\(--safe-top\)\)/,
+    )
+  })
+
   test('el filtro se pega bajo la cabecera y se lee sobre el contenido', async () => {
     const filtro = await reglaDe('.formato')
 
     expect(filtro).toContain('position: sticky')
-    expect(filtro).toContain('top: var(--header-height)')
+    expect(filtro).toContain('top: calc(var(--header-height) + var(--safe-top))')
     expect(filtro).toContain('background: var(--color-bg)')
     expect(filtro).toContain('border-block-end: var(--border-width) solid var(--color-rule)')
   })
@@ -751,8 +810,13 @@ describe('la cabecera y el filtro de formato', () => {
    * apaga con el resto de la navegación y la barra inferior es la que lo lleva.
    */
   test('el Perfil cierra la cabecera, empujado por un solo margen', async () => {
+    const css = await estructura()
+
     expect(await reglaDe('.shell__nav--separado')).toContain('margin-inline-start: auto')
-    expect(await reglaDe('.shell__guia')).toContain('margin-inline-start: 0')
+    // La guía no lleva margen en la cabecera ancha: el `auto` de la derecha es
+    // el del Perfil. En el móvil sí lo lleva, y lo mide la prueba de la cabecera
+    // estrecha.
+    expect(css).toMatch(/\.shell__guia \{[^}]*margin-inline-start: 0/)
   })
 })
 
@@ -1137,14 +1201,43 @@ describe('la deuda visual del shell', () => {
     expect(css).toContain('.mosaico:has(> .tramo-vacio)')
 
     // Cada punto de corte declara sus pistas: 4, 3, 2 y 5 —el teléfono tumbado—,
-    // además del 6 de la rejilla ancha. El de una columna es `minmax(0, 1fr)` a
-    // secas, porque una pista no necesita `repeat`.
+    // además del 6 de la rejilla ancha. El móvil usa dos columnas de carteles y
+    // coincide con el corte de tableta, que también es de dos.
     const pistas = [...css.matchAll(/\.mosaico\s*\{[^}]*?repeat\((\d), minmax\(0, 1fr\)\)/g)].map(
       (coincidencia) => coincidencia[1] ?? '',
     )
 
-    expect(pistas.sort()).toEqual(['2', '3', '4', '5', '6'])
-    expect(css).toContain('.mosaico {\n    grid-template-columns: minmax(0, 1fr);')
+    expect(pistas.sort()).toEqual(['2', '2', '3', '4', '5', '6'])
+
+    // El teléfono no vuelve a la columna única de bandas: la portada se ve
+    // entera y dos carteles caben a lo ancho.
+    const desdeMovil = css.indexOf('@media (max-width: 560px)')
+    const hastaMovil = css.indexOf('@media (orientation: landscape)', desdeMovil)
+    const movil = css.slice(desdeMovil, hastaMovil)
+    expect(movil).toContain('grid-template-columns: repeat(2, minmax(0, 1fr))')
+    expect(movil).not.toContain('var(--pieza-banda)')
+  })
+
+  /**
+   * La sinopsis larga no empuja los episodios fuera del teléfono.
+   *
+   * Cuatro líneas y un mando para abrir el resto; en escritorio el párrafo se
+   * lee entero y el mando se apaga. El corte se pone por atributo para que el
+   * marcado diga si está recortada y la hoja no tenga que adivinarlo.
+   */
+  test('la sinopsis se acota en el móvil y el mando no se pinta en escritorio', async () => {
+    const css = await estructura()
+
+    expect(css).toContain('.detail__synopsis[data-recortada="true"]')
+    expect(css).toMatch(/-webkit-line-clamp:\s*4/)
+    expect(css).toContain('.detail__sinopsis-mas')
+    expect(css).toMatch(/\.detail__sinopsis-mas \{[^}]*display:\s*none/)
+    expect(css).toMatch(
+      /@media \(max-width: 700px\)[\s\S]*?\.detail__synopsis\[data-recortada="true"\]/,
+    )
+    expect(css).toMatch(
+      /@media \(max-width: 700px\)[\s\S]*?\.detail__sinopsis-mas \{[^}]*display:\s*inline-flex/,
+    )
   })
 
   test('la banda de la ficha baja cuando no hay banner', async () => {
@@ -1177,11 +1270,20 @@ describe('la deuda visual del shell', () => {
     expect(await read(TOKENS)).toContain('--cinta-fundido: 2rem')
   })
 
-  test('la barra del móvil no recorta la etiqueta más larga', async () => {
+  /**
+   * Los destinos de la barra ocupan todo el ancho, sean los que sean.
+   *
+   * La lista se filtra por capacidad y en un móvil sin descargas quedan cuatro
+   * destinos. Con cinco pistas fijas, esos cuatro se apilaban a la izquierda y la
+   * barra parecía descuadrada. Una pista implícita por destino y el sobrante
+   * repartido; y la etiqueta más larga —«Biblioteca» mide 67 px a 11 px de mono—
+   * sigue sin recortarse porque la pista no baja de su contenido.
+   */
+  test('la barra del móvil reparte sus destinos y no recorta la etiqueta', async () => {
     const css = await estructura()
 
-    // «Biblioteca» mide 67 px a 11 px de mono; un quinto de 320 son 64 y la
-    // etiqueta se salía de su celda. La pista no baja de su contenido.
-    expect(css).toContain('repeat(5, minmax(max-content, 1fr))')
+    expect(css).toContain('grid-auto-flow: column')
+    expect(css).toContain('grid-auto-columns: minmax(max-content, 1fr)')
+    expect(css).not.toContain('repeat(5, minmax(max-content, 1fr))')
   })
 })

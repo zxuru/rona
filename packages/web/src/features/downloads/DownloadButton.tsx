@@ -27,6 +27,7 @@ import type { ProviderCapabilities, ProviderRef } from '@rona/core/models'
 import type { ReactNode } from 'react'
 import { useEffect, useState } from 'react'
 import { apiGet, apiPostJson, type RequestDeps } from '../../api/client'
+import { useFeature } from '../../capabilities'
 import { t } from '../../i18n'
 import { AudioModeSwitch } from '../player/AudioModeSwitch'
 import { PLAY_MODES, type PlayMode } from '../player/watch-route'
@@ -218,6 +219,7 @@ export function BotonDeDescarga(props: BotonDeDescargaProps): ReactNode {
 }
 
 export function DownloadButton(props: DownloadButtonProps): ReactNode {
+  const descargas = useFeature('downloads')
   const [estado, setEstado] = useState<Estado>('listo')
   const [mensaje, setMensaje] = useState<string | undefined>()
   const [preferido, setPreferido] = useState<PlayMode | undefined>()
@@ -247,6 +249,8 @@ export function DownloadButton(props: DownloadButtonProps): ReactNode {
       setMensaje(cause instanceof Error ? cause.message : String(cause))
     }
   }
+
+  if (!descargas) return null
 
   return (
     <BotonDeDescarga

@@ -1,9 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
+import { resolveCapabilities } from '@rona/core/capabilities'
 import { DEFAULT_LOCALE } from '@rona/core/i18n'
 import type { ReactNode } from 'react'
 import { renderToString } from 'react-dom/server'
+import { CapabilitiesProvider } from '../../capabilities'
 import { t } from '../../i18n'
 import { createMemoryHistory, HistoryProvider } from '../../router'
 import { DownloadsSummary } from './DownloadsSettings'
@@ -138,6 +140,27 @@ describe('lista de proveedores', () => {
 
   test('sin proveedores lo dice', () => {
     expect(render(<ProviderList providers={[]} />)).toContain('No hay ningún proveedor instalado')
+  })
+
+  test('un proveedor apagado se marca y el mando ofrece encenderlo', () => {
+    const uno = { id: 'uno', name: 'Uno', capabilities: CAPACIDADES, status: 'active' as const }
+    const html = render(
+      <ProviderList providers={[uno]} disabledProviders={['uno']} onToggle={() => {}} />,
+    )
+
+    expect(html).toContain('apagado')
+    expect(html).toContain('Encender')
+    expect(html).toContain('aria-checked="false"')
+  })
+
+  test('un proveedor encendido ofrece apagarlo', () => {
+    const uno = { id: 'uno', name: 'Uno', capabilities: CAPACIDADES, status: 'active' as const }
+    const html = render(
+      <ProviderList providers={[uno]} disabledProviders={[]} onToggle={() => {}} />,
+    )
+
+    expect(html).toContain('Apagar')
+    expect(html).toContain('aria-checked="true"')
   })
 
   test('un activo que busca ofrece probarlo y su resultado tiene región viva', () => {
@@ -511,6 +534,17 @@ describe('la página', () => {
     }
 
     expect(html).toContain('class="solo-lectores" role="status"')
+  })
+
+  test('en móvil sin descargas el índice y el esqueleto no ofrecen ese hueco', () => {
+    const html = render(
+      <CapabilitiesProvider value={resolveCapabilities({ platform: 'mobile', input: 'touch' })}>
+        <SettingsPage />
+      </CapabilitiesProvider>,
+    )
+
+    expect(html).toContain(t(DEFAULT_LOCALE, 'settings.section.fuentes'))
+    expect(html).not.toContain(t(DEFAULT_LOCALE, 'settings.section.descargas'))
   })
 
   /**

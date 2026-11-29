@@ -10,15 +10,13 @@
  * caída a puerto libre.
  */
 
+import { join } from 'node:path'
 import {
   AppError,
-  type ConfigEnvironment,
   type ConfigPaths,
-  ensureDirs,
   formatBootLine,
   type Locale,
   type Logger,
-  loadConfig,
   RECOMMENDED_PROVIDER_REPO,
   type Result,
   type Settings,
@@ -27,6 +25,7 @@ import type { LoadReport } from '@rona/provider-sdk'
 import {
   BOOT_PARAM,
   enabledProviderFiles,
+  lanUrls,
   type PluginReport,
   type RunningServer,
   type ServerContainer,
@@ -34,6 +33,8 @@ import {
   startServer,
 } from '@rona/server'
 import type { CliOptions } from './args'
+import { type ConfigEnvironment, loadConfig } from './config'
+import { ensureDirs } from './dirs'
 import { t } from './i18n'
 import type { Lifecycle } from './lifecycle'
 import type { CliIO } from './run'
@@ -45,6 +46,7 @@ import {
   type ServerEnvironment,
 } from './server-env'
 import { applySettings } from './settings'
+import { freeBytes } from './storage'
 
 /** Puerto por defecto del spec. */
 export const DEFAULT_PORT = 7717
@@ -118,10 +120,19 @@ export interface ListenOptions {
   readonly party?: { readonly enabled: boolean } | undefined
   /** Cast a la TV. La ruta de información existe siempre; dice si se puede. */
   readonly cast?:
-    | { readonly enabled: boolean; readonly host: string; readonly token: boolean }
+    | {
+        readonly enabled: boolean
+        readonly host: string
+        readonly token: boolean
+        readonly urls?: ((port: number) => string[]) | undefined
+      }
     | undefined
   /** Rutas en uso, para la página de ajustes. */
   readonly paths?: ConfigPaths | undefined
+  /** Dónde viven las descargas; la raíz la decide la cáscara. */
+  readonly downloadsDir?: string | undefined
+  /** Espacio libre en la carpeta de descargas, medido por la cáscara. */
+  readonly downloadsFreeBytes?: ((root: string) => Promise<number>) | undefined
   /** Versión de mpv detectada al arrancar, si la hay. */
   readonly mpvVersion?: string
   /** Excepción de loopback del proxy, sólo para el e2e. */
@@ -475,10 +486,17 @@ export async function boot(rawOptions: CliOptions, deps: BootDeps): Promise<Boot
     plugins: { active: plugins.active, rejected: plugins.rejected },
     // Las rutas las tiene `boot`, que es quien llamó a `loadConfig`.
     paths: config,
+    downloadsDir: join(config.dataDir, 'downloads'),
+    downloadsFreeBytes: freeBytes,
     providersDir: config.providersDir,
     locked: server.locked,
     party: { enabled: server.party },
-    cast: { enabled: server.cast, host: server.host, token: server.token !== undefined },
+    cast: {
+      enabled: server.cast,
+      host: server.host,
+      token: server.token !== undefined,
+      urls: lanUrls,
+    },
     ...(auth === undefined ? {} : { auth }),
     ...(network === undefined ? {} : { network }),
     ...(deps.mpvVersion === undefined ? {} : { mpvVersion: deps.mpvVersion }),

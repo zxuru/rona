@@ -6,7 +6,9 @@
   "exports": {
     ".": "./src/index.ts",
     "./db": "./src/db.ts",
-    "./migrations": "./src/migrations/runner.ts"
+    "./migrations": "./src/migrations/runner.ts",
+    "./migrations/apply": "./src/migrations/apply.ts",
+    "./store": "./src/store.ts"
   },
   "scripts": {
     "test": "bun test"

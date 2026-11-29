@@ -25,7 +25,7 @@ import {
   type StoredEpisodePage,
   type WriteQueue,
 } from '@rona/catalog-store'
-import type { FeedEntry, StreamRequest, StreamSource } from '@rona/core'
+import type { FeedEntry, PluginFetchFactory, StreamRequest, StreamSource } from '@rona/core'
 import {
   type AnimeDetail,
   type Episode,
@@ -40,18 +40,14 @@ import {
   type SearchResult,
   seasonOf,
 } from '@rona/core'
+import { createPlaylistCache, type PlaylistCache } from '@rona/media-proxy/hls'
 import {
   createMpvPlayer,
-  createPlaylistCache,
-  createTicketStore,
-  DEFAULT_TTL_S,
   type MpvPlayer,
-  type PlaylistCache,
-  pluginFetchFactory,
   type SpawnMpv,
   spawnMpvProcess,
-  type TicketStore,
-} from '@rona/media-proxy'
+} from '@rona/media-proxy/mpv'
+import { createTicketStore, DEFAULT_TTL_S, type TicketStore } from '@rona/media-proxy/ticket-store'
 import {
   type CallOptions,
   getAnime as fetchAnime,
@@ -67,7 +63,8 @@ import {
   setPluginFetchFactory,
 } from '@rona/provider-sdk'
 import { type CacheOutcome, readThrough } from './cache-read'
-import { createPresenceService, type PresenceService } from './presence/service'
+import { createNoopPresence } from './presence/noop'
+import type { PresenceService } from './presence/service'
 
 /**
  * Cuántas entradas de un feed se guardan y se sirven, como mucho.
@@ -386,6 +383,13 @@ export interface ContainerOptions {
   /** Servicio de presencia, inyectable: una prueba no habla con Discord. */
   readonly presence?: PresenceService
   /**
+   * Capacidad de red de los plugins.
+   *
+   * El escritorio pasa la fábrica con DNS fijado; el móvil pasará la suya sobre
+   * Rust. Sin ella no se toca el global de `provider-sdk`.
+   */
+  readonly pluginFetch?: PluginFetchFactory
+  /**
    * Reloj inyectable.
    *
    * Sin él no se puede probar la caducidad ni el `stale-while-revalidate` sin
@@ -397,7 +401,7 @@ export interface ContainerOptions {
 export function createContainer(options: ContainerOptions): ServerContainer {
   const queue = options.queue ?? createWriteQueue()
   const revalidator = options.revalidator ?? createRevalidator({ concurrency: 2 })
-  const presence = options.presence ?? createPresenceService()
+  const presence = options.presence ?? createNoopPresence()
   const closers: (() => Promise<void>)[] = []
   const resource: RevalidateResource = 'search'
 
@@ -442,7 +446,7 @@ export function createContainer(options: ContainerOptions): ServerContainer {
    * que aquí no hay nada que pasarle: la fábrica se construye en cada llamada, con
    * el `signal` y el `timeoutMs` de quien la pidió.
    */
-  setPluginFetchFactory(pluginFetchFactory)
+  if (options.pluginFetch !== undefined) setPluginFetchFactory(options.pluginFetch)
 
   /**
    * El stream de un episodio, con su caché de URL corta.

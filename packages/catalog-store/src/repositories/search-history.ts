@@ -12,7 +12,7 @@
  * ahí «Naruto» y «naruto» son lo que la persona escribió.
  */
 
-import type { Database } from 'bun:sqlite'
+import type { SqlDatabase } from '@rona/core'
 import { type SearchRecord, StoreError } from '@rona/core'
 
 interface SearchHistoryRow {
@@ -22,7 +22,7 @@ interface SearchHistoryRow {
   readonly created_at: number
 }
 
-export function createSearchHistoryRepository(db: Database, now: () => number = Date.now) {
+export function createSearchHistoryRepository(db: SqlDatabase, now: () => number = Date.now) {
   return {
     recordSearch(query: string, providerId: string, hits: number): void {
       if (!Number.isInteger(hits) || hits < 0) {

@@ -11,7 +11,7 @@
  * resultados de otro.
  */
 
-import type { Database } from 'bun:sqlite'
+import type { SqlDatabase } from '@rona/core'
 import {
   type CacheHit,
   normalizeQuery,
@@ -44,7 +44,7 @@ function parseResults(row: SearchRow, providerId: string, query: string): readon
   return parsed.data
 }
 
-export function createSearchRepository(db: Database, ttlS: number = TTL_SECONDS.search) {
+export function createSearchRepository(db: SqlDatabase, ttlS: number = TTL_SECONDS.search) {
   const select = db.query<SearchRow, [string, string]>(
     'SELECT results_json, fetched_at, ttl_s FROM search_cache WHERE provider_id = ? AND query = ?',
   )

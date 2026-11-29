@@ -1,8 +1,8 @@
-import type { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { SqlDatabase } from '@rona/core'
 import {
   type AnimeDetail,
   type Episode,
@@ -55,7 +55,7 @@ function peticion(overrides: Partial<StreamRequest> = {}): StreamRequest {
 }
 
 /** Cierra la base sin lanzar: algún test la cierra por su cuenta. */
-function cerrarBase(db: Database): void {
+function cerrarBase(db: SqlDatabase): void {
   try {
     db.close()
   } catch {
@@ -64,7 +64,7 @@ function cerrarBase(db: Database): void {
 }
 
 /** Base temporal con el anime y el episodio ya escritos. */
-async function withStore<T>(body: (db: Database, path: string) => Promise<T> | T): Promise<T> {
+async function withStore<T>(body: (db: SqlDatabase, path: string) => Promise<T> | T): Promise<T> {
   const dir = await mkdtemp(join(tmpdir(), 'rona-stream-'))
   const path = join(dir, 'rona.db')
   const db = openDb(path)

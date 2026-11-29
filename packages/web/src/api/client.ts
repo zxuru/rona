@@ -14,6 +14,7 @@
  */
 
 import type { z } from 'zod'
+import { apiTransport } from './transport'
 
 /** La sesión no vale o la petición no está permitida. */
 export class ApiError extends Error {
@@ -90,7 +91,7 @@ function signalFor(options: RequestOptions): AbortSignal | undefined {
 }
 
 function realDeps(): RequestDeps {
-  return { fetch: (input, init) => globalThis.fetch(input, init) }
+  return { fetch: (input, init) => apiTransport()(input, init) }
 }
 
 /**

@@ -8,7 +8,8 @@
 
 import { DEFAULT_LOCALE, type Locale } from '@rona/core/i18n'
 import type { MediaFormat } from '@rona/core/models'
-import { type ReactNode, useEffect, useRef } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { useCapabilities } from './capabilities'
 import { BarraInferior } from './components/BarraInferior'
 import { IconLabel } from './components/IconLabel'
 import { DetailPage } from './features/detail/DetailPage'
@@ -26,10 +27,11 @@ import { SettingsPage } from './features/settings/SettingsPage'
 import { useAppTheme } from './features/settings/useSettings'
 import { AccionesDelPie } from './features/soporte/AccionesDelPie'
 import { TastePage } from './features/taste/TastePage'
+import { FiltroFormato } from './features/tipo/FiltroFormato'
 import { formatoFromPath, sinTipo, tieneTipoRetirado } from './features/tipo/tipo'
 import { t } from './i18n'
 import { routeTitleParts, useDocumentTitle } from './lib/document-title'
-import { destinoDeNav, esNavActual, NAV_ITEMS, type NavItem } from './nav'
+import { destinoDeNav, esNavActual, type NavItem, visibleNavItems } from './nav'
 import {
   Link,
   type RouteMatch,
@@ -141,8 +143,10 @@ function Shell(props: {
     `NAV_ITEMS`: aquí se parte en dos grupos y la barra inferior recibe la
     completa, así que añadir un destino no obliga a tocar la cabecera.
   */
-  const destinos = NAV_ITEMS.filter((item) => item.separado !== true)
-  const separados = NAV_ITEMS.filter((item) => item.separado === true)
+  const features = useCapabilities().features
+  const visibles = visibleNavItems(features)
+  const destinos = visibles.filter((item) => item.separado !== true)
+  const separados = visibles.filter((item) => item.separado === true)
   /*
     La pantalla, no la consulta.
 
@@ -155,8 +159,64 @@ function Shell(props: {
   const camino = path.split('?')[0] ?? path
   const caminoAnterior = useRef(camino)
 
+  /*
+    La cabecera se guarda al bajar y vuelve cuando se sube de verdad.
+
+    En un teléfono el alto de la cabecera es una franja que se resta a cada
+    pantalla; al recorrer una lista larga, quedarse con ella quieta es gastar el
+    sitio que pide el contenido. Se esconde después de bajar 16 px pasados los
+    72 del principio, y no reaparece con el primer píxel hacia arriba: pide 48
+    px de subida para no parpadear con el rebote del dedo. En el borde superior
+    manda el «todo arriba» y se ve siempre. El foco también la devuelve (la hoja
+    lo resuelve con `:focus-within`), así el teclado no se queda sin destinos.
+
+    El ancho se mide aquí y no en la hoja porque el estado es de la cabecera:
+    esconderla en escritorio no tendría sentido y el oyente no debe acumular
+    desplazamiento que luego no se pinta.
+  */
+  const [cabeceraOculta, setCabeceraOculta] = useState(false)
+
+  useEffect(() => {
+    let anterior = window.scrollY
+    let bajada = 0
+    let subida = 0
+
+    const alScroll = (): void => {
+      if (!window.matchMedia('(max-width: 640px)').matches) {
+        setCabeceraOculta(false)
+        return
+      }
+
+      const y = window.scrollY
+      const delta = y - anterior
+      anterior = y
+
+      if (y <= 8) {
+        bajada = 0
+        subida = 0
+        setCabeceraOculta(false)
+        return
+      }
+
+      if (delta > 0) {
+        subida = 0
+        bajada += delta
+        if (y > 72 && bajada >= 16) setCabeceraOculta(true)
+      } else if (delta < 0) {
+        bajada = 0
+        subida += -delta
+        if (subida >= 48) setCabeceraOculta(false)
+      }
+    }
+
+    window.addEventListener('scroll', alScroll, { passive: true })
+    return () => window.removeEventListener('scroll', alScroll)
+  }, [])
+
   useEffect(() => {
     if (caminoAnterior.current === camino) return
+
+    setCabeceraOculta(false)
 
     const caminoViejo = caminoAnterior.current
     caminoAnterior.current = camino
@@ -185,7 +245,10 @@ function Shell(props: {
 
   return (
     <div className="shell">
-      <header className="shell__header" data-tour={ANCLAS.cabecera}>
+      <header
+        className={cabeceraOculta ? 'shell__header shell__header--oculta' : 'shell__header'}
+        data-tour={ANCLAS.cabecera}
+      >
         {/*
           La primera parada del tabulador. Sin ella, cada pantalla empieza con
           los cinco destinos de la cabecera antes del contenido; con ella, quien
@@ -198,6 +261,7 @@ function Shell(props: {
           <img src="/brand/logo.svg" alt="" aria-hidden="true" />
           {t(LOCALE, 'app.name')}
         </Link>
+        {route.name === 'home' || route.name === 'search' ? <FiltroFormato compacto /> : null}
         <nav className="shell__nav" aria-label={t(LOCALE, 'nav.primary')}>
           {destinos.map((item) => (
             <DestinoNav key={item.to} item={item} route={route.name} formato={formato} />

@@ -449,8 +449,12 @@
   .shell__header {
     gap: var(--space-2);
     /* El aire de arriba y de abajo se conserva: es el mismo que separa el mando de
-       los dos bordes de la barra, y en un teléfono sigue haciendo falta. */
+       los dos bordes de la barra, y en un teléfono sigue haciendo falta. El atajo
+       no puede llevarse el recorte del sistema: el `padding-block-start` de la
+       cabecera se vuelve a declarar después para que la marca no se meta debajo de
+       la barra de notificaciones. */
     padding: var(--space-1) var(--space-3);
+    padding-block-start: calc(var(--space-1) + var(--safe-top));
   }
 
   .shell__brand {
@@ -1318,7 +1322,7 @@
   grid-column: 1 / span var(--vitrina-canaleta);
   align-self: start;
   position: sticky;
-  inset-block-start: calc(var(--header-height) + var(--vitrina-nota-aire));
+  inset-block-start: calc(var(--header-height) + var(--safe-top) + var(--vitrina-nota-aire));
   display: grid;
   gap: var(--nota-hueco);
 }
@@ -2020,8 +2024,7 @@
   overflow: auto;
   display: grid;
   gap: var(--space-3);
-  padding: var(--space-3) var(--hoja-relleno-lado)
-    calc(var(--space-4) + env(safe-area-inset-bottom));
+  padding: var(--space-3) var(--hoja-relleno-lado) calc(var(--space-4) + var(--safe-bottom));
   background: var(--color-surface-raised);
   border-block-start: var(--border-width) solid var(--color-rule);
   border-start-start-radius: var(--radius-md);
@@ -2235,8 +2238,15 @@
   }
 }
 
-/* < 560 : una columna; las piezas son bandas a ancho completo —un cartel de 2:3
-   mediría la pantalla entera—; el asomo no crece y pasa al panel inferior. */
+/* < 560 : dos columnas de carteles, como una estantería de portadas.
+ *
+ * Antes era una sola columna de bandas anchas: la portada se recortaba a una
+ * franja de 6 rem y no se reconocía el título hasta leer el pie. En un teléfono
+ * caben dos carteles de 2:3 —unos 186×279 px a 412 de ancho— y la portada entera
+ * hace de identificador; el pie sigue encima, con el título y el motivo. La
+ * rejilla de la búsqueda también vuelve a su proporción: sus tarjetas ya se
+ * reparten en dos columnas por `--grid-min`, no hace falta convertirlas en
+ * bandas. */
 @media (max-width: 560px) {
   /*
    * La marquesina, con el motivo en dos renglones y los mandos en dos filas.
@@ -2251,20 +2261,25 @@
   :root {
     --marquesina-motivo-lineas: 2;
     --marquesina-acciones-alto: calc(2 * var(--header-height) + var(--space-2));
+    /*
+     * El descanso entre tramos, a la mitad. A 390 px, 6vw son 23 px y el
+     * `clamp()` se quedaba en el mínimo de 40: siete tramos de home sumaban
+     * 280 px de aire, y la recomendación —que es lo que se viene a ver— caía
+     * lejos de la marquesina. El tramo vacío baja en la misma proporción.
+     */
+    --seccion-aire: var(--seccion-aire-movil);
+    --seccion-aire-tenue: var(--seccion-aire-tenue-movil);
   }
 
   .mosaico {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .mosaico .pz,
-  .esq {
-    aspect-ratio: auto;
-    block-size: var(--pieza-banda);
-  }
-
-  /* El asomo no cabe en una banda —su caja mide entre 7 y 9,5 rem y la pieza 6
-     como mucho—, así que aquí se lee en la hoja, que es lo que abre el botón «i». */
+  /*
+   * En táctil el asomo no existe —se abre con el puntero— y la pieza es un
+   * cartel con toda su portada: el detalle se lee en la hoja, que es lo que abre
+   * el botón «i».
+   */
   .pz__asomo {
     display: none;
   }
@@ -2323,18 +2338,6 @@
    */
   .episode__marcas {
     margin-inline-start: 0;
-  }
-
-  /* La tarjeta vieja también deja de ser cartel en un teléfono: es la caja de
-     Buscar, del panel de recomendaciones y de las tarjetas de AniList, y con la
-     proporción 2:3 a ancho de pantalla un solo resultado medía 585 px —más que la
-     ventana entera—, así que buscar en el móvil era pasar pantallas de una en una.
-     Vuelve a ser una banda, como la pieza del mosaico, y se ven cuatro de un
-     vistazo. */
-  .card .card__cover,
-  .card .card__cover--vacia {
-    aspect-ratio: auto;
-    block-size: var(--pieza-banda);
   }
 }
 

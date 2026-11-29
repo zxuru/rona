@@ -24,6 +24,7 @@ import type { ProviderRef } from '@rona/core/models'
 import type { ReactNode } from 'react'
 import { useState } from 'react'
 import { apiPostJson } from '../../api/client'
+import { useFeature } from '../../capabilities'
 import { t } from '../../i18n'
 import { Link } from '../../router'
 import { modoDeAudio, useModosDelProveedor } from '../downloads/DownloadButton'
@@ -145,6 +146,7 @@ export function BotonDeSerie(props: BotonDeSerieProps): ReactNode {
 }
 
 export function SeriesDownloadButton(props: SeriesDownloadButtonProps): ReactNode {
+  const descargas = useFeature('downloads')
   const [estado, setEstado] = useState<Estado>('listo')
   const [respuesta, setRespuesta] = useState<DownloadSeriesResponse | undefined>()
   const [mensaje, setMensaje] = useState<string | undefined>()
@@ -174,6 +176,8 @@ export function SeriesDownloadButton(props: SeriesDownloadButtonProps): ReactNod
       setMensaje(cause instanceof Error ? cause.message : String(cause))
     }
   }
+
+  if (!descargas) return null
 
   return (
     <BotonDeSerie

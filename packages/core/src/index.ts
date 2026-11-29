@@ -196,6 +196,7 @@ export {
   watchStartResponseSchema,
   watchUpdateRequestSchema,
 } from './api'
+export { base64Url } from './base64'
 export {
   BOOT_LINE_PREFIX,
   type BootLine,
@@ -204,14 +205,27 @@ export {
   parseBootLine,
 } from './boot-line'
 export {
-  APP_DIR_NAME,
-  type ConfigEnvironment,
-  type ConfigOverrides,
-  type ConfigPaths,
-  ensureDirs,
-  type LoadConfigOptions,
-  loadConfig,
-} from './config'
+  type Capabilities,
+  capabilitiesSchema,
+  DESKTOP_ONLY_FEATURES,
+  DPAD_KEYS,
+  FEATURES,
+  type FeatureName,
+  type Features,
+  featuresSchema,
+  INPUT_KINDS,
+  type InputKind,
+  inputKindOf,
+  inputKindSchema,
+  isDpadKey,
+  PLATFORMS,
+  type Platform,
+  platformSchema,
+  type ResolveCapabilitiesInput,
+  resolveCapabilities,
+  resolveFeatures,
+} from './capabilities'
+export { APP_DIR_NAME, type ConfigPaths, LEGACY_APP_DIR_NAME } from './config'
 export { DEV_BOOT_NEXT_PARAM, DEV_BOOT_PATH } from './dev'
 export { episodeSeasonOf, episodeSeasons, seasonOf } from './episodes'
 export {
@@ -223,6 +237,7 @@ export {
   StoreError,
   UpstreamError,
 } from './errors'
+export { sha256Hex } from './hash'
 export {
   CATALOGS,
   DEFAULT_LOCALE,
@@ -366,6 +381,16 @@ export type {
   PluginRequest,
   PluginResponse,
 } from './plugin-net'
+export type {
+  DirEntry,
+  FileStat,
+  FileStore,
+  HttpClient,
+  SqlBinding,
+  SqlDatabase,
+  SqlRunResult,
+  SqlStatement,
+} from './ports'
 export {
   type GithubRepoLocation,
   githubRepoFromUrl,
@@ -413,10 +438,33 @@ export {
 export {
   MAX_PORT,
   MIN_PORT,
-  readSettings,
+  readSettingsWith,
   type Settings,
   settingsSchema,
 } from './settings'
+export {
+  contentKey,
+  episodeKey,
+  type Hlc,
+  type HlcState,
+  hlcCompare,
+  hlcFromString,
+  hlcToString,
+  type LibraryPayload,
+  mergeProgress,
+  nextHlc,
+  type ProgressPayload,
+  progressKey,
+  receiveHlc,
+  SYNC_ENTITIES,
+  SYNC_MAX_CLOCK_SKEW_MS,
+  SYNCED_SETTINGS,
+  type SyncEntity,
+  type SyncedSetting,
+  type SyncItem,
+  shouldApply,
+  syncItemSchema,
+} from './sync'
 export {
   emptyTasteProfile,
   LOCAL_TASTE_USER,
@@ -470,26 +518,3 @@ export {
 } from './taste'
 export { baseTitle, franchiseTitle, sagaTitle, seasonNumberOf } from './titles'
 export { FINISHED_RATIO, isFinished, watchedRatio } from './watch-progress'
-export {
-  contentKey,
-  episodeKey,
-  hlcCompare,
-  hlcFromString,
-  hlcToString,
-  mergeProgress,
-  nextHlc,
-  progressKey,
-  receiveHlc,
-  shouldApply,
-  SYNC_ENTITIES,
-  SYNC_MAX_CLOCK_SKEW_MS,
-  SYNCED_SETTINGS,
-  syncItemSchema,
-  type Hlc,
-  type HlcState,
-  type LibraryPayload,
-  type ProgressPayload,
-  type SyncEntity,
-  type SyncItem,
-  type SyncedSetting,
-} from './sync'

@@ -61,7 +61,16 @@ export interface StreamRouteOptions {
   readonly allowLoopback?: boolean
 }
 
-const DEFAULT_TIMEOUT_MS = 8000
+/**
+ * Lo que se espera al proveedor para resolver un episodio.
+ *
+ * Ocho segundos era el plazo de una búsqueda; resolver un stream es otra cosa:
+ * el sitio puede tardar en contestar la ficha del episodio, seguir una
+ * redirección y firmar el enlace. Con los proveedores reales, `jkanime` se pasaba
+ * de ocho y el reproductor decía «no responde» con el sitio perfectamente vivo.
+ * Quince segundos sigue siendo un plazo, y el usuario ve la espera.
+ */
+const DEFAULT_TIMEOUT_MS = 15_000
 
 /** La dirección con la que el cliente pide los bytes: el ticket, no la URL. */
 export function ticketPath(ticket: string): string {

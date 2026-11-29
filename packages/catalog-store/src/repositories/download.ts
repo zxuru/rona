@@ -9,7 +9,7 @@
  * distinto— y la fila dejaría de encontrar su archivo.
  */
 
-import type { Database } from 'bun:sqlite'
+import type { SqlDatabase } from '@rona/core'
 import {
   StoreError,
   type StreamMode,
@@ -194,7 +194,7 @@ function toSubtitle(row: DownloadSubtitleRow): DownloadSubtitleRecord {
   }
 }
 
-export function createDownloadRepository(db: Database, now: () => number = Date.now) {
+export function createDownloadRepository(db: SqlDatabase, now: () => number = Date.now) {
   const porId = db.query<DownloadRow, [number]>('SELECT * FROM download WHERE id = ?')
   const porEpisodio = db.query<DownloadRow, [string, string]>(
     'SELECT * FROM download WHERE provider_id = ? AND episode_ref = ?',

@@ -10,7 +10,7 @@
  * home volvía a llamar a `getTrending`.
  */
 
-import type { Database } from 'bun:sqlite'
+import type { SqlDatabase } from '@rona/core'
 import { type CacheHit, type SearchResult, StoreError, searchResultSchema } from '@rona/core'
 import { cacheHit, TTL_SECONDS } from '../cache-policy'
 import { recordKnownTitles } from './known-titles'
@@ -27,7 +27,7 @@ export interface TrendingRepository {
   write(providerId: string, results: readonly SearchResult[], now?: number): void
 }
 
-export function createTrendingRepository(db: Database): TrendingRepository {
+export function createTrendingRepository(db: SqlDatabase): TrendingRepository {
   const ttlS = TTL_SECONDS.trending
   const select = db.query<TrendingRow, [string]>(
     'SELECT provider_id, results_json, fetched_at, ttl_s FROM trending_cache WHERE provider_id = ?',

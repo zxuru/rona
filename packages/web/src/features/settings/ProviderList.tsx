@@ -159,6 +159,15 @@ export interface ProviderListProps {
    * pantalla inyectan un doble para medir lo que se pinta sin abrir la red.
    */
   readonly onProbe?: (id: string) => Promise<ProviderProbeResponse>
+  /**
+   * Ids que el usuario apagó desde Ajustes.
+   *
+   * Van aparte del estado del plugin: un proveedor incluido en el APK sigue
+   * cargado —y en la lista— aunque esté apagado; encenderlo no reinstala nada.
+   */
+  readonly disabledProviders?: readonly string[]
+  /** Enciende o apaga un proveedor. Sin esto no se pinta el mando. */
+  readonly onToggle?: (id: string, enabled: boolean) => void
 }
 
 type Provider = SettingsResponse['providers'][number]
@@ -222,17 +231,23 @@ export function moved(order: readonly string[], desde: number, hasta: number): r
 }
 
 /** Los badges de un proveedor, cada uno con su dibujo. */
-function Badges(props: { readonly provider: Provider; readonly preferido: boolean }): ReactNode {
+function Badges(props: {
+  readonly provider: Provider
+  readonly preferido: boolean
+  readonly apagado: boolean
+}): ReactNode {
   const activo = props.provider.status === 'active'
-  const IconoEstado = activo ? CircleCheck : CircleOff
+  const IconoEstado = activo && !props.apagado ? CircleCheck : CircleOff
 
   return (
     <>
       <span className="badge">
         <IconoEstado size={12} strokeWidth={2} aria-hidden="true" focusable="false" />
-        {activo
-          ? t(DEFAULT_LOCALE, 'settings.provider.active')
-          : t(DEFAULT_LOCALE, 'settings.provider.rejected')}
+        {!activo
+          ? t(DEFAULT_LOCALE, 'settings.provider.rejected')
+          : props.apagado
+            ? t(DEFAULT_LOCALE, 'settings.provider.disabled')
+            : t(DEFAULT_LOCALE, 'settings.provider.active')}
       </span>
       {props.preferido ? (
         <span className="badge">
@@ -298,6 +313,7 @@ export function ProviderList(props: ProviderListProps): ReactNode {
       <ul className="settings__providers">
         {orden.map((provider) => {
           const puesto = provider.status === 'active' ? activos.indexOf(provider.id) : -1
+          const apagado = props.disabledProviders?.includes(provider.id) ?? false
 
           return (
             <li key={`${provider.status}:${provider.id}`} className="episode">
@@ -306,7 +322,32 @@ export function ProviderList(props: ProviderListProps): ReactNode {
                   rechazado no se sabe qué sirve —no declaró nada que valga— y
                   enseñar el defecto del contrato sería inventarle una capacidad, que
                   es lo que el motivo del rechazo ya evita. */}
-              <Badges provider={provider} preferido={puesto === 0} />
+              <Badges provider={provider} preferido={puesto === 0 && !apagado} apagado={apagado} />
+              {provider.status === 'active' && props.onToggle !== undefined ? (
+                <button
+                  type="button"
+                  className="settings__link settings__link--icono"
+                  role="switch"
+                  aria-checked={!apagado}
+                  aria-label={t(
+                    DEFAULT_LOCALE,
+                    apagado ? 'settings.provider.enableLabel' : 'settings.provider.disableLabel',
+                    { provider: provider.name },
+                  )}
+                  title={t(
+                    DEFAULT_LOCALE,
+                    apagado ? 'settings.provider.enableLabel' : 'settings.provider.disableLabel',
+                    { provider: provider.name },
+                  )}
+                  onClick={() => props.onToggle?.(provider.id, apagado)}
+                >
+                  <CircleCheck size={14} strokeWidth={2} aria-hidden="true" focusable="false" />
+                  {t(
+                    DEFAULT_LOCALE,
+                    apagado ? 'settings.provider.enable' : 'settings.provider.disable',
+                  )}
+                </button>
+              ) : null}
               {/* También en un rechazado: «sin capacidades» es justo lo que
                   explica por qué no sirve, y esconderlo dejaba el motivo solo. */}
               <Capabilities capabilities={provider.capabilities} />

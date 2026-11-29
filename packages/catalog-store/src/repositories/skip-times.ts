@@ -20,7 +20,7 @@
  * como si fuera una lista de intervalos.
  */
 
-import type { Database } from 'bun:sqlite'
+import type { SqlDatabase } from '@rona/core'
 import { type CacheHit, type SkipInterval, StoreError, skipIntervalSchema } from '@rona/core'
 import { z } from 'zod'
 import { cacheHit } from '../cache-policy'
@@ -90,7 +90,7 @@ export interface SkipTimesRepository {
   write(key: string, intervals: readonly SkipInterval[], ttlS: number, now?: number): void
 }
 
-export function createSkipTimesRepository(db: Database): SkipTimesRepository {
+export function createSkipTimesRepository(db: SqlDatabase): SkipTimesRepository {
   const select = db.query<SkipRow, [string]>(
     'SELECT intervals_json, found, fetched_at, ttl_s FROM aniskip_cache WHERE cache_key = ?',
   )

@@ -12,8 +12,9 @@
  * respetar y un `--no-open` no podría ganarle a un `"open": true`.
  */
 
-import type { Settings } from '@rona/core'
+import { type AppError, type Result, readSettingsWith, type Settings } from '@rona/core'
 import type { CliOptions } from './args'
+import { bunFileStore } from './files'
 
 /** Lo que el entorno fija y compite con el archivo. */
 export interface SettingsEnvironment {
@@ -44,4 +45,15 @@ export function applySettings(
     lang: options.lang ?? settings?.lang,
     verbose: options.verbose || (settings?.verbose ?? false),
   }
+}
+
+/**
+ * La lectura de ajustes del CLI, con el sistema de archivos de escritorio.
+ *
+ * El núcleo expone `readSettingsWith(files, path)` y no sabe abrir archivos;
+ * este envoltorio le pasa el `FileStore` de Bun. El móvil montará el suyo y
+ * llamará a la misma función del núcleo.
+ */
+export function readSettings(path: string): Promise<Result<Settings | undefined, AppError>> {
+  return readSettingsWith(bunFileStore, path)
 }

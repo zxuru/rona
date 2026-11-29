@@ -142,6 +142,21 @@
    */
   color-scheme: dark;
 
+  /**
+   * El recorte del aparato, en una sola medida por lado.
+   *
+   * En el navegador y en iOS lo pone `env()`. En el WebView de Android no basta:
+   * `safe-area-inset-bottom` sigue valiendo cero con la navegación por gestos y
+   * la barra inferior se metía debajo del tirador. La cáscara escribe
+   * `--inset-*` con los píxeles de `WindowInsets` y `max()` se queda con la
+   * medida mayor: así el mismo CSS sirve en las tres cáscaras y no se suma dos
+   * veces cuando `env()` ya trae el recorte.
+   */
+  --safe-top: max(env(safe-area-inset-top), var(--inset-top, 0px));
+  --safe-right: max(env(safe-area-inset-right), var(--inset-right, 0px));
+  --safe-bottom: max(env(safe-area-inset-bottom), var(--inset-bottom, 0px));
+  --safe-left: max(env(safe-area-inset-left), var(--inset-left, 0px));
+
   /* Color, tema oscuro por defecto: es una sala a oscuras y el arte manda. */
   --color-bg: #08080a;
   --color-surface: #0e0e13;
@@ -662,7 +677,7 @@
    * y no había forma de llegar a él.
    */
   --layer-barra: 9;
-  --barra-alto: 3.75rem;
+  --barra-alto: 3.5rem;
 
   /**
    * La capa del modo extendido del reproductor.
@@ -700,14 +715,6 @@
    * y cabían tres por fila.
    */
   --pieza-proporcion: 2 / 3;
-  /**
-   * El alto de una pieza cuando el mosaico va de una sola columna.
-   *
-   * En un móvil una columna mide el ancho de la pantalla, y un cartel de 2:3
-   * ocuparía la pantalla entera: ahí la pieza vuelve a ser una banda ancha —lo que
-   * ya era— y se ven cuatro títulos por pantalla en vez de uno.
-   */
-  --pieza-banda: clamp(7rem, 33vw, 9.5rem);
   /** Las columnas de la rejilla de 12 que ocupa la nota al margen. */
   --vitrina-canaleta: 2;
   /** El aire entre el encabezado y la nota al margen pegajosa. */
@@ -807,6 +814,15 @@
    * tanto.
    */
   --seccion-aire-tenue: clamp(1.25rem, 3vw, 2.5rem);
+  /**
+   * El mismo descanso, en el teléfono.
+   *
+   * A 390 px `6vw` son 23 px y el `clamp()` se queda en el mínimo de 40; siete
+   * tramos sumaban 280 px de aire. El valor vive aquí para que la hoja de
+   * estructura no tenga medidas literales.
+   */
+  --seccion-aire-movil: 1.75rem;
+  --seccion-aire-tenue-movil: 1rem;
 
   /** El mando redondo que abre el asomo de una pieza. */
   --pieza-mando: var(--control-size);

@@ -25,6 +25,7 @@ import type { ReactNode } from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { apiGet, apiPostJson } from '../../api/client'
 import { describirFallo } from '../../api/fallo'
+import { useFeature } from '../../capabilities'
 import { t } from '../../i18n'
 import { Link, useNavigate } from '../../router'
 import { SEGUNDOS_DEL_SIGUIENTE } from '../player/controls'
@@ -41,6 +42,7 @@ import { UPDATE_INTERVAL_MS, useWatchEvents } from '../player/useWatchEvents'
 import { coverPath } from '../search/ResultCard'
 import { ReporteRapido } from '../soporte/ReporteRapido'
 import { agruparBiblioteca, type Descarga, vecinosDe } from './biblioteca'
+import { BibliotecaNoDisponible } from './LibraryPage'
 import {
   claveDeLaDescarga,
   etiquetaDeAudio,
@@ -200,6 +202,7 @@ function ReproductorDescargado(props: {
 }
 
 export function LibraryPlayerPage(props: { readonly id: string }): ReactNode {
+  const descargas = useFeature('downloads')
   const id = Number(props.id)
   const valido = Number.isInteger(id) && id > 0
   const [item, setItem] = useState<Descarga | undefined>()
@@ -245,7 +248,7 @@ export function LibraryPlayerPage(props: { readonly id: string }): ReactNode {
   }
 
   useEffect(() => {
-    if (!valido) return undefined
+    if (!descargas || !valido) return undefined
 
     const controlador = new AbortController()
 
@@ -275,7 +278,7 @@ export function LibraryPlayerPage(props: { readonly id: string }): ReactNode {
     )
 
     return () => controlador.abort()
-  }, [id, valido])
+  }, [descargas, id, valido])
 
   /**
    * Las hermanas de esta descarga.
@@ -287,7 +290,7 @@ export function LibraryPlayerPage(props: { readonly id: string }): ReactNode {
    * flechas: la reproducción no depende de esto.
    */
   useEffect(() => {
-    if (item === undefined) return undefined
+    if (!descargas || item === undefined) return undefined
 
     const controlador = new AbortController()
 
@@ -310,7 +313,7 @@ export function LibraryPlayerPage(props: { readonly id: string }): ReactNode {
     )
 
     return () => controlador.abort()
-  }, [item])
+  }, [descargas, item])
 
   const posicion = vecinosDe(episodios, item?.id ?? -1)
   const anterior = posicion.anterior
@@ -342,6 +345,8 @@ export function LibraryPlayerPage(props: { readonly id: string }): ReactNode {
 
     return () => clearTimeout(reloj)
   }, [cuenta, rutaSiguiente, navegar])
+
+  if (!descargas) return <BibliotecaNoDisponible />
 
   return (
     <section className="library-player">

@@ -1,23 +1,32 @@
 import { describe, expect, test } from 'bun:test'
+import type { SyncItem } from './sync'
 import {
+  contentKey,
+  episodeKey,
   hlcCompare,
   hlcFromString,
   hlcToString,
+  mergeProgress,
   nextHlc,
+  progressKey,
   receiveHlc,
   shouldApply,
-  mergeProgress,
-  contentKey,
-  episodeKey,
-  progressKey,
 } from './sync'
 
 describe('sync HLC', () => {
   test('hlcCompare orders by wall, counter, device', () => {
-    expect(hlcCompare({ wall: 1, counter: 0, device: 'a' }, { wall: 2, counter: 0, device: 'a' })).toBeLessThan(0)
-    expect(hlcCompare({ wall: 2, counter: 0, device: 'a' }, { wall: 2, counter: 1, device: 'a' })).toBeLessThan(0)
-    expect(hlcCompare({ wall: 2, counter: 1, device: 'a' }, { wall: 2, counter: 1, device: 'b' })).toBeLessThan(0)
-    expect(hlcCompare({ wall: 2, counter: 1, device: 'a' }, { wall: 2, counter: 1, device: 'a' })).toBe(0)
+    expect(
+      hlcCompare({ wall: 1, counter: 0, device: 'a' }, { wall: 2, counter: 0, device: 'a' }),
+    ).toBeLessThan(0)
+    expect(
+      hlcCompare({ wall: 2, counter: 0, device: 'a' }, { wall: 2, counter: 1, device: 'a' }),
+    ).toBeLessThan(0)
+    expect(
+      hlcCompare({ wall: 2, counter: 1, device: 'a' }, { wall: 2, counter: 1, device: 'b' }),
+    ).toBeLessThan(0)
+    expect(
+      hlcCompare({ wall: 2, counter: 1, device: 'a' }, { wall: 2, counter: 1, device: 'a' }),
+    ).toBe(0)
   })
 
   test('hlc string roundtrip', () => {
@@ -44,16 +53,31 @@ describe('sync HLC', () => {
 })
 
 describe('sync merge', () => {
+  /** Un `SyncItem` completo: `shouldApply` compara el HLC y nada más. */
+  function item(hlc: string): SyncItem {
+    return {
+      entity: 'progress',
+      itemKey: 'k',
+      valueJson: '{}',
+      deleted: false,
+      hlc,
+      originDevice: 'a',
+      originSeq: 0,
+      localSeq: 0,
+      updatedAt: 0,
+    }
+  }
+
   test('shouldApply true when no existing', () => {
-    const incoming = { hlc: hlcToString({ wall: 1, counter: 0, device: 'a' }) } as any
+    const incoming = item(hlcToString({ wall: 1, counter: 0, device: 'a' }))
     expect(shouldApply(null, incoming)).toBe(true)
   })
 
   test('shouldApply compares hlc', () => {
-    const existing = { hlc: hlcToString({ wall: 2, counter: 0, device: 'a' }) } as any
-    const incoming = { hlc: hlcToString({ wall: 1, counter: 0, device: 'a' }) } as any
+    const existing = item(hlcToString({ wall: 2, counter: 0, device: 'a' }))
+    const incoming = item(hlcToString({ wall: 1, counter: 0, device: 'a' }))
     expect(shouldApply(existing, incoming)).toBe(false)
-    const incoming2 = { hlc: hlcToString({ wall: 3, counter: 0, device: 'a' }) } as any
+    const incoming2 = item(hlcToString({ wall: 3, counter: 0, device: 'a' }))
     expect(shouldApply(existing, incoming2)).toBe(true)
   })
 
