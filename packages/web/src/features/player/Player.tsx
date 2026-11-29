@@ -33,6 +33,7 @@ import { Airplay, Cast, PictureInPicture2 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { t } from '../../i18n'
+import { segundosPorDelante } from './buffering'
 import { useCastControl } from './cast/useCastControl'
 import { useRemotePlayback } from './cast/useRemotePlayback'
 import {
@@ -65,6 +66,7 @@ import {
   type Velocidad,
 } from './storage'
 import { useCompatPaint } from './useCompatPaint'
+import { useConexion } from './useConexion'
 import { usePaisaje, usePunteroGrueso } from './useDispositivo'
 import { useMediaSession } from './useMediaSession'
 import { usePictureInPicture } from './usePictureInPicture'
@@ -112,6 +114,7 @@ export function Player(props: PlayerProps): ReactNode {
    */
   const tactil = usePunteroGrueso()
   const paisaje = usePaisaje()
+  const enLinea = useConexion()
 
   /**
    * La velocidad, en estado y en el almacén del navegador.
@@ -534,13 +537,22 @@ export function Player(props: PlayerProps): ReactNode {
    * es donde está mirando quien la sufre; el texto suelto de antes quedaba
    * debajo de los controles y no se veía.
    */
+  const porDelante = segundosPorDelante(state.bufferedS, state.positionS)
   const espera = enCast
     ? undefined
-    : state.loading
-      ? t(DEFAULT_LOCALE, 'player.loading')
-      : state.buffering
-        ? t(DEFAULT_LOCALE, 'player.buffering')
-        : undefined
+    : // Sin red y con algo que esperar: un «cargando» eterno parece un fallo de
+      // la aplicación. Sólo cambia el texto; los reintentos siguen igual. Si el
+      // búfer todavía alcanza para seguir viendo, no hay cartel: tapar el vídeo
+      // por `navigator.onLine` asusta sin motivo y quita el botón de play.
+      !enLinea && (state.loading || state.buffering)
+      ? t(DEFAULT_LOCALE, 'player.offline')
+      : state.loading
+        ? t(DEFAULT_LOCALE, 'player.loading')
+        : state.buffering
+          ? porDelante === undefined || porDelante <= 0
+            ? t(DEFAULT_LOCALE, 'player.buffering')
+            : t(DEFAULT_LOCALE, 'player.bufferingAhead', { s: porDelante })
+          : undefined
 
   // El botón grande de reproducir: en pausa y con el medio ya cargado. Durante la
   // carga manda el cartel de la espera, que dice qué se está esperando. Al

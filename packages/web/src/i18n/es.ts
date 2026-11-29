@@ -805,6 +805,12 @@ export const messages: Messages = {
   // principio y otra a mitad, y decir «cargando» en la segunda parece que se
   // perdió lo visto.
   'player.buffering': 'Cargando en búfer…',
+  // La misma espera, con lo que queda por delante: sin cifra, sesenta segundos
+  // de búfer y ninguno se ven iguales. Los segundos, no el porcentaje del
+  // episodio: un 100 % con el vídeo parado parece atascado.
+  'player.bufferingAhead': 'Cargando en búfer… Quedan {s} s.',
+  // No es una espera: el navegador ya sabe que no hay red y esperar no la trae.
+  'player.offline': 'Sin conexión.',
   'player.error': 'No se pudo reproducir: {message}',
   // El gesto que vuelve a intentarlo desde el segundo donde se quedó. No se
   // llama «Recargar»: recargar la página perdería la posición y el episodio

@@ -13,6 +13,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { mediaLoader } from '../../api/media'
+import { nivelInferior } from './buffering'
 import {
   announcement,
   clampVolume,
@@ -384,11 +385,38 @@ export async function attachHls(options: AttachHlsOptions): Promise<HlsHandle | 
       alRecuperar: () => options.alRecuperar?.(),
     })
 
+    /*
+     * Un corte de búfer de más, un nivel menos.
+     *
+     * hls.js avisa `bufferStalledError` cuando el búfer se vació. El ABR ya baja
+     * solo con su estimación, pero cuando la estimación va por delante de la
+     * realidad —una red móvil que se cae a ratos— el primer corte llega igual.
+     * Tras **dos** cortes se pide el nivel inferior para el siguiente fragmento.
+     * La orden es `nextAutoLevel`, que hls.js limpia al elegir ese fragmento y que
+     * **no toca el nivel manual**: el ABR vuelve a mandar después y sube si la red
+     * mejora. (`nextLevel` parecía lo mismo, pero su setter fija el nivel manual y
+     * apaga el ABR para el resto del episodio.)
+     *
+     * Sólo en táctil, como el resto de la solución de búfer: en escritorio el
+     * búfer es holgado y forzar la bajada sólo empeoraría la imagen.
+     */
+    let cortes = 0
+
     hls.on(Hls.Events.ERROR, (_evento, datos) => {
       if (import.meta.env.DEV) {
         // Temporal: el diagnóstico que pidió el informe del fallo. Con `DEV`
         // fuera del bundle de producción.
         console.warn('[hls] error', diagnosticarHls(datos))
+      }
+
+      if (esTactil && datos.details === moduloHls.ErrorDetails.BUFFER_STALLED_ERROR) {
+        cortes += 1
+
+        if (cortes % 2 === 0) {
+          const nivel = nivelInferior(hls.currentLevel, hls.levels.length)
+
+          if (nivel !== undefined) hls.nextAutoLevel = nivel
+        }
       }
 
       recuperador.alError(datos)

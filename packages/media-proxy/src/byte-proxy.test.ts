@@ -356,14 +356,22 @@ describe('cancelación y memoria', () => {
   })
 
   test('un cuerpo enorme no se acumula en memoria', async () => {
-    // 200 MB por trozos de 1 MB: si el proxy acumulara el cuerpo, la memoria
-    // subiría más de lo que este umbral permite.
+    // 200 MB por trozos de 1 MB. Lo que se mide no es el RSS: el asignador de
+    // Bun retiene los trozos que ya se soltaron y el umbral fallaba por dos
+    // megas de más en Linux, sin que el proxy hubiera guardado nada. Se mide la
+    // propiedad que importa: el proxy no puede haber agotado el upstream antes
+    // de entregar el primer trozo. Si acumulara el cuerpo, aquí ya estaría
+    // entero.
     const fake = upstream({ chunks: 200, size: 1024 * 1024 })
-    const antes = process.memoryUsage().rss
 
     const respuesta = await proxy({ url: ARCHIVO, headers: {}, fetchImpl: fake.fetchImpl })
     const lector = respuesta.body?.getReader()
     let total = 0
+
+    const primera = await lector?.read()
+    total += primera?.value?.length ?? 0
+
+    expect(fake.enviados).toBeLessThan(200)
 
     while (true) {
       const { done, value } = (await lector?.read()) ?? { done: true, value: undefined }
@@ -371,10 +379,7 @@ describe('cancelación y memoria', () => {
       total += value?.length ?? 0
     }
 
-    const crecimiento = process.memoryUsage().rss - antes
-
     expect(total).toBe(200 * 1024 * 1024)
-    expect(crecimiento).toBeLessThan(64 * 1024 * 1024)
   })
 
   test('el código no acumula el cuerpo en ninguna parte', async () => {

@@ -9,11 +9,16 @@
 import { chmod, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import type { DirEntry, FileStat, FileStore } from '@rona/core'
 
-/** Un `ENOENT` es «no está»; cualquier otro fallo sí se cuenta. */
+/**
+ * Un `ENOENT` es «no está», y un `ENOTDIR` también: si un tramo anterior de la
+ * ruta es un archivo, lo que hay debajo no puede existir. En Windows `stat` de
+ * esa ruta da `ENOENT`, así que sin `ENOTDIR` la misma consulta se comportaba
+ * distinto en POSIX y en Windows. Cualquier otro fallo sí se cuenta.
+ */
 function missing(cause: unknown): boolean {
   if (typeof cause !== 'object' || cause === null || !('code' in cause)) return false
 
-  return cause.code === 'ENOENT'
+  return cause.code === 'ENOENT' || cause.code === 'ENOTDIR'
 }
 
 export const bunFileStore: FileStore = {
