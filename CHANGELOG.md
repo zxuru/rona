@@ -7,6 +7,54 @@ está publicando —desde `## [X.Y.Z]` hasta el encabezado siguiente— y la peg
 se escriba aquí es lo que se lee en la página de descargas. La versión la sube `release-please` en los
 diez `package.json`; este archivo lo mantiene él cuando el PR de release se fusiona.
 
+## [0.12.0](https://github.com/zxuru/rona/compare/v0.11.4...v0.12.0) (2026-11-30)
+
+
+### Features
+
+* **core:** el contrato de capacidades por plataforma (T412) ([b3b06dc](https://github.com/zxuru/rona/commit/b3b06dc063f36fbe652a16dff0ea769967a5fdd7))
+* **core:** los puertos de SQL, red y archivos (T412) ([c4baa24](https://github.com/zxuru/rona/commit/c4baa247665d88983496e01619d1779429e82a98))
+* DLNA experimental (SSDP discovery + SOAP AVTransport) + tests ([9fd2245](https://github.com/zxuru/rona/commit/9fd224570db3660e7f85bb34255cc1b74642b08e))
+* **mobile:** el inmersivo al montar el reproductor en horizontal (T412) ([95f5ad9](https://github.com/zxuru/rona/commit/95f5ad964a3e76fcde2fe7055e11ad8089084401))
+* **mobile:** el origen y la busqueda pasan por el transporte en proceso (T412) ([ab7b1ec](https://github.com/zxuru/rona/commit/ab7b1ec0d8ee774cdf8e0184a2fc95f35794b096))
+* **mobile:** el PiP de actividad y la ventana solo con el video (T412) ([ad3cb64](https://github.com/zxuru/rona/commit/ad3cb64ca13b0c6b8a59435f3887b4819568a54d))
+* **mobile:** la API del nucleo corre dentro del WebView (T412) ([aa6e459](https://github.com/zxuru/rona/commit/aa6e45992656f3c0936e89cb534ca59bacce70d7))
+* **mobile:** la cascara Tauri de Android y TV (T412) ([80cf73c](https://github.com/zxuru/rona/commit/80cf73c0664f30f9ed7a025cd06627f0d8d1bf52))
+* **mobile:** proveedores incluidos y reproduccion HLS con red nativa (T412) ([fcf8a2e](https://github.com/zxuru/rona/commit/fcf8a2e146dc0497bc1c25edbdd19c555bd463e7))
+* **movil:** la cabecera que se guarda y la home sin la fila de formato (T412) ([95bccbc](https://github.com/zxuru/rona/commit/95bccbccc163aa6c5b7bf128aa7f8ca3cc075381))
+* **server:** las rutas se registran por capacidad (T412) ([ddf152f](https://github.com/zxuru/rona/commit/ddf152fd18c2013f58d324693d1c9121639aa0cc))
+* **settings:** los proveedores incluidos se encienden y apagan a mano (T412) ([6b0fba5](https://github.com/zxuru/rona/commit/6b0fba589fa7b3f59b5dddd4300f2d740146989f))
+* sync F1 (migracion 0024 + modulo sync), comando podar-tmp, PiP Kotlin, CI lock ([5c339e3](https://github.com/zxuru/rona/commit/5c339e3f82ad725aef335c2877937af7e52ca7b0))
+* **web:** ajustes oculta lo que la cascara no tiene (T412) ([5020fb2](https://github.com/zxuru/rona/commit/5020fb2d5576977edea2b3af31242ba682a5a7dd))
+* **web:** el reporte rapido en el pie (T413) ([3cefdae](https://github.com/zxuru/rona/commit/3cefdaedbeb90ea60dea97a9344e572ca7a77969))
+* **web:** el reporte tambien en las pantallas de reproduccion (T416) ([15e234a](https://github.com/zxuru/rona/commit/15e234a8572f77e9a0cdfbae0be288646ea80e03))
+* **web:** el reproductor tactil, solo en movil, con un play y la cabecera (T419) ([1dc0c02](https://github.com/zxuru/rona/commit/1dc0c02a2cb38ab7a7b5f0f72ce2dd8589a4d977))
+* **web:** la biblioteca se apaga sin motor de descargas (T412) ([dec8336](https://github.com/zxuru/rona/commit/dec83366796dbad4145a46209343104ba2bddad8))
+* **web:** la cascara Tauri movil se reconoce por su origen (T412) ([29e8d9c](https://github.com/zxuru/rona/commit/29e8d9c223acc327c47f6f00bd3b97510d5f6436))
+* **web:** las capacidades de la cascara por contexto (T412) ([270b27d](https://github.com/zxuru/rona/commit/270b27d5c83845acec133204c989b20199f736b3))
+* **web:** los mandos del reproductor en tactil y el giro a pantalla completa (T419) ([30cb2e5](https://github.com/zxuru/rona/commit/30cb2e5a14b796e408b6327a6ee74e9cff42b53f))
+* **web:** reportar problemas y abrir GitHub desde Ajustes (T411) ([f2be783](https://github.com/zxuru/rona/commit/f2be783b35afed959808b659db16caf97cb6a97b))
+
+
+### Bug Fixes
+
+* **anilist:** la consulta cruzada no declara variables sin uso (T412) ([081643d](https://github.com/zxuru/rona/commit/081643d54337ec8ca7bad8fb3d71d64e4cc0ca4e))
+* **core:** base64url sin Buffer para los tickets (T412) ([6a0cbea](https://github.com/zxuru/rona/commit/6a0cbeac4986f5ba5f18782f7265ee198ee05b40))
+* **core:** el puerto no nombra bun:sqlite (T412) ([0f40b9c](https://github.com/zxuru/rona/commit/0f40b9c3ce9c5fcea8dff15b94cfdecf3a2c2f9e))
+* el CI de Linux y la espera del bufer movil antes de publicar ([d0a6d6a](https://github.com/zxuru/rona/commit/d0a6d6a949a89a007c6fde11ab380fea0b58df99))
+* **mobile:** el optimizador no renombra la actividad que busca el nucleo (T412) ([ea8e562](https://github.com/zxuru/rona/commit/ea8e562b4a6239a43c320f9ee7a5817db6890585))
+* **mobile:** los subtitulos y el visionado de fuentes paginadas (T412) ([9b98993](https://github.com/zxuru/rona/commit/9b9899326b775145317b82f21d9ef6479495b512))
+* **movil:** el recorte del sistema en el WebView y la cabecera estrecha (T412) ([5553dae](https://github.com/zxuru/rona/commit/5553dae6a9c0b90c94e1fab97a403bafbb0f390e))
+* **movil:** las barras del sistema y los carteles del telefono (T412) ([4583959](https://github.com/zxuru/rona/commit/4583959582474180935d89e5b7e940611ace46f3))
+* **repo:** cerrar no vacía un worktree en uso (T415) ([47b7678](https://github.com/zxuru/rona/commit/47b76786fbf1ad39bfa989fe67c10465b3e65dba))
+* **repo:** la anotacion del Cargo.lock y el esquema de Biome al dia ([2eb7b2c](https://github.com/zxuru/rona/commit/2eb7b2c9e6db5c8790e1e7bd16009a0f62ed26c7))
+* **repo:** la poda de worktrees no se sale de su repositorio (T414) ([804018f](https://github.com/zxuru/rona/commit/804018f5cb7688973044a2310cd374a01948476c))
+* **server:** un proveedor lento no deja la home cargando (T412) ([c687ca5](https://github.com/zxuru/rona/commit/c687ca5705fb64ff6ad57ffcaed6db9e5a490ce7))
+* **web:** el filtro pegado a la marquesina y el vacio con su aire (T417) ([5612836](https://github.com/zxuru/rona/commit/5612836c52c8f062522f4996cac7478f4d79e190))
+* **web:** el mando central tambien pausa en tactil (T419) ([d648c7a](https://github.com/zxuru/rona/commit/d648c7a43240ddfe05ac2eca29a1cfd91a5880a5))
+* **web:** la ficha no ofrece descargas si la cascara no tiene motor (T412) ([155725b](https://github.com/zxuru/rona/commit/155725b441da60b43b00e3342e2d93bff0b361cb))
+* **web:** la ficha pregunta por la capacidad de la cascara (T412) ([c6e0af2](https://github.com/zxuru/rona/commit/c6e0af259eb0f3c37ed05f2814fe1e020f7ef530))
+
 ## [0.11.4](https://github.com/zxuru/rona/compare/v0.11.3...v0.11.4) (2026-11-23)
 
 
