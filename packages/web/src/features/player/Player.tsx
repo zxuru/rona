@@ -47,6 +47,7 @@ import {
   IconoAjustes,
   IconoAtras,
   IconoAutoplay,
+  IconoPausar,
   IconoReproducir,
   IconoSilencio,
   IconoVolumen,
@@ -561,6 +562,17 @@ export function Player(props: PlayerProps): ReactNode {
   const enPausa = !reproduciendo && espera === undefined && props.nextCard === undefined && !enCast
 
   /**
+   * En táctil el botón central es el **único** mando de reproducir, así que no
+   * puede desaparecer al arrancar: si sólo se pintara en pausa, no habría forma
+   * de volver a pausar. Se ve en pausa y, mientras suena, cuando la banda está
+   * fuera por un toque —el gesto que la devuelve—, nunca durante una espera ni
+   * un salto al siguiente episodio.
+   */
+  const mandoCentral =
+    enPausa ||
+    (tactil && mandos.visibles && espera === undefined && props.nextCard === undefined && !enCast)
+
+  /**
    * La lámina, sólo mientras no hay nada que ver.
    *
    * Se retira al primer play —y también si el medio ya trae un fotograma o si el
@@ -845,23 +857,27 @@ export function Player(props: PlayerProps): ReactNode {
               lo que se ve en el hueco hasta que el video tiene imagen. */}
           {placa}
 
-          {/* El botón de reproducir, grande y en el centro. Es decoración para el
-            ojo —quien no ve la pantalla tiene el mando de la barra, que sí se
+          {/* El botón grande del centro. En escritorio es decoración para el ojo
+            —quien no ve la pantalla tiene el mando de la barra, que sí se
             anuncia— y por eso va `aria-hidden` y sin recibir el puntero: el clic
-            es del video, que es toda la superficie. */}
-          {enPausa ? (
+            es del video, que es toda la superficie. En táctil es el único mando
+            de reproducir y por eso se anuncia, se pulsa, y cambia a «Pausar»
+            mientras suena. */}
+          {mandoCentral ? (
             tactil ? (
-              /* En táctil este es el **único** mando de reproducir: se anuncia
-                 y se pulsa. El resto del marco sigue siendo del video. */
               <div className="player__overlay">
                 <button
                   type="button"
                   className="player__play-icon"
-                  aria-label={t(DEFAULT_LOCALE, 'player.play')}
-                  title={t(DEFAULT_LOCALE, 'player.play')}
+                  aria-label={t(DEFAULT_LOCALE, reproduciendo ? 'player.pause' : 'player.play')}
+                  title={t(DEFAULT_LOCALE, reproduciendo ? 'player.pause' : 'player.play')}
                   onClick={() => actConCast('toggle')}
                 >
-                  <IconoReproducir className="player__play-glyph" aria-hidden="true" />
+                  {reproduciendo ? (
+                    <IconoPausar className="player__play-glyph" aria-hidden="true" />
+                  ) : (
+                    <IconoReproducir className="player__play-glyph" aria-hidden="true" />
+                  )}
                 </button>
               </div>
             ) : (

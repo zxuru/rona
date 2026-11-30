@@ -247,7 +247,7 @@ describe('el reproductor', () => {
    */
   test('el botón grande no compite con el mando de la barra', async () => {
     const fuente = await readFile(`${ROOT}Player.tsx`, 'utf8')
-    const overlay = /\{enPausa \? \(([\s\S]*?)\) : null\}/.exec(fuente)?.[1] ?? ''
+    const overlay = /\{mandoCentral \? \(([\s\S]*?)\) : null\}/.exec(fuente)?.[1] ?? ''
 
     expect(overlay).toContain('player__play-icon')
     // En escritorio —la rama sin táctil— sigue siendo decoración: sin manejador
@@ -257,7 +257,8 @@ describe('el reproductor', () => {
     expect(escritorio).toContain('aria-hidden="true"')
     expect(escritorio).not.toContain('onClick')
     expect(escritorio).not.toContain('<button')
-    expect(overlay).toContain("aria-label={t(DEFAULT_LOCALE, 'player.play')}")
+    // En táctil es también el mando de pausar: el nombre cambia con el estado.
+    expect(overlay).toContain("reproduciendo ? 'player.pause' : 'player.play'")
   })
 
   test('la URL que recibe es la del proxy, no una del upstream', () => {
