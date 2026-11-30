@@ -50,6 +50,7 @@ import { acotarAProveedoresActivos } from './provider-scope'
 import { enabledProviderFiles } from './repo-store'
 import { registerAniListRoutes } from './routes/anilist'
 import { findProvider, registerAnimeRoutes } from './routes/anime'
+import { registerAplicacionRoutes } from './routes/aplicacion'
 import { registerCastRoutes, registerCastSessionRoutes } from './routes/cast'
 import { registerCoverRoute } from './routes/cover'
 import { registerDetailRoutes } from './routes/detail'
@@ -764,6 +765,9 @@ export function createApp(options: AppOptions): Hono {
     // `recent` no necesita el catálogo —es una lectura de la base—, pero comparte el tipo
     // de opciones con el feed, que sí lo necesita para saber qué entrada es para adultos.
     registerRecentRoute(app, { ...routeOptions, catalog })
+    // El acceso directo y la comprobación de versión. No tocan la base y no
+    // dependen del catálogo: sólo del proceso y de GitHub.
+    registerAplicacionRoutes(app, { version: options.version })
     registerSettingsRoute(app, {
       container,
       plugins,

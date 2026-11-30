@@ -562,6 +562,31 @@ export const messages: Messages = {
   'settings.paths.config': 'Configuración',
   'settings.paths.cache': 'Caché',
   /*
+   * El icono del escritorio y las versiones.
+   *
+   * Nada de esto ocurre solo: el acceso directo se crea al pulsar y la
+   * comprobación de versión se pide al pulsar. La pantalla lo dice para que
+   * nadie crea que instaló algo sin querer.
+   */
+  'settings.app.version.title': 'Versión y actualizaciones',
+  'settings.app.version.unknown': 'No se pudo leer la versión de esta instalación.',
+  'settings.app.version.current': 'Estás usando la versión {version}.',
+  'settings.app.update.check': 'Buscar actualización',
+  'settings.app.update.unknown':
+    'No se pudo comprobar: revisa la conexión y vuelve a intentarlo. No significa que estés al día.',
+  'settings.app.update.available': 'Hay una versión nueva: {version}.',
+  'settings.app.update.how':
+    'Descarga el archivo nuevo y sustituye al anterior. Si usas el repositorio, actualiza el código y vuelve a arrancar.',
+  'settings.app.update.open': 'Abrir la página de descarga',
+  'settings.app.update.current': 'Estás al día ({version}).',
+  'settings.app.shortcut.title': 'Acceso directo en el escritorio',
+  'settings.app.shortcut.body':
+    'Crea un icono para abrir RoNa sin pasar por la terminal. Sólo se crea si lo pides.',
+  'settings.app.shortcut.unsupported': 'Esta instalación todavía no sabe crear el acceso directo.',
+  'settings.app.shortcut.exists': 'Ya hay un acceso directo en {path}.',
+  'settings.app.shortcut.create': 'Crear acceso directo',
+  'settings.app.shortcut.failed': 'No se pudo crear: {message}',
+  /*
    * La sección «Descargas» de Ajustes.
    *
    * La carpeta se cambia en la Biblioteca, con la cola delante. Aquí se dice

@@ -112,6 +112,34 @@ export const healthResponseSchema = z.strictObject({
 })
 
 /**
+ * El acceso directo del escritorio.
+ *
+ * `soportado` dice si esta instalación sabe crearlo (hoy, Windows). `ruta` se
+ * devuelve para poder enseñarla al usuario; no es una ruta que el cliente vaya a
+ * abrir.
+ */
+export const accesoDirectoResponseSchema = z.strictObject({
+  soportado: z.boolean(),
+  existe: z.boolean(),
+  ruta: z.string().nullable(),
+})
+
+/**
+ * La última versión publicada frente a la que está en marcha.
+ *
+ * `consultado` es falso cuando no se pudo preguntar (sin red, GitHub caído): ahí
+ * `hayNueva` no significa «estás al día», significa «no se sabe», y la interfaz
+ * tiene que decirlo con esas palabras.
+ */
+export const actualizacionResponseSchema = z.strictObject({
+  actual: z.string().min(1),
+  ultima: z.string().nullable(),
+  hayNueva: z.boolean(),
+  url: z.string().nullable(),
+  consultado: z.boolean(),
+})
+
+/**
  * Si la aplicación puede retransmitir a una TV y con qué direcciones.
  *
  * `available` y `reason` no pueden contradecirse: un `true` con motivo, o un
@@ -1397,3 +1425,5 @@ export type EnrichmentBatchItem = z.infer<typeof enrichmentBatchItemSchema>
 export type EnrichmentBatchResponse = z.infer<typeof enrichmentBatchResponseSchema>
 export type AniListRelatedItem = z.infer<typeof anilistRelatedItemSchema>
 export type AniListRelatedResponse = z.infer<typeof anilistRelatedResponseSchema>
+export type AccesoDirectoResponse = z.infer<typeof accesoDirectoResponseSchema>
+export type ActualizacionResponse = z.infer<typeof actualizacionResponseSchema>

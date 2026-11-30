@@ -28,11 +28,15 @@ export {
 } from './anilist'
 export { genreTerm, hasGenreToken } from './anilist-search'
 export {
+  type AccesoDirectoResponse,
+  type ActualizacionResponse,
   type AiringItem,
   type AiringResponse,
   type AniListRelatedItem,
   type AniListRelatedResponse,
   type AnimeResponse,
+  accesoDirectoResponseSchema,
+  actualizacionResponseSchema,
   airingItemSchema,
   airingResponseSchema,
   anilistRelatedItemSchema,

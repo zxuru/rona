@@ -32,6 +32,7 @@ import { SeccionGuia } from '../guia/SeccionGuia'
 import { guardarExtendido, leerExtendido } from '../player/extendido'
 import { almacenLocal } from '../player/storage'
 import { SoporteSettings } from '../soporte/SoporteSettings'
+import { AplicacionSettings } from './AplicacionSettings'
 import { AvisosSettings } from './AvisosSettings'
 import { DownloadsSettings } from './DownloadsSettings'
 import { IndiceAjustes, useSeccionActiva } from './IndiceAjustes'
@@ -548,6 +549,9 @@ export function SettingsPage(): ReactNode {
                 <dd>{data.paths.cache}</dd>
               </dl>
             </section>
+
+            {/* El icono y las versiones: dos acciones que sólo pasan al pulsar. */}
+            <AplicacionSettings />
           </section>
 
           {/*
