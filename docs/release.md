@@ -15,7 +15,7 @@ main ──► release-please ──► PR de release ──► merge ──► 
                                   release.yml (lo lanza release-please con workflow_dispatch)
                                   ├── comprobar: listón + tag == package.json
                                   ├── portables: servidor → anfitrión → .exe único + .sig + latest.json
-                                  │              (windows), .zip del .app (macos×2) o AppImage (linux)
+                                  │              (windows), .zip del .app (macos arm64) o AppImage (linux)
                                   └── publicar: SHA256SUMS + subir y publicar
 ```
 
@@ -199,13 +199,13 @@ compila el ejecutable y, cuando toca el empaquetado, el AppImage; `release.yml` 
 | `rona-ubuntu-latest` | `ci.yml` | El ejecutable de Linux y, si cambió el empaquetado, el AppImage |
 | `rona-windows-latest` | `ci.yml`, sólo cuando cambia el empaquetado o el árbol de Rust | El **archivo único** `rona-<v>-windows-x64.exe` |
 | `portables-windows-x64` | `release.yml` | El `.exe` único y, con la clave del updater, su `.sig` y `latest.json` |
-| `portables-darwin-arm64` y `portables-darwin-x64` | `release.yml` | Un `.zip` del `.app` por arquitectura |
+| `portables-darwin-arm64` | `release.yml` | El `.zip` del `.app` para Apple Silicon |
 | `portables-linux-x64` | `release.yml` | El AppImage |
 
 No hay un artefacto `rona-macos-*`: macOS **no** se compila en el CI por defecto —sus minutos se
 cuentan por diez y su `.zip` se mide donde se firma—. Para devolverlo a la matriz de `empaquetado` en
-un PR está la variable `CI_MACOS_EN_PR=true`; los dos `.zip` de la release salen siempre de
-`release.yml`.
+un PR está la variable `CI_MACOS_EN_PR=true`; el `.zip` de la release sale siempre de
+`release.yml`, y sólo para Apple Silicon.
 
 Sólo `appimagetool` no viene en la imagen de GitHub: lo prepara `.github/actions/herramientas`,
 fijado **por versión y por SHA256**. Windows y macOS no necesitan nada: la copia del `.exe` y la
@@ -239,10 +239,10 @@ arranca, contesta 404 en `/` y parece que la aplicación está rota.
 
 ## Probar sin publicar
 
-**Actions → Release → Run workflow**, con «publish» sin marcar. Compila el archivo único, los dos
-`.zip` de macOS y el AppImage, y los deja como artefactos del workflow (7 días), sin crear ni tocar
+**Actions → Release → Run workflow**, con «publish» sin marcar. Compila el archivo único, el `.zip`
+de macOS y el AppImage, y los deja como artefactos del workflow (7 días), sin crear ni tocar
 ninguna release. Es la forma de recorrer el camino entero sin gastar un número de versión — y de
-tener los dos `.zip` de macOS sin un Mac.
+tener el `.zip` de Apple Silicon sin un Mac.
 
 ## El tag no se crea a mano
 
@@ -404,7 +404,7 @@ bun run package --solo-artefacto     # el AppImage o el .zip (macOS y Linux)
 `bun run package` a secas en Windows sólo compila el servidor y dice que el archivo único lo arma
 `package:unico`; en macOS y Linux comprueba que el anfitrión no sea más viejo que el servidor.
 
-Para la compilación cruzada —la matriz arma el `.zip` de Intel desde un Mac arm64— se le dice el
+Para compilar otro objetivo a mano —la matriz ya no arma el `.zip` de Intel— se le dice el
 objetivo, y el triple de Rust lo resuelve el propio comando:
 
 ```bash

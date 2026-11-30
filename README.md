@@ -77,7 +77,6 @@ ventana sí lo pone el sistema; la tabla de requisitos está justo debajo.
 |---|---|
 | Windows x64 | `rona-X.Y.Z-windows-x64.exe` |
 | macOS, chip de Apple | `rona-X.Y.Z-macos-arm64.zip` |
-| macOS, Intel | `rona-X.Y.Z-macos-x64.zip` |
 | Linux x64 | `rona-X.Y.Z-linux-x64.AppImage` |
 
 ### Lo que sí tiene que traer el sistema
@@ -150,8 +149,7 @@ otra y sí es obligatoria: es la que impide instalar un ejecutable que no venga 
 ### macOS
 
 Descomprime el `.zip` y mueve **RoNa** a la carpeta que quieras —Aplicaciones o cualquier otra—.
-Hay un `.zip` por arquitectura: `arm64` para los Mac con chip de Apple y `x64` para los Intel. Cuál es
-el tuyo se ve en el menú Apple → «Acerca de este Mac».
+El `.zip` es para Mac con chip de Apple (`arm64`). Los Mac Intel no tienen binario publicado.
 
 Mientras la release no esté firmada ni notarizada, macOS la frena la primera vez con «no se puede
 abrir porque proviene de un desarrollador no identificado». Para abrirla:

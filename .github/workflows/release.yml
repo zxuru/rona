@@ -245,10 +245,10 @@ jobs:
         include:
           - os: windows-latest
             target: windows-x64
+          # Un solo macOS: Apple Silicon. El `.zip` de Intel no se publica; el objetivo
+          # sigue en `scripts/package` para compilarlo a mano si hiciera falta.
           - os: macos-latest
             target: darwin-arm64
-          - os: macos-latest
-            target: darwin-x64
           - os: ubuntu-latest
             target: linux-x64
     runs-on: ${{ matrix.os }}
@@ -300,9 +300,9 @@ jobs:
       # subida de dependencia empezaba en frío. Este poda lo que no acelera la compilación y separa
       # registro de artefactos.
       #
-      # `key` con el objetivo porque las dos vueltas de macOS compilan triples distintos sobre el
-      # mismo `target/`: sin separarlas se pisan la caché (la segunda guarda falla en silencio y la
-      # siguiente vuelta recompila).
+      # `key` con el objetivo: cada plataforma guarda su propia caché, y dos triples distintos sobre
+      # el mismo `target/` se pisarían (la segunda guarda falla en silencio y la siguiente vuelta
+      # recompila).
       - name: Caché de Rust
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -362,7 +362,7 @@ jobs:
           Write-Output 'servidor de Windows firmado'
 
       # 2) El anfitrión del **objetivo de esta vuelta**, que no siempre es el de la
-      #    máquina: `macos-latest` es arm64 y de ahí salen los dos `.zip`. El triple
+      #    máquina: `macos-latest` es arm64 y de ahí sale el `.zip` de Apple Silicon. El triple
       #    de Rust lo resuelve `desktop:build`, y la comprobación de que el binario
       #    es del objetivo lo hace el propio paso. En Windows va **después** del
       #    servidor porque `build.rs` lo embebe al compilar.
