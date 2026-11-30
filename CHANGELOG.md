@@ -7,6 +7,20 @@ está publicando —desde `## [X.Y.Z]` hasta el encabezado siguiente— y la peg
 se escriba aquí es lo que se lee en la página de descargas. La versión la sube `release-please` en los
 diez `package.json`; este archivo lo mantiene él cuando el PR de release se fusiona.
 
+## [0.13.0](https://github.com/zxuru/rona/compare/v0.12.0...v0.13.0) (2026-11-30)
+
+
+### Features
+
+* **app:** el acceso directo opcional y el aviso de actualizacion en Ajustes ([c09c6ea](https://github.com/zxuru/rona/commit/c09c6ea9485eabcf46ba1fd77923530d7137c7d4))
+* **cli:** el registro del servidor se guarda en cache/servidor.log ([ef7cecf](https://github.com/zxuru/rona/commit/ef7cecfa8e81e748433c1b49649b85cf9b9e1897))
+
+
+### Bug Fixes
+
+* **desktop:** sha2 0.11.3, que 0.11.2 quedo retirada de crates.io ([9ef647e](https://github.com/zxuru/rona/commit/9ef647e45a597604f06fa65c0b86d7943d2fd7a9))
+* **server:** el acceso directo reconoce bun.exe tambien fuera de Windows ([23b77d5](https://github.com/zxuru/rona/commit/23b77d5ba778344f315363ee167fea48ce12f634))
+
 ## [0.12.0](https://github.com/zxuru/rona/compare/v0.11.4...v0.12.0) (2026-11-30)
 
 
