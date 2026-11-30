@@ -49,7 +49,7 @@ describe('plan del acceso directo', () => {
       version: '0.12.0',
       plataforma: 'win32',
       escritorio: 'C:\\Users\\ana\\Desktop',
-      ejecutable: 'C:\\Users\\ana\\.bun\\bin\\bun.exe',
+      ejecutable: 'C:/Users/ana/.bun/bin/bun.exe',
       entrada: 'C:\\repo\\packages\\cli\\src\\index.ts',
       carpeta: 'C:\\repo',
     })

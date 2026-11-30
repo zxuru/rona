@@ -96,7 +96,9 @@ export function planDeAcceso(deps: AplicacionDeps): PlanDeAcceso | undefined {
   const ejecutable = deps.ejecutable ?? process.execPath
   const entrada = deps.entrada ?? process.argv[1]
   const carpeta = deps.carpeta ?? process.cwd()
-  const esBun = basename(ejecutable).toLowerCase().startsWith('bun')
+  // Se normalizan las dos barras: el plan se puede construir fuera de Windows
+  // (pruebas) y `basename` sólo parte el separador del sistema que lo ejecuta.
+  const esBun = basename(ejecutable.replaceAll('\\', '/')).toLowerCase().startsWith('bun')
   const icono = join(carpeta, 'packaging', 'icons', 'icon.ico')
 
   return {
