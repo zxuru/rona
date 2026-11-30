@@ -36,8 +36,10 @@ import {
 } from '@rona/server'
 import { version } from '../package.json'
 import { boot, listenOnFreePort, type Migrate } from './boot'
+import { loadConfig } from './config'
 import { configEnvironment } from './env'
 import { createLifecycle, waitForClose } from './lifecycle'
+import { fileLogSink, logFilePath } from './log-file'
 import { openInBrowser } from './open-browser'
 import { resolveResources } from './resources'
 import { type CliIO, run } from './run'
@@ -215,6 +217,22 @@ if (allowLoopback) {
   )
 }
 
+/**
+ * La copia del registro dentro de `cache`, o `undefined` si no se puede saber.
+ *
+ * Se resuelve con las mismas reglas que la base (`RONA_CACHE_DIR`, XDG, la
+ * carpeta del producto), así que el archivo cae donde el usuario ya busca. Si
+ * la configuración no se puede leer —sin `HOME`, por ejemplo— no se inventa una
+ * ruta: el registro se queda sólo en la consola.
+ */
+function rutaDelRegistro(): string | undefined {
+  try {
+    return logFilePath(loadConfig({ env: configEnvironment(process.env) }).cacheDir)
+  } catch {
+    return undefined
+  }
+}
+
 const code = await run(Bun.argv.slice(2), {
   io,
   version,
@@ -254,7 +272,14 @@ const code = await run(Bun.argv.slice(2), {
         spawn: (argv) =>
           Bun.spawn([...argv], { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' }),
       }),
-    createLogger: (verbose) => createLogger({ level: verbose ? 'debug' : 'info' }),
+    createLogger: (verbose) => {
+      const registro = rutaDelRegistro()
+
+      return createLogger({
+        level: verbose ? 'debug' : 'info',
+        ...(registro === undefined ? {} : { sink: fileLogSink(registro) }),
+      })
+    },
     createLifecycle: (onError) => createLifecycle({ onError }),
     boot,
     // Las tres formas de pedir el cierre: Ctrl+C, `SIGTERM` y la línea `shutdown`
