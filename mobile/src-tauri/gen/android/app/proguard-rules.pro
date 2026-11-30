@@ -1,3 +1,11 @@
+# El nucleo nativo (Rust) resuelve por nombre la actividad y el gestor de
+# plugins con JNI. Sin estas reglas, R8 los renombra en release y la app cae
+# al arrancar con NoSuchMethodError en MainActivity.getPluginManager().
+-keep class io.github.zxuru.rona.MainActivity { *; }
+-keep class io.github.zxuru.rona.TauriActivity { *; }
+-keep class io.github.zxuru.rona.WryActivity { *; }
+-keep class app.tauri.** { *; }
+
 # Add project specific ProGuard rules here.
 # You can control the set of applied configuration files using the
 # proguardFiles setting in build.gradle.
