@@ -7,6 +7,14 @@ está publicando —desde `## [X.Y.Z]` hasta el encabezado siguiente— y la peg
 se escriba aquí es lo que se lee en la página de descargas. La versión la sube `release-please` en los
 diez `package.json`; este archivo lo mantiene él cuando el PR de release se fusiona.
 
+## [0.14.0](https://github.com/zxuru/rona/compare/v0.13.1...v0.14.0) (2026-12-01)
+
+
+### Features
+
+* **movil:** la release compila el APK de Android y la app se actualiza sola ([2c21591](https://github.com/zxuru/rona/commit/2c215911b0992327e3dd0c4c0f27971505344ee8))
+* **movil:** la release compila el APK de Android y la app se actualiza sola ([dd10ec8](https://github.com/zxuru/rona/commit/dd10ec831f0ffd9412644602a65628c5710ee490))
+
 ## [0.13.1](https://github.com/zxuru/rona/compare/v0.13.0...v0.13.1) (2026-11-30)
 
 
