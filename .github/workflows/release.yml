@@ -594,7 +594,16 @@ jobs:
           set -euo pipefail
           ndk="$ANDROID_HOME/ndk/27.0.12077973"
           if [ ! -d "$ndk" ]; then
+            # `yes` muere con SIGPIPE cuando `sdkmanager` termina; con `pipefail` eso marca el paso
+            # como fallido aunque el NDK se haya instalado (pasó en la 0.14.0). Se apaga el pipefail
+            # sólo en esa tubería, y la comprobación real es la carpeta al final.
+            set +o pipefail
             yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.0.12077973" >/dev/null
+            set -o pipefail
+          fi
+          if [ ! -d "$ndk" ]; then
+            echo "::error::el NDK 27 no quedó instalado en $ndk"
+            exit 1
           fi
           echo "NDK_HOME=$ndk" >> "$GITHUB_ENV"
 
