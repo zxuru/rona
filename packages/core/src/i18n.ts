@@ -8,11 +8,12 @@
  * idiomas sea verificable sin depender de que exista un segundo idioma real.
  */
 
+import { messages as en } from './i18n/en'
 import { messages as es } from './i18n/es'
 
-export type Locale = 'es'
+export type Locale = 'es' | 'en'
 
-export const LOCALES: readonly Locale[] = ['es']
+export const LOCALES: readonly Locale[] = ['es', 'en']
 
 /** Idioma de respaldo: toda clave ausente se busca aquí. */
 export const DEFAULT_LOCALE: Locale = 'es'
@@ -21,7 +22,7 @@ export type Messages = Readonly<Record<string, string>>
 
 export type MessageParams = Readonly<Record<string, string | number>>
 
-export const CATALOGS: Readonly<Record<Locale, Messages>> = { es }
+export const CATALOGS: Readonly<Record<Locale, Messages>> = { es, en }
 
 const PLACEHOLDER = /\{(\w+)\}/g
 

@@ -26,6 +26,7 @@ import type { Provider } from '@rona/provider-sdk'
 import type { Hono } from 'hono'
 import type { ServerContainer } from '../container'
 import { findProvider } from './anime'
+import { autoSpeedPriorityOf, providerPriorityOf } from './settings'
 
 /** Cuántos relacionados se devuelven si nadie pide otra cosa. */
 export const DEFAULT_RELATED_LIMIT = 12
@@ -105,7 +106,32 @@ export function registerDetailRoutes(app: Hono, options: DetailRoutesOptions): v
       MAX_RELATED_LIMIT,
     )
 
-    return c.json(sourcesResponseSchema.parse({ items: [...items] }))
+    /*
+     * «También en», de la fuente más rápida a la más lenta.
+     *
+     * Es la lista que se abre cuando la reproducción falla o se atasca, así que
+     * el primero tiene que ser el que mejor responde: el orden guardado se
+     * conserva entre los proveedores sin medidas.
+     */
+    const automatico = await autoSpeedPriorityOf(options.container.store)
+    const manual = automatico ? await providerPriorityOf(options.container.store) : []
+    const puestosManual = new Map(manual.map((id, indice) => [id, indice]))
+    const base = [...items].sort(
+      (uno, otro) =>
+        (puestosManual.get(uno.ref.providerId) ?? Number.MAX_SAFE_INTEGER) -
+        (puestosManual.get(otro.ref.providerId) ?? Number.MAX_SAFE_INTEGER),
+    )
+    const ordenados = automatico
+      ? options.container.speeds.order(base.map((item) => item.ref.providerId))
+      : []
+    const puesto = new Map(ordenados.map((id, indice) => [id, indice]))
+    const visibles = [...base].sort(
+      (uno, otro) =>
+        (puesto.get(uno.ref.providerId) ?? Number.MAX_SAFE_INTEGER) -
+        (puesto.get(otro.ref.providerId) ?? Number.MAX_SAFE_INTEGER),
+    )
+
+    return c.json(sourcesResponseSchema.parse({ items: visibles }))
   })
 
   app.get('/api/anime/:providerId/:ref/watched', async (c) => {

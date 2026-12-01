@@ -226,19 +226,38 @@ function contentsOf(
   options: StreamRouteOptions,
   ticket: string,
 ):
-  | { readonly ok: true; readonly url: string; readonly headers: Readonly<Record<string, string>> }
+  | {
+      readonly ok: true
+      readonly url: string
+      readonly headers: Readonly<Record<string, string>>
+      readonly providerId?: string
+    }
   | { readonly ok: false; readonly response: Response } {
   // La emisión se busca primero: es una credencial distinta de la del navegador
   // y puede sobrevivir a la caducidad de la otra. Si no está en ninguna, se
   // prefiere el «vencido» de la que sí existió, que es el diagnóstico útil.
   const deEmision = options.container.castTickets.resolve(ticket)
   if (deEmision.ok) {
-    return { ok: true, url: deEmision.contents.url, headers: deEmision.contents.headers }
+    return {
+      ok: true,
+      url: deEmision.contents.url,
+      headers: deEmision.contents.headers,
+      ...(deEmision.contents.providerId === undefined
+        ? {}
+        : { providerId: deEmision.contents.providerId }),
+    }
   }
 
   const normal = options.container.tickets.resolve(ticket)
   if (normal.ok) {
-    return { ok: true, url: normal.contents.url, headers: normal.contents.headers }
+    return {
+      ok: true,
+      url: normal.contents.url,
+      headers: normal.contents.headers,
+      ...(normal.contents.providerId === undefined
+        ? {}
+        : { providerId: normal.contents.providerId }),
+    }
   }
 
   const kind = deEmision.kind === 'expired' || normal.kind === 'expired' ? 'expired' : 'unknown'
@@ -306,6 +325,7 @@ function registerPlaylistChild(
     if (!contents.ok) return contents.response
 
     const tipo = contentTypeFor(resourceKind(url))
+    const inicio = performance.now()
     const respuesta = await proxyBytes({
       url,
       headers: contents.headers,
@@ -316,6 +336,13 @@ function registerPlaylistChild(
       ...(options.resolver === undefined ? {} : { resolver: options.resolver }),
       ...(options.allowLoopback === undefined ? {} : { allowLoopback: options.allowLoopback }),
     })
+
+    // El primer byte de cada segmento es lo que se parece al búfer: se anota
+    // contra el proveedor que dio la fuente, no contra el host del CDN, para que
+    // el ranking hable de proveedores. La medida no añade ninguna petición.
+    if (contents.providerId !== undefined) {
+      options.container.speeds.recordMedia(contents.providerId, performance.now() - inicio)
+    }
 
     // Una sub-playlist anidada se reescribe igual, pero con un ticket propio: su
     // índice es otro y compartir el del padre haría que `seg/0` significara dos
@@ -379,6 +406,7 @@ export function registerStreamRoutes(app: Hono, options: StreamRouteOptions): vo
       const ticket = options.container.tickets.issue({
         url: source.url,
         headers: source.headers ?? {},
+        providerId: provider.id,
       })
       const subtitles = subtitlesWithTickets(options, source)
 
@@ -406,6 +434,7 @@ export function registerStreamRoutes(app: Hono, options: StreamRouteOptions): vo
     // contenedor real sólo lo sabe el upstream.
     const tipo = contentTypeFor(resourceKind(contents.url))
 
+    const inicio = performance.now()
     const respuesta = await proxyBytes({
       url: contents.url,
       headers: contents.headers,
@@ -416,6 +445,10 @@ export function registerStreamRoutes(app: Hono, options: StreamRouteOptions): vo
       ...(options.resolver === undefined ? {} : { resolver: options.resolver }),
       ...(options.allowLoopback === undefined ? {} : { allowLoopback: options.allowLoopback }),
     })
+
+    if (contents.providerId !== undefined) {
+      options.container.speeds.recordMedia(contents.providerId, performance.now() - inicio)
+    }
 
     // Sólo se lee el cuerpo cuando lo que llega es una playlist: un segmento o un
     // archivo progresivo se reenvía en streaming, y leerlo aquí sería acumular un

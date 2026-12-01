@@ -14,7 +14,9 @@ import {
   cargarAjustes,
   estadoAjustes,
   fijarContenidoAdultos,
+  fijarIdioma,
   fijarPresenciaDiscord,
+  fijarPrioridadAutomatica,
   fijarPrioridadProveedores,
   fijarProveedoresApagados,
   fijarTema,
@@ -30,6 +32,8 @@ export type { SettingsState }
 
 export interface Settings extends Ajustes {
   readonly setTheme: (theme: 'dark' | 'light' | 'system') => void
+  /** Cambia el idioma de la interfaz; se guarda en el servidor. */
+  readonly setLanguage: (language: 'es' | 'en') => void
   /**
    * Enseña o esconde el contenido que AniList marca para adultos.
    *
@@ -41,6 +45,8 @@ export interface Settings extends Ajustes {
   readonly setDiscordPresence: (mode: SettingsResponse['discordPresence']) => void
   /** Guarda el orden de preferencia de proveedores, del primero al último. */
   readonly setProviderPriority: (order: readonly string[]) => void
+  /** Enciende o apaga la prioridad automática por velocidad. */
+  readonly setAutoSpeedPriority: (value: boolean) => void
   /** Enciende o apaga proveedores incluidos, sin desinstalarlos. */
   readonly setDisabledProviders: (disabled: readonly string[]) => void
   /** Registra un proveedor y refresca la lista. Lanza si no se pudo. */
@@ -106,7 +112,9 @@ export function useSettings(): Settings {
     // identidad es estable, así que un hijo memoizado no se repinta porque el
     // gancho devuelva otro objeto.
     setTheme: fijarTema,
+    setLanguage: fijarIdioma,
     setProviderPriority: fijarPrioridadProveedores,
+    setAutoSpeedPriority: fijarPrioridadAutomatica,
     setDisabledProviders: fijarProveedoresApagados,
     setAdultContent: fijarContenidoAdultos,
     setDiscordPresence: fijarPresenciaDiscord,

@@ -120,6 +120,34 @@ describe('el selector de modos', () => {
     expect(html).toContain('subtitulado')
     expect(html).toContain('doblado')
   })
+
+  test('el idioma de la pista se escribe cuando el proveedor lo declara', () => {
+    const html = render(
+      <ModePicker
+        modos={['sub', 'dub']}
+        modo="sub"
+        onPick={() => {}}
+        capabilities={capacidades({ subLanguage: 'en', dubLanguage: 'en' })}
+      />,
+    )
+
+    // AnimeX: subtítulos y doblaje en inglés, no en español.
+    expect(html).toContain('subtitulado · EN')
+    expect(html).toContain('doblado · EN')
+  })
+
+  test('sin idioma declarado el botón se queda como estaba', () => {
+    const html = render(
+      <ModePicker
+        modos={['sub', 'dub']}
+        modo="sub"
+        onPick={() => {}}
+        capabilities={capacidades()}
+      />,
+    )
+
+    expect(html).not.toContain('·')
+  })
 })
 
 describe('el modo con el que se reproduce', () => {

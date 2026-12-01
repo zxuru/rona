@@ -90,6 +90,12 @@ const ALLOWED_REQUEST_HEADERS: ReadonlySet<string> = new Set([
   'range',
   'referer',
   'user-agent',
+  /*
+   * La piden muchos sitios para contestar sólo a su propio AJAX: sin ella,
+   * `POST /ajax_pagination` de MonosChinos2 responde 200 con el cuerpo vacío.
+   * No es una credencial ni elige destino, así que se puede reenviar.
+   */
+  'x-requested-with',
 ])
 
 /** Cabeceras de la respuesta que llegan al plugin. `set-cookie` va aparte. */

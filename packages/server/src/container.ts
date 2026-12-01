@@ -65,6 +65,7 @@ import {
 import { type CacheOutcome, readThrough } from './cache-read'
 import { createNoopPresence } from './presence/noop'
 import type { PresenceService } from './presence/service'
+import { createProviderSpeedRegistry, type ProviderSpeedRegistry } from './provider-speed'
 
 /**
  * Cuántas entradas de un feed se guardan y se sirven, como mucho.
@@ -265,6 +266,8 @@ export interface ServerContainer {
   readonly playlists: PlaylistCache
   /** Reproductor externo. Si no hay mpv, `play` dice que no está. */
   readonly mpv: MpvPlayer
+  /** La velocidad medida de cada proveedor: API y primer byte del video. */
+  readonly speeds: ProviderSpeedRegistry
   /** La presencia de Discord: el único proceso que habla con su IPC. */
   readonly presence: PresenceService
   /**
@@ -376,6 +379,8 @@ export interface ContainerOptions {
   readonly castSessions?: CastSessionStore
   /** Caché de playlists. Se inyecta para poder fijar su TTL en un test. */
   readonly playlists?: PlaylistCache
+  /** La velocidad medida de cada proveedor, inyectable para las pruebas. */
+  readonly speeds?: ProviderSpeedRegistry
   /** Si hay mpv en el `PATH`. Lo decide el arranque, que puede esperar. */
   readonly mpvAvailable?: boolean
   /** Lanzador de mpv, inyectable: una prueba no abre ventanas. */
@@ -415,6 +420,24 @@ export function createContainer(options: ContainerOptions): ServerContainer {
   })
   const tickets = options.tickets ?? createTicketStore()
   const castTickets = options.castTickets ?? createTicketStore({ capacity: 16, ttlS: CAST_TTL_S })
+  const speeds = options.speeds ?? createProviderSpeedRegistry()
+
+  /**
+   * Mide una llamada real al proveedor.
+   *
+   * Sólo se llama desde el `fetch` de cada lectura, no desde la lectura entera:
+   * un acierto de caché no dice nada de la velocidad del sitio y contarlo
+   * hundiría la media de los proveedores que ya se cachearon.
+   */
+  async function medir<T>(providerId: string, llamada: () => Promise<T>): Promise<T> {
+    const inicio = performance.now()
+
+    try {
+      return await llamada()
+    } finally {
+      speeds.recordApi(providerId, performance.now() - inicio)
+    }
+  }
   const castSubtitleTickets =
     options.castSubtitleTickets ?? createTicketStore({ capacity: 256, ttlS: CAST_TTL_S })
   const castSessions =
@@ -475,7 +498,7 @@ export function createContainer(options: ContainerOptions): ServerContainer {
         if (cached !== null) return ok({ value: [cached], source: 'hit' })
       }
 
-      const resultado = await fetchStream(provider, request, callOptions)
+      const resultado = await medir(provider.id, () => fetchStream(provider, request, callOptions))
       if (!resultado.ok) return err(resultado.error)
 
       try {
@@ -506,7 +529,9 @@ export function createContainer(options: ContainerOptions): ServerContainer {
         revalidator,
         read: () => store.readAnime(ref),
         fetch: async (signal) => {
-          const resultado = await fetchAnime(provider, ref, conSenal(callOptions, signal))
+          const resultado = await medir(provider.id, () =>
+            fetchAnime(provider, ref, conSenal(callOptions, signal)),
+          )
           if (!resultado.ok) throw resultado.error
 
           return resultado.value
@@ -563,7 +588,9 @@ export function createContainer(options: ContainerOptions): ServerContainer {
         revalidator,
         read: () => store.readEpisodes(ref),
         fetch: async (signal) => {
-          const resultado = await fetchEpisodes(provider, ref, conSenal(callOptions, signal))
+          const resultado = await medir(provider.id, () =>
+            fetchEpisodes(provider, ref, conSenal(callOptions, signal)),
+          )
           if (!resultado.ok) throw resultado.error
 
           return resultado.value
@@ -613,7 +640,9 @@ export function createContainer(options: ContainerOptions): ServerContainer {
           return ok({ value: guardada.value, source: 'hit' })
         }
 
-        const resultado = await fetchEpisodesPage(provider, ref, request.page, callOptions)
+        const resultado = await medir(provider.id, () =>
+          fetchEpisodesPage(provider, ref, request.page, callOptions),
+        )
         if (!resultado.ok) return err(resultado.error)
 
         await store.writeEpisodePage(ref, request.page, resultado.value)
@@ -673,7 +702,7 @@ export function createContainer(options: ContainerOptions): ServerContainer {
   ): Promise<Result<Episode, ProviderError>> => {
     try {
       if (provider.capabilities.episodePages === true) {
-        return await fetchEpisode(provider, ref, number, callOptions)
+        return await medir(provider.id, () => fetchEpisode(provider, ref, number, callOptions))
       }
 
       const lista = await loadEpisodes(provider, ref, callOptions)
@@ -717,7 +746,7 @@ export function createContainer(options: ContainerOptions): ServerContainer {
   ): Promise<Result<Episode, ProviderError>> => {
     try {
       if (provider.capabilities.episodePages === true) {
-        return await fetchLatestEpisode(provider, ref, callOptions)
+        return await medir(provider.id, () => fetchLatestEpisode(provider, ref, callOptions))
       }
 
       const lista = await loadEpisodes(provider, ref, callOptions)
@@ -776,7 +805,9 @@ export function createContainer(options: ContainerOptions): ServerContainer {
         revalidator,
         read: () => store.readFeed(provider.id),
         fetch: async (signal) => {
-          const resultado = await fetchFeed(provider, conSenal(callOptions, signal))
+          const resultado = await medir(provider.id, () =>
+            fetchFeed(provider, conSenal(callOptions, signal)),
+          )
           if (!resultado.ok) throw resultado.error
 
           // El recorte va antes de escribir: lo que no se cachea no se sirve.
@@ -809,7 +840,9 @@ export function createContainer(options: ContainerOptions): ServerContainer {
         revalidator,
         read: () => store.readTrending(provider.id),
         fetch: async (signal) => {
-          const resultado = await fetchTrending(provider, conSenal(callOptions, signal))
+          const resultado = await medir(provider.id, () =>
+            fetchTrending(provider, conSenal(callOptions, signal)),
+          )
           if (!resultado.ok) throw resultado.error
 
           return resultado.value
@@ -839,6 +872,7 @@ export function createContainer(options: ContainerOptions): ServerContainer {
     castSessions,
     playlists,
     mpv,
+    speeds,
     presence,
     getAnime: loadAnime,
     getEpisodes: loadEpisodes,
@@ -859,7 +893,9 @@ export function createContainer(options: ContainerOptions): ServerContainer {
           revalidator,
           read: () => store.readSearch(provider.id, query),
           fetch: async (signal) => {
-            const resultado = await searchProvider(provider, query, conSenal(callOptions, signal))
+            const resultado = await medir(provider.id, () =>
+              searchProvider(provider, query, conSenal(callOptions, signal)),
+            )
             if (!resultado.ok) throw resultado.error
 
             return resultado.value

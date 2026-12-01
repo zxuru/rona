@@ -1160,9 +1160,41 @@ const disabledProvidersSchema = z.array(z.string().min(1)).max(64)
 export const discordPresenceSchema = z.enum(['off', 'discreto', 'completo'])
 
 /** Ajustes que la interfaz puede leer y, en parte, cambiar. */
+export const providerSpeedSchema = z.strictObject({
+  id: z.string().min(1),
+  apiMs: z.number().int().nonnegative().optional(),
+  mediaMs: z.number().int().nonnegative().optional(),
+  apiSamples: z.number().int().nonnegative(),
+  mediaSamples: z.number().int().nonnegative(),
+})
+
 export const settingsResponseSchema = z.strictObject({
+  /**
+   * El idioma de la interfaz.
+   *
+   * Lo elige el usuario en Ajustes y lo guarda el servidor con el resto de los
+   * ajustes; la interfaz lo aplica al leerlo. Con valor por defecto para que una
+   * base de una versión anterior —sin la fila— siga arrancando en español.
+   */
+  language: z.enum(['es', 'en']).default('es'),
   theme: z.enum(['dark', 'light', 'system']),
   providerPriority: providerPrioritySchema,
+  /**
+   * Si el orden de proveedores lo decide la velocidad medida.
+   *
+   * Encendido por defecto: es lo que evita abrir la ficha de un proveedor que
+   * tarda ocho segundos cuando el mismo título está en uno que tarda uno. El
+   * orden manual sigue guardado y vuelve a mandar al apagarlo.
+   */
+  autoSpeedPriority: z.boolean().default(true),
+  /**
+   * La velocidad medida de cada proveedor en esta ejecución.
+   *
+   * No es un ajuste que se guarde: se aprende al usar la aplicación y se pierde
+   * al reiniciar. Va en la respuesta para que Ajustes la enseñe sin una petición
+   * más y para que la búsqueda sepa el orden efectivo.
+   */
+  providerSpeeds: z.array(providerSpeedSchema).default([]),
   /**
    * Los proveedores que el usuario apagó desde Ajustes.
    *
@@ -1224,16 +1256,20 @@ export const settingsResponseSchema = z.strictObject({
  */
 export const settingsPatchSchema = z
   .strictObject({
+    language: z.enum(['es', 'en']).optional(),
     theme: z.enum(['dark', 'light', 'system']).optional(),
     providerPriority: providerPrioritySchema.optional(),
+    autoSpeedPriority: z.boolean().optional(),
     disabledProviders: disabledProvidersSchema.optional(),
     adultContent: z.boolean().optional(),
     discordPresence: discordPresenceSchema.optional(),
   })
   .refine(
     (parche) =>
+      parche.language !== undefined ||
       parche.theme !== undefined ||
       parche.providerPriority !== undefined ||
+      parche.autoSpeedPriority !== undefined ||
       parche.disabledProviders !== undefined ||
       parche.adultContent !== undefined ||
       parche.discordPresence !== undefined,

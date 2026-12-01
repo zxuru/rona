@@ -77,6 +77,36 @@ describe('lista de proveedores', () => {
     expect(html).not.toContain('novedades')
   })
 
+  test('un activo declara el idioma de sus pistas cuando lo sabe', () => {
+    const html = render(
+      <ProviderList
+        providers={[
+          {
+            id: 'animex',
+            name: 'AnimeX',
+            capabilities: { ...CAPACIDADES, dub: true, subLanguage: 'en', dubLanguage: 'en' },
+            status: 'active',
+          },
+        ]}
+      />,
+    )
+
+    // AnimeX sirve subtítulos y doblaje en inglés, no en español.
+    expect(html).toContain('subtitulado · inglés')
+    expect(html).toContain('doblado · inglés')
+  })
+
+  test('un activo enseña su velocidad medida', () => {
+    const html = render(
+      <ProviderList
+        providers={[{ id: 'mio', name: 'Mi fuente', capabilities: CAPACIDADES, status: 'active' }]}
+        speeds={[{ id: 'mio', apiMs: 410, mediaMs: 320, apiSamples: 2, mediaSamples: 4 }]}
+      />,
+    )
+
+    expect(html).toContain('320 ms')
+  })
+
   test('un proveedor con feed lo declara en la lista', () => {
     const html = render(
       <ProviderList

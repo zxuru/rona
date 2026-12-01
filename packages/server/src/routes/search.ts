@@ -36,7 +36,7 @@ import {
 } from '../search/aggregate'
 import { discoverItem } from './anilist'
 import { filtroFrom, pasaElFiltroDeProveedor } from './media'
-import { adultContentOf } from './settings'
+import { adultContentOf, autoSpeedPriorityOf, providerPriorityOf } from './settings'
 
 /**
  * Identificador del evento que trae lo que ya está en la base.
@@ -272,6 +272,30 @@ export function registerSearchRoute(app: Hono, options: SearchRouteOptions): voi
 
     return streamSSE(c, async (stream) => {
       const porId = new Map(selected.map((provider) => [provider.id, provider]))
+      /*
+       * La consulta sale primero a los proveedores medidos como más rápidos.
+       *
+       * Todos se preguntan a la vez, así que esto no acorta la espera del más
+       * lento; lo que cambia es quién contesta antes y, sobre todo, el orden que
+       * la interfaz usa para elegir ficha cuando la misma obra está en varios.
+       */
+      const automatico =
+        container === undefined ? false : await autoSpeedPriorityOf(container.store)
+      const manual =
+        automatico && container !== undefined ? await providerPriorityOf(container.store) : []
+      const puestos = new Map(manual.map((id, indice) => [id, indice]))
+      const base = [...selected].sort(
+        (uno, otro) =>
+          (puestos.get(uno.id) ?? Number.MAX_SAFE_INTEGER) -
+          (puestos.get(otro.id) ?? Number.MAX_SAFE_INTEGER),
+      )
+      const enOrden =
+        automatico && container !== undefined
+          ? container.speeds.order(base.map((provider) => provider.id)).flatMap((id) => {
+              const provider = porId.get(id)
+              return provider === undefined ? [] : [provider]
+            })
+          : selected
 
       /**
        * La familia y el formato se filtran también sobre los resultados.
@@ -357,7 +381,7 @@ export function registerSearchRoute(app: Hono, options: SearchRouteOptions): voi
        * con la lista de AniList todavía en camino.
        */
       for await (const event of mergeEvents(
-        searchAll(selected, parsed.data.q, {
+        searchAll(enOrden, parsed.data.q, {
           signal: disconnected,
           ...(timeoutMs === undefined ? {} : { timeoutMs }),
           // Con contenedor, la consulta pasa por la caché: un resultado fresco no

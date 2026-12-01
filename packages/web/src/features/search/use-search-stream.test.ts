@@ -286,6 +286,22 @@ describe('la lectura de la preferencia', () => {
     expect(orden).toEqual(['jkanime', 'animeav1'])
   })
 
+  test('con la prioridad automática devuelve el orden medido, no el guardado', async () => {
+    const orden = await fetchProviderPriority(new AbortController().signal, async () =>
+      Response.json({
+        ...ajustes(['dos', 'uno']),
+        autoSpeedPriority: true,
+        providerSpeeds: [
+          { id: 'uno', apiMs: 100, apiSamples: 2, mediaSamples: 0 },
+          { id: 'dos', apiMs: 900, apiSamples: 2, mediaSamples: 0 },
+        ],
+        providers: [resumen('uno', 'active'), resumen('dos', 'active')],
+      }),
+    )
+
+    expect(orden).toEqual(['uno', 'dos'])
+  })
+
   test('unos ajustes que no contestan son un fallo, no una lista inventada', async () => {
     await expect(
       fetchProviderPriority(

@@ -39,6 +39,7 @@ import { IndiceAjustes, useSeccionActiva } from './IndiceAjustes'
 import { ProfileSettings } from './ProfileSettings'
 import { ProviderList } from './ProviderList'
 import { ProviderRepos } from './ProviderRepos'
+import { settingsProviderOrder } from './provider-order'
 import { QualitySettings } from './QualitySettings'
 import { RegisterProvider } from './RegisterProvider'
 import { SecurityNoticeDialog } from './SecurityNotice'
@@ -55,7 +56,9 @@ export function SettingsPage(): ReactNode {
     data,
     error,
     setTheme,
+    setLanguage,
     setProviderPriority,
+    setAutoSpeedPriority,
     setDisabledProviders,
     setAdultContent,
     setDiscordPresence,
@@ -264,11 +267,53 @@ export function SettingsPage(): ReactNode {
               {features.pluginInstall ? null : (
                 <p className="card__meta">{t(DEFAULT_LOCALE, 'settings.providers.toggleBody')}</p>
               )}
+
+              {/*
+                El orden de la lista y de la búsqueda. Automático usa la velocidad
+                medida —primero la del video, después la de la API—; manual vuelve
+                a las flechas de siempre.
+              */}
+              <section>
+                <h4>{t(DEFAULT_LOCALE, 'settings.speed.title')}</h4>
+                <fieldset
+                  className="settings__theme"
+                  aria-label={t(DEFAULT_LOCALE, 'settings.speed.title')}
+                >
+                  <button
+                    type="button"
+                    className="button"
+                    aria-pressed={data.autoSpeedPriority}
+                    onClick={() => setAutoSpeedPriority(true)}
+                  >
+                    {t(DEFAULT_LOCALE, 'settings.speed.auto')}
+                  </button>
+                  <button
+                    type="button"
+                    className="button"
+                    aria-pressed={!data.autoSpeedPriority}
+                    onClick={() => setAutoSpeedPriority(false)}
+                  >
+                    {t(DEFAULT_LOCALE, 'settings.speed.manual')}
+                  </button>
+                </fieldset>
+                <p className="field__hint">
+                  {t(
+                    DEFAULT_LOCALE,
+                    data.autoSpeedPriority
+                      ? 'settings.speed.help.auto'
+                      : 'settings.speed.help.manual',
+                  )}
+                </p>
+              </section>
+
               <ProviderList
                 providers={data.providers}
-                priority={data.providerPriority}
+                priority={
+                  data.autoSpeedPriority ? settingsProviderOrder(data) : data.providerPriority
+                }
+                speeds={data.providerSpeeds}
                 disabledProviders={data.disabledProviders}
-                onReorder={setProviderPriority}
+                {...(data.autoSpeedPriority ? {} : { onReorder: setProviderPriority })}
                 {...(features.pluginInstall ? {} : { onToggle: toggleProvider })}
               />
             </section>
@@ -434,6 +479,35 @@ export function SettingsPage(): ReactNode {
             <section data-tour={ANCLAS.ajustesTema}>
               <h3>{t(DEFAULT_LOCALE, 'settings.theme')}</h3>
               <ThemeToggle value={data.theme} onChange={setTheme} />
+            </section>
+
+            {/*
+              El idioma va junto al tema: las dos son preferencias de toda la
+              aplicación y se buscan en el mismo sitio cuando algo se ve mal o no
+              se entiende. Los nombres se escriben en su propia lengua.
+            */}
+            <section>
+              <h3>{t(DEFAULT_LOCALE, 'settings.language')}</h3>
+              <fieldset
+                className="settings__theme"
+                aria-label={t(DEFAULT_LOCALE, 'settings.language')}
+              >
+                {(['es', 'en'] as const).map((idioma) => (
+                  <button
+                    key={idioma}
+                    type="button"
+                    className="button"
+                    aria-pressed={data.language === idioma}
+                    onClick={() => setLanguage(idioma)}
+                  >
+                    {t(
+                      DEFAULT_LOCALE,
+                      idioma === 'es' ? 'settings.language.es' : 'settings.language.en',
+                    )}
+                  </button>
+                ))}
+              </fieldset>
+              <p className="field__hint">{t(DEFAULT_LOCALE, 'settings.language.help')}</p>
             </section>
           </section>
 
