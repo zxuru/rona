@@ -2982,7 +2982,7 @@ dependencies = [
 
 [[package]]
 name = "rona-mobile"
-version = "0.11.4"
+version = "0.13.1"
 dependencies = [
  "tauri",
  "tauri-build",

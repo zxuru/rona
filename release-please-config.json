@@ -70,6 +70,20 @@
         {
           "type": "generic",
           "path": "desktop/src-tauri/Cargo.lock"
+        },
+        {
+          "type": "json",
+          "path": "mobile/src-tauri/tauri.conf.json",
+          "jsonpath": "$.version"
+        },
+        {
+          "type": "toml",
+          "path": "mobile/src-tauri/Cargo.toml",
+          "jsonpath": "$.package.version"
+        },
+        {
+          "type": "generic",
+          "path": "mobile/src-tauri/Cargo.lock"
         }
       ]
     }

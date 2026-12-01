@@ -43,6 +43,7 @@ import { TasteRows } from '../taste/TasteRow'
 import { useTasteRows } from '../taste/useTaste'
 import { FiltroFormato } from '../tipo/FiltroFormato'
 import { enElFormato, formatoFromPath, fuenteDeResumen, fuenteDeVisionado } from '../tipo/tipo'
+import { AvisoActualizacion } from './AvisoActualizacion'
 import { ContinueRow } from './ContinueRow'
 import {
   agruparPorDia,
@@ -404,6 +405,13 @@ export function HomePage(props: HomePageProps): ReactNode {
         pantalla que pregunta algo al usuario; no bloquea nada y se puede
         rechazar con «Ahora no». La encuesta en sí vive en su propia pantalla.
       */}
+      {/*
+        La versión nueva, sólo en el teléfono: allí no hay actualizador y el
+        archivo se instala a mano. Va antes de la invitación a la encuesta
+        porque es lo único de la pantalla que cambia el binario que se ejecuta.
+      */}
+      <AvisoActualizacion />
+
       <TasteInvite />
 
       {/*

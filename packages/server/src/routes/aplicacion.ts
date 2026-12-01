@@ -182,12 +182,38 @@ export function versionMasNueva(actual: string, otra: string): boolean {
 interface PublicacionDeGitHub {
   readonly tag_name?: unknown
   readonly html_url?: unknown
+  readonly assets?: unknown
+}
+
+/**
+ * El sufijo del APK de teléfono. Sólo arm64: es el que publica la release y el
+ * que instala cualquier móvil actual; mandar al `x86_64` daría un archivo que
+ * el teléfono rechaza.
+ */
+export const SUFIJO_APK = '-android-arm64.apk'
+
+/** El enlace de descarga del APK dentro de una publicación, si lo trae. */
+function apkDeLaPublicacion(assets: unknown): string | null {
+  if (!Array.isArray(assets)) return null
+
+  for (const asset of assets) {
+    if (typeof asset !== 'object' || asset === null) continue
+
+    const nombre = (asset as { name?: unknown }).name
+    const enlace = (asset as { browser_download_url?: unknown }).browser_download_url
+
+    if (typeof nombre === 'string' && nombre.endsWith(SUFIJO_APK)) {
+      return typeof enlace === 'string' ? enlace : null
+    }
+  }
+
+  return null
 }
 
 /** La última publicación, o `undefined` si no se pudo preguntar. */
 async function ultimaPublicacion(
   deps: AplicacionDeps,
-): Promise<{ version: string; url: string } | undefined> {
+): Promise<{ version: string; url: string; apk: string | null } | undefined> {
   const fetchImpl = deps.fetchImpl ?? fetch
 
   try {
@@ -210,7 +236,7 @@ async function ultimaPublicacion(
 
     if (etiqueta === '' || url === '') return undefined
 
-    return { version: etiqueta.replace(/^v/i, ''), url }
+    return { version: etiqueta.replace(/^v/i, ''), url, apk: apkDeLaPublicacion(datos.assets) }
   } catch {
     return undefined
   }
@@ -266,6 +292,7 @@ export function registerAplicacionRoutes(app: Hono, deps: AplicacionDeps): void 
         ultima: ultima?.version ?? null,
         hayNueva: ultima === undefined ? false : versionMasNueva(deps.version, ultima.version),
         url: ultima?.url ?? null,
+        apk: ultima?.apk ?? null,
         consultado: ultima !== undefined,
       }),
     )

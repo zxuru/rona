@@ -1,7 +1,7 @@
 {
   "$schema": "../../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "RoNa",
-  "version": "0.11.4",
+  "version": "0.13.1",
   "identifier": "io.github.zxuru.rona",
   "build": {
     "frontendDist": "../../packages/web/dist-mobile",

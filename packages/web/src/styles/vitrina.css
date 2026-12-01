@@ -1956,6 +1956,38 @@
   color: var(--color-text-dim);
 }
 
+/*
+ * El aviso de versión nueva en el teléfono.
+ *
+ * Ocupa el ancho de una fila y lleva las dos acciones al lado: descargar el APK
+ * y posponerlo. El borde de acento lo separa de las filas de contenido, que no
+ * piden nada al usuario.
+ */
+.aviso-actualizacion {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+  justify-content: space-between;
+  margin-inline: var(--vitrina-margen);
+  padding: var(--space-4) var(--space-5);
+  border: var(--border-width-strong) solid var(--color-accent);
+  border-radius: var(--radius-md);
+}
+
+.aviso-actualizacion__titulo {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-label);
+}
+
+.aviso-actualizacion .settings__actions {
+  margin: 0;
+  flex-wrap: wrap;
+}
+
 /* El aviso de un tramo sin contenido: una raya, no una pieza. */
 .aviso-vacio {
   margin-inline: var(--vitrina-margen);

@@ -518,11 +518,153 @@ jobs:
           # tiempo del necesario es pagar por nada.
           retention-days: 7
 
+  # El APK de Android. **Sólo teléfonos**: `arm64-v8a`, que es la arquitectura de cualquier móvil
+  # actual. No se compila para emulador (`x86_64`) ni para equipos ARM antiguos a propósito: cada
+  # ABI extra duplica el tamaño del archivo y no la usa nadie que instale la app desde la release.
+  #
+  # `continue-on-error`: si Android falla, el escritorio no se queda sin release. `publicar` lo
+  # espera y sube el APK sólo si existe. Un fallo aquí se ve en el run, no se esconde.
+  #
+  # Los proveedores (`mobile/providers/`) están fuera de git a propósito. Este trabajo los copia
+  # del repositorio público de plugins en vez de armar la app con el proveedor de prueba: un APK
+  # publicado que sólo tenga el catálogo de mentira es peor que no publicar.
+  android:
+    needs: comprobar
+    continue-on-error: true
+    # El keystore de firma vive en los secretos del entorno protegido, igual que el certificado de
+    # Windows. Sin revisión no se firma nada.
+    environment: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      # `secrets` no es fiable dentro de un `if`; se compara en el `env` del job.
+      FIRMAR_ANDROID: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+      VERSION: ${{ needs.comprobar.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+
+      - name: Caché de Bun
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-
+
+      - name: Instalar
+        run: bun install --frozen-lockfile
+
+      # Se copian los proveedores del repositorio, no una lista fija: allí se añaden y se retiran,
+      # y una lista fija rompería la release el día que cambie. Quedan fuera los que importan
+      # módulos de Node (`node:crypto` para AES y hash), porque el runtime del WebView no los tiene
+      # y esa fuente fallaría al resolver el enlace.
+      - name: Proveedores reales
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/zxuru/nn-anime-plugins.git "$RUNNER_TEMP/plugins"
+          mkdir -p mobile/providers
+          copiados=0
+          for archivo in "$RUNNER_TEMP"/plugins/providers/*.ts; do
+            nombre="$(basename "$archivo")"
+            if grep -qE "from ['\"](node:|bun:)" "$archivo"; then
+              echo "::warning::$nombre importa módulos de Node; no entra en el APK"
+              continue
+            fi
+            cp "$archivo" mobile/providers/
+            copiados=$((copiados + 1))
+          done
+          ls -1 mobile/providers
+          if [ "$copiados" -eq 0 ]; then
+            echo "::error::no se copió ningún proveedor; el APK saldría con el de prueba"
+            exit 1
+          fi
+
+      - name: Java 21
+        run: |
+          set -euo pipefail
+          echo "JAVA_HOME=${JAVA_HOME_21_X64}" >> "$GITHUB_ENV"
+          "${JAVA_HOME_21_X64}/bin/java" -version
+
+      # El runner de Ubuntu trae el SDK de Android, pero no siempre el NDK que usa el proyecto.
+      - name: NDK 27
+        run: |
+          set -euo pipefail
+          ndk="$ANDROID_HOME/ndk/27.0.12077973"
+          if [ ! -d "$ndk" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.0.12077973" >/dev/null
+          fi
+          echo "NDK_HOME=$ndk" >> "$GITHUB_ENV"
+
+      - name: Rust y el objetivo del teléfono
+        run: rustup target add aarch64-linux-android
+
+      # El CLI de Tauri genera `gen/android` (los archivos que no están en git), compila la
+      # librería con `tauri/custom-protocol` —sin eso la app arranca pidiendo el servidor de
+      # desarrollo— y empaqueta. La release sale sin firmar y se firma en el paso siguiente.
+      - name: Compilar el APK
+        working-directory: mobile
+        run: bunx tauri android build --apk --target aarch64 --ci
+
+      - name: Sin clave de firma no hay APK instalable
+        if: env.FIRMAR_ANDROID != 'true'
+        run: |
+          echo "::error::Falta el secreto ANDROID_KEYSTORE_BASE64 (y su clave). Un APK sin firmar no se instala; no se publica nada de Android hasta configurarlo. Ver docs/release.md."
+          exit 1
+
+      - name: Firmar el APK
+        if: env.FIRMAR_ANDROID == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+
+          # La clave se escribe en un temporal y se borra al final; su contenido y su contraseña
+          # no se imprimen nunca.
+          keystore="$RUNNER_TEMP/rona-release.keystore"
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$keystore"
+
+          build_tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
+          sin_firmar="$(find mobile/src-tauri/gen/android/app/build/outputs/apk -name '*-release-unsigned.apk' | head -n 1)"
+          if [ -z "$sin_firmar" ]; then
+            echo "no se encontró el APK sin firmar" >&2
+            exit 1
+          fi
+
+          mkdir -p release
+          "$build_tools/zipalign" -p -f 4 "$sin_firmar" "$RUNNER_TEMP/alineado.apk"
+          "$build_tools/apksigner" sign \
+            --ks "$keystore" \
+            --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass "pass:$KEYSTORE_PASSWORD" \
+            --key-pass "pass:$KEY_PASSWORD" \
+            --out "release/rona-${VERSION}-android-arm64.apk" \
+            "$RUNNER_TEMP/alineado.apk"
+          "$build_tools/apksigner" verify --print-certs "release/rona-${VERSION}-android-arm64.apk" >/dev/null
+          rm -f "$keystore" "$RUNNER_TEMP/alineado.apk"
+          ls -l release
+
+      - name: Subir el APK
+        if: env.FIRMAR_ANDROID == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          # El mismo prefijo que los portables: `publicar` los baja todos con `portables-*` y los
+          # checksums se calculan una sola vez para todo.
+          name: portables-android-arm64
+          path: release/*
+          if-no-files-found: error
+          retention-days: 7
+
   # Un solo sitio con todos los artefactos, y el resumen de ellos. Los checksums se calculan aquí y
   # no en cada plataforma: tres `SHA256SUMS.txt` con el mismo nombre en la misma release dejarían el
   # que sobreviviera hablando sólo de una.
   publicar:
-    needs: [comprobar, portables, docker]
+    needs: [comprobar, portables, docker, android]
     if: needs.comprobar.outputs.publicar == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20

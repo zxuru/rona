@@ -173,4 +173,50 @@ describe('GET /api/aplicacion/actualizacion', () => {
 
     expect(await respuesta.json()).toMatchObject({ consultado: false, hayNueva: false })
   })
+
+  test('da el enlace del APK de teléfono y no el del escritorio', async () => {
+    const respuesta = await app({
+      version: '0.12.0',
+      fetchImpl: (async () =>
+        new Response(
+          JSON.stringify({
+            tag_name: 'v0.13.0',
+            html_url: 'https://github.com/zxuru/rona/releases/tag/v0.13.0',
+            assets: [
+              { name: 'rona-0.13.0-windows-x64.exe', browser_download_url: 'https://x/exe' },
+              {
+                name: 'rona-0.13.0-android-arm64.apk',
+                browser_download_url: 'https://x/apk',
+              },
+              { name: 'SHA256SUMS.txt', browser_download_url: 'https://x/sums' },
+            ],
+          }),
+          { status: 200 },
+        )) as unknown as typeof fetch,
+    }).request('/api/aplicacion/actualizacion')
+
+    expect(await respuesta.json()).toMatchObject({
+      apk: 'https://x/apk',
+      url: 'https://github.com/zxuru/rona/releases/tag/v0.13.0',
+    })
+  })
+
+  test('sin APK publicado el campo queda nulo y la página sigue disponible', async () => {
+    const respuesta = await app({
+      version: '0.12.0',
+      fetchImpl: (async () =>
+        new Response(
+          JSON.stringify({
+            tag_name: 'v0.13.0',
+            html_url: 'https://github.com/zxuru/rona/releases/tag/v0.13.0',
+            assets: [
+              { name: 'rona-0.13.0-windows-x64.exe', browser_download_url: 'https://x/exe' },
+            ],
+          }),
+          { status: 200 },
+        )) as unknown as typeof fetch,
+    }).request('/api/aplicacion/actualizacion')
+
+    expect(await respuesta.json()).toMatchObject({ apk: null, hayNueva: true })
+  })
 })

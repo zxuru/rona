@@ -578,6 +578,10 @@ export const messages: Messages = {
   'settings.app.update.how':
     'Descarga el archivo nuevo y sustituye al anterior. Si usas el repositorio, actualiza el código y vuelve a arrancar.',
   'settings.app.update.open': 'Abrir la página de descarga',
+  'settings.app.update.how.mobile':
+    'Descarga el APK y ábrelo: se instala encima de la aplicación del teléfono y conservas el historial y los ajustes. No hace falta desinstalar nada.',
+  'settings.app.update.apk': 'Descargar el APK',
+  'settings.app.update.downloading': 'Descargando…',
   'settings.app.update.current': 'Estás al día ({version}).',
   'settings.app.shortcut.title': 'Acceso directo en el escritorio',
   'settings.app.shortcut.body':
@@ -586,6 +590,19 @@ export const messages: Messages = {
   'settings.app.shortcut.exists': 'Ya hay un acceso directo en {path}.',
   'settings.app.shortcut.create': 'Crear acceso directo',
   'settings.app.shortcut.failed': 'No se pudo crear: {message}',
+  /*
+   * El aviso de versión nueva en el teléfono.
+   *
+   * En escritorio la actualización la avisa la propia app; en Android no hay
+   * tienda ni actualizador, así que la home lo dice con el enlace al APK y
+   * deja posponerlo. Se puede cerrar: no vuelve a salir para esa versión.
+   */
+  'home.update.title': 'Hay una versión nueva: {version}',
+  'home.update.body':
+    'Actualiza RoNa en este teléfono para tener la última versión. Se instala encima y conservas tu historial.',
+  'home.update.action': 'Descargar e instalar',
+  'home.update.downloading': 'Descargando…',
+  'home.update.later': 'Ahora no',
   /*
    * La sección «Descargas» de Ajustes.
    *
