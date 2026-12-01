@@ -145,6 +145,40 @@ Sin los cinco, el `.zip` del `.app` sale **sin firmar y sin notarizar**, y quien
 aviso de «desarrollador no identificado» y la aplicación quedará en cuarentena: los pasos para abrirla
 están en el README, y son los mismos que repite la ventana de actualizaciones.
 
+### Android
+
+El APK se firma **siempre**; sin clave no se publica ninguno, porque un APK sin firmar no se
+instala. El trabajo `android` falla con un mensaje claro si falta el secreto, y el resto de la
+release sigue adelante (`continue-on-error`).
+
+| Secreto | Qué es |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` | El almacén de claves `.keystore` (o `.jks`) en base64 |
+| `ANDROID_KEYSTORE_PASSWORD` | La contraseña del almacén |
+| `ANDROID_KEY_ALIAS` | El alias de la clave dentro del almacén |
+| `ANDROID_KEY_PASSWORD` | La contraseña de esa clave |
+
+Crear el almacén una sola vez (vale para todas las versiones; **si se cambia, quien tenga la app
+instalada tendrá que desinstalarla** para poder actualizar):
+
+```bash
+keytool -genkeypair -keystore rona-release.keystore -alias rona \
+  -keyalg RSA -keysize 4096 -validity 10950
+base64 -w0 rona-release.keystore > rona-release.keystore.base64
+gh secret set ANDROID_KEYSTORE_BASE64 --body "$(cat rona-release.keystore.base64)"
+gh secret set ANDROID_KEYSTORE_PASSWORD
+gh secret set ANDROID_KEY_ALIAS --body rona
+gh secret set ANDROID_KEY_PASSWORD
+```
+
+El almacén se escribe en un temporal del runner y se borra al terminar la firma.
+
+El APK es **sólo arm64** (teléfonos). No se compila para emuladores x86_64: duplicaría el archivo
+y no lo usa nadie que descargue la release. Los proveedores se copian en el propio trabajo desde
+`zxuru/nn-anime-plugins`: entran todos menos los que importan módulos de Node (`node:crypto`), que
+no existen en el WebView. Si no se copia ninguno, el trabajo falla en vez de publicar un APK con
+el proveedor de prueba.
+
 ### Actualizaciones (obligatorio)
 
 | Secreto | Qué es |
@@ -201,6 +235,7 @@ compila el ejecutable y, cuando toca el empaquetado, el AppImage; `release.yml` 
 | `portables-windows-x64` | `release.yml` | El `.exe` único y, con la clave del updater, su `.sig` y `latest.json` |
 | `portables-darwin-arm64` | `release.yml` | El `.zip` del `.app` para Apple Silicon |
 | `portables-linux-x64` | `release.yml` | El AppImage |
+| `portables-android-arm64` | `release.yml` | El APK firmado `rona-<v>-android-arm64.apk`, sólo teléfonos |
 
 No hay un artefacto `rona-macos-*`: macOS **no** se compila en el CI por defecto —sus minutos se
 cuentan por diez y su `.zip` se mide donde se firma—. Para devolverlo a la matriz de `empaquetado` en

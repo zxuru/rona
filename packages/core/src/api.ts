@@ -136,6 +136,15 @@ export const actualizacionResponseSchema = z.strictObject({
   ultima: z.string().nullable(),
   hayNueva: z.boolean(),
   url: z.string().nullable(),
+  /**
+   * El APK de Android de esa versión, cuando la publicación lo trae.
+   *
+   * En el teléfono no sirve la página de descarga: ahí hay un `.exe`, un `.zip`
+   * y un AppImage que no se instalan. Con este campo la app puede llevar al
+   * archivo que sí corresponde, y queda `null` cuando esa versión todavía no
+   * publicó APK.
+   */
+  apk: z.string().nullable(),
   consultado: z.boolean(),
 })
 

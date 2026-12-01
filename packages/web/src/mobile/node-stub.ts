@@ -52,6 +52,9 @@ export const constants = {} as Readonly<Record<string, number>>
 export const posix = { join, dirname, resolve, basename, isAbsolute, relative, normalize, sep }
 export const win32 = posix
 
+export const spawnSync = (..._args: unknown[]) => ausente('spawnSync')
+export const homedir = (..._args: unknown[]) => ausente('homedir')
+
 export const connect = (..._args: unknown[]) => ausente('connect')
 export const createConnection = (..._args: unknown[]) => ausente('createConnection')
 

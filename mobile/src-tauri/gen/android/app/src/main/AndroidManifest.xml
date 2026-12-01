@@ -2,6 +2,14 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!--
+      El APK de una versión nueva se descarga dentro de la app y se entrega al
+      instalador del sistema. Android 8 y posteriores exigen que la app declare
+      esta capacidad; el permiso efectivo lo da el usuario en Ajustes, con su
+      confirmación, la primera vez.
+    -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <!-- AndroidTV support -->
     <uses-feature android:name="android.software.leanback" android:required="false" />
 

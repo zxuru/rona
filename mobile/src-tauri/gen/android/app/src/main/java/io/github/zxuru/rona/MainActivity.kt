@@ -1,14 +1,20 @@
 package io.github.zxuru.rona
 
 import android.app.PictureInPictureParams
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import android.util.Rational
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
+import androidx.core.content.FileProvider
+import java.io.File
+import java.net.URL
 import androidx.activity.enableEdgeToEdge
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -77,6 +83,7 @@ class MainActivity : TauriActivity() {
     this.webView = webView
     webView.addJavascriptInterface(BarrasDelSistema(webView), "RoNaBarras")
     webView.addJavascriptInterface(PipDelSistema(), "RoNaPip")
+    webView.addJavascriptInterface(InstaladorDeActualizacion(), "RoNaInstalador")
 
     /*
      * El color de la franja que dejan las barras del sistema. Es el mismo
@@ -267,7 +274,69 @@ class MainActivity : TauriActivity() {
     }
   }
 
+  /**
+   * Descarga el APK de una versión nueva y abre el instalador de Android.
+   *
+   * El camino del navegador obliga a salir de la app, esperar la descarga y
+   * buscar el archivo en Notificaciones. Aquí se descarga al caché de la propia
+   * app y se lanza el instalador del sistema, que es quien pregunta «¿Actualizar
+   * aplicación?». El reemplazo lo decide Android: no se puede evitar ese paso.
+   *
+   * Sólo se acepta HTTPS de GitHub, que es donde viven las releases. Un método
+   * que instalara lo que le pidiera cualquier página sería una puerta abierta en
+   * un WebView que, aunque hoy sólo carga la app, no debería poder hacerlo.
+   */
+  private inner class InstaladorDeActualizacion {
+    @JavascriptInterface
+    fun descargar(url: String) {
+      if (!esDelRepositorio(url)) {
+        Log.w("RoNa", "actualización rechazada: la dirección no es de GitHub")
+        return
+      }
+
+      Thread {
+        try {
+          val destino = File(cacheDir, NOMBRE_APK)
+          val conexion = URL(url).openConnection()
+          conexion.connectTimeout = 20_000
+          conexion.readTimeout = 60_000
+          conexion.getInputStream().use { entrada ->
+            destino.outputStream().use { salida -> entrada.copyTo(salida, 64 * 1024) }
+          }
+
+          val uri = FileProvider.getUriForFile(
+            this@MainActivity,
+            "$packageName.fileprovider",
+            destino,
+          )
+
+          val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+          }
+
+          runOnUiThread { startActivity(intent) }
+        } catch (error: Exception) {
+          Log.e("RoNa", "no se pudo preparar la actualización", error)
+        }
+      }.start()
+    }
+
+    /** `https://github.com/...` o el CDN donde GitHub redirige las descargas. */
+    private fun esDelRepositorio(url: String): Boolean {
+      val analizada = runCatching { Uri.parse(url) }.getOrNull() ?: return false
+      if (analizada.scheme != "https") return false
+
+      val anfitrion = analizada.host?.lowercase() ?: return false
+
+      return anfitrion == "github.com" || anfitrion.endsWith(".githubusercontent.com")
+    }
+  }
+
   private companion object {
+    /** El archivo de la actualización: uno solo, se sobrescribe en cada intento. */
+    const val NOMBRE_APK = "rona-actualizacion.apk"
+
     /**
      * Avisa al puente cada vez que cambia el tema resuelto.
      *
