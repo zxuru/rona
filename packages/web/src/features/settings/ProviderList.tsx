@@ -168,6 +168,13 @@ export interface ProviderListProps {
   readonly disabledProviders?: readonly string[]
   /** Enciende o apaga un proveedor. Sin esto no se pinta el mando. */
   readonly onToggle?: (id: string, enabled: boolean) => void
+  /**
+   * La velocidad medida de cada proveedor, para pintarla al lado del nombre.
+   *
+   * La calcula el servidor con las llamadas reales y el primer byte del video;
+   * ausente significa que todavía no hay medidas, y entonces no se enseña nada.
+   */
+  readonly speeds?: SettingsResponse['providerSpeeds']
 }
 
 type Provider = SettingsResponse['providers'][number]
@@ -260,6 +267,37 @@ function Badges(props: {
 }
 
 /**
+ * El nombre de una capacidad, con el idioma de la pista cuando lo declara.
+ *
+ * AnimeX sirve subtítulos y doblaje en inglés: un badge que sólo dice
+ * «subtitulado» promete el audio del sitio y no el que trae. El idioma se
+ * escribe con su nombre, no con el código, porque es lo que se lee en voz alta.
+ */
+function etiquetaDeCapacidad(
+  clave: (typeof CAPACIDADES)[number]['clave'],
+  capabilities: Provider['capabilities'],
+): string {
+  const base = t(DEFAULT_LOCALE, clave)
+  const idioma =
+    clave === 'settings.cap.sub'
+      ? capabilities.subLanguage
+      : clave === 'settings.cap.dub'
+        ? capabilities.dubLanguage
+        : undefined
+
+  if (idioma === undefined) return base
+
+  const nombre =
+    idioma === 'es'
+      ? t(DEFAULT_LOCALE, 'lang.es')
+      : idioma === 'en'
+        ? t(DEFAULT_LOCALE, 'lang.en')
+        : idioma.toUpperCase()
+
+  return `${base} · ${nombre}`
+}
+
+/**
  * Las capacidades activas, en iconos.
  *
  * Cada una lleva su nombre en el `aria-label` y en el `title`; el `role="img"` es
@@ -276,7 +314,7 @@ function Capabilities(props: { readonly capabilities: Provider['capabilities'] }
   return (
     <span className="settings__caps">
       {activas.map((capacidad) => {
-        const etiqueta = t(DEFAULT_LOCALE, capacidad.clave)
+        const etiqueta = etiquetaDeCapacidad(capacidad.clave, props.capabilities)
         const Icono = capacidad.icono
 
         return (
@@ -314,6 +352,8 @@ export function ProviderList(props: ProviderListProps): ReactNode {
         {orden.map((provider) => {
           const puesto = provider.status === 'active' ? activos.indexOf(provider.id) : -1
           const apagado = props.disabledProviders?.includes(provider.id) ?? false
+          const velocidad = props.speeds?.find((sample) => sample.id === provider.id)
+          const ms = velocidad?.mediaMs ?? velocidad?.apiMs
 
           return (
             <li key={`${provider.status}:${provider.id}`} className="episode">
@@ -323,6 +363,14 @@ export function ProviderList(props: ProviderListProps): ReactNode {
                   enseñar el defecto del contrato sería inventarle una capacidad, que
                   es lo que el motivo del rechazo ya evita. */}
               <Badges provider={provider} preferido={puesto === 0 && !apagado} apagado={apagado} />
+              {ms === undefined ? null : (
+                <span
+                  className="badge"
+                  title={t(DEFAULT_LOCALE, 'settings.provider.speedLabel', { ms })}
+                >
+                  {t(DEFAULT_LOCALE, 'settings.provider.speed', { ms })}
+                </span>
+              )}
               {provider.status === 'active' && props.onToggle !== undefined ? (
                 <button
                   type="button"

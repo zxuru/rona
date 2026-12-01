@@ -27,6 +27,7 @@ import type { ProviderSummary, SettingsResponse } from '@rona/core/api'
 import { providerRegisterResponseSchema, settingsResponseSchema } from '@rona/core/api'
 import { apiGet, apiPatch, apiPostJson, type RequestDeps } from '../../api/client'
 import { describirFallo, type Fallo } from '../../api/fallo'
+import { fijarLocale } from '../../i18n'
 
 export type SettingsState = 'loading' | 'ready' | 'error'
 
@@ -107,6 +108,9 @@ async function leer(): Promise<void> {
   try {
     const salida = await apiGet('/api/settings', settingsResponseSchema, {}, deps)
 
+    // El idioma se aplica antes de publicar: el primer pintado con datos ya sale
+    // en el idioma guardado, sin un fotograma en español.
+    fijarLocale(salida.language)
     publicar({ state: 'ready', data: salida, error: undefined })
   } catch (cause) {
     publicar({ state: 'error', data: cache.data, error: describirFallo(cause) })
@@ -177,6 +181,27 @@ export function fijarTema(theme: SettingsResponse['theme']): void {
 }
 
 /**
+ * El idioma, optimista.
+ *
+ * Cambiar de idioma que espera a la red para repintar se siente roto, y el
+ * cambio es reversible: si el servidor falla, la interfaz vuelve al anterior
+ * junto con el ajuste guardado.
+ */
+export function fijarIdioma(language: SettingsResponse['language']): void {
+  const previo = cache.data?.language
+
+  fijarLocale(language)
+  actualizar((actual) => ({ ...actual, language }))
+
+  void apiPatch('/api/settings', { language }, {}, deps).catch(() => {
+    const volver = previo ?? 'es'
+
+    fijarLocale(volver)
+    actualizar((actual) => ({ ...actual, language: volver }))
+  })
+}
+
+/**
  * El contenido para adultos, también optimista.
  *
  * El cambio no se ve en Ajustes —no pinta ninguna fila— sino al volver a la
@@ -213,6 +238,25 @@ export function fijarPresenciaDiscord(discordPresence: SettingsResponse['discord
     if (previo === undefined) return
 
     actualizar((actual) => ({ ...actual, discordPresence: previo }))
+  })
+}
+
+/**
+ * La prioridad automática por velocidad, optimista.
+ *
+ * El orden efectivo se calcula al vuelo con las medidas del servidor; aquí sólo
+ * se guarda la decisión. Apagarla devuelve el mando al orden manual sin tocar la
+ * lista guardada.
+ */
+export function fijarPrioridadAutomatica(autoSpeedPriority: boolean): void {
+  const previo = cache.data?.autoSpeedPriority
+
+  actualizar((actual) => ({ ...actual, autoSpeedPriority }))
+
+  void apiPatch('/api/settings', { autoSpeedPriority }, {}, deps).catch(() => {
+    if (previo === undefined) return
+
+    actualizar((actual) => ({ ...actual, autoSpeedPriority: previo }))
   })
 }
 

@@ -33,6 +33,14 @@ export interface TicketContents {
   readonly url: string
   /** Headers que el upstream exige. Nunca salen del proceso. */
   readonly headers: Readonly<Record<string, string>>
+  /**
+   * El proveedor que dio la fuente, cuando se conoce.
+   *
+   * No lo lee el cliente ni sale en ninguna respuesta: sirve para anotar cuánto
+   * tarda el primer byte de **este** proveedor y ordenar por velocidad. Un ticket
+   * de una pista de subtítulos o de una emisión puede no tenerlo.
+   */
+  readonly providerId?: string
 }
 
 export type TicketFailure = 'unknown' | 'expired'

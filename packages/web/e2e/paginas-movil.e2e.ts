@@ -310,11 +310,19 @@ test.describe('los ajustes en el móvil', () => {
     ).toBeVisible()
     await expect(page.getByRole('button', { name: 'Leer el aviso de seguridad' })).toBeVisible()
 
-    // Con un proveedor activo, sus mandos de orden están y el primero no sube.
+    // Con un proveedor activo, el orden automático esconde las flechas: manda la
+    // velocidad medida. En manual vuelven, y el primero no sube.
     await expect(page.getByRole('heading', { name: 'Proveedores', exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Subir / })).toHaveCount(0)
+
+    await page.getByRole('button', { name: 'Orden manual' }).click()
+
     const subir = page.getByRole('button', { name: /^Subir / }).first()
     await expect(subir).toBeVisible()
     await expect(subir).toBeDisabled()
+
+    // Se devuelve el ajuste: el resto del e2e comparte base.
+    await page.getByRole('button', { name: 'Automático por velocidad' }).click()
 
     await expect(page.getByRole('heading', { name: 'Proveedores de un repositorio' })).toBeVisible()
     await expect(page.getByRole('button', { name: /Usar proveedor predeterminado/ })).toBeVisible()

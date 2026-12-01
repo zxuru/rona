@@ -10,6 +10,7 @@ describe('resolveLocale', () => {
 
   test('acepta el código exacto', () => {
     expect(resolveLocale('es')).toBe('es')
+    expect(resolveLocale('en')).toBe('en')
   })
 
   test('normaliza mayúsculas y espacios', () => {
@@ -22,7 +23,7 @@ describe('resolveLocale', () => {
   })
 
   test('cae al idioma por defecto ante un idioma desconocido, sin lanzar', () => {
-    expect(resolveLocale('en')).toBe(DEFAULT_LOCALE)
+    expect(resolveLocale('fr')).toBe(DEFAULT_LOCALE)
     expect(resolveLocale('xx-YY')).toBe(DEFAULT_LOCALE)
     expect(resolveLocale('')).toBe(DEFAULT_LOCALE)
   })

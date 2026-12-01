@@ -21,7 +21,7 @@
 import { anilistGenre } from '@rona/core/anilist'
 import type { Enrichment } from '@rona/core/api'
 import { DEFAULT_LOCALE } from '@rona/core/i18n'
-import type { AnimeDetail } from '@rona/core/models'
+import type { AnimeDetail, ProviderCapabilities } from '@rona/core/models'
 import { Fragment, type ReactNode, useState } from 'react'
 import { FALLO_SIN_CAUSA } from '../../api/fallo'
 import { useFeature } from '../../capabilities'
@@ -404,6 +404,14 @@ export function ModePicker(props: {
   readonly modos: readonly PlayMode[]
   readonly modo: PlayMode | undefined
   readonly onPick: (mode: PlayMode) => void
+  /**
+   * Las capacidades del proveedor, para el idioma de cada pista.
+   *
+   * AnimeX sirve subtítulos y doblaje en inglés: sin esto, la ficha ofrecía dos
+   * botones iguales que llevaban a audios distintos, y el nombre del botón
+   * («Subtitulado») describía la pista pero no en qué idioma está.
+   */
+  readonly capabilities?: ProviderCapabilities | undefined
 }): ReactNode {
   if (props.modos.length <= 1) return null
 
@@ -414,6 +422,14 @@ export function ModePicker(props: {
         {PLAY_MODES.map((candidato) => {
           const disponible = props.modos.includes(candidato)
           const clave = candidato === 'sub' ? 'detail.mode.sub' : 'detail.mode.dub'
+          const idioma =
+            candidato === 'sub' ? props.capabilities?.subLanguage : props.capabilities?.dubLanguage
+          // «Subtitulado · EN»: el idioma sólo se escribe cuando el proveedor lo
+          // declara; si no, el botón se queda con su nombre de siempre.
+          const etiqueta =
+            idioma === undefined
+              ? t(DEFAULT_LOCALE, clave)
+              : `${t(DEFAULT_LOCALE, clave)} · ${idioma.toUpperCase()}`
 
           return (
             <li className="mode" key={candidato}>
@@ -427,13 +443,11 @@ export function ModePicker(props: {
                 disabled={!disponible}
                 onClick={() => props.onPick(candidato)}
               >
-                {t(DEFAULT_LOCALE, clave)}
+                {etiqueta}
               </button>
               {disponible ? null : (
                 <span className="card__meta">
-                  {t(DEFAULT_LOCALE, 'detail.modeUnavailable', {
-                    mode: t(DEFAULT_LOCALE, clave),
-                  })}
+                  {t(DEFAULT_LOCALE, 'detail.modeUnavailable', { mode: etiqueta })}
                 </span>
               )}
             </li>
@@ -643,7 +657,7 @@ export function DetailPage(props: DetailPageProps): ReactNode {
 
           {/* Con un solo modo no hay nada que elegir: el componente no pinta la
               sección. El modo sigue viajando con cada episodio. */}
-          <ModePicker modos={modos} modo={modo} onPick={setPreferido} />
+          <ModePicker modos={modos} modo={modo} onPick={setPreferido} capabilities={capabilities} />
 
           {/* Dónde verlo, al lado de cómo: son las dos preguntas que se contestan
             antes de darle a reproducir. Sin otras fuentes no pinta nada. */}

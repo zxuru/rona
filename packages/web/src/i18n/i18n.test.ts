@@ -1,7 +1,8 @@
-import { describe, expect, test } from 'bun:test'
+import { afterAll, describe, expect, test } from 'bun:test'
 import { fileURLToPath } from 'node:url'
+import { messages as en } from './en'
 import { messages as es } from './es'
-import { CATALOGS, t } from './index'
+import { CATALOGS, fijarLocale, t } from './index'
 
 /**
  * Rutas con `fileURLToPath`, nunca `URL.pathname`: `pathname` deja `%20` en una
@@ -11,13 +12,33 @@ import { CATALOGS, t } from './index'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const CATALOG = fileURLToPath(new URL('./es.ts', import.meta.url))
+const CATALOG_EN = fileURLToPath(new URL('./en.ts', import.meta.url))
 const INDEX = fileURLToPath(new URL('./index.ts', import.meta.url))
 
 describe('catálogo de la interfaz', () => {
+  afterAll(() => fijarLocale('es'))
+
   test('todas las claves tienen un valor no vacío', () => {
     for (const [key, value] of Object.entries(es)) {
       expect(value.trim(), `la clave ${key} está vacía`).not.toBe('')
     }
+  })
+
+  test('el catálogo inglés declara las mismas claves, sin valores vacíos', () => {
+    expect(Object.keys(en).sort()).toEqual(Object.keys(es).sort())
+
+    for (const [key, value] of Object.entries(en)) {
+      expect(value.trim(), `la clave ${key} está vacía`).not.toBe('')
+    }
+  })
+
+  test('cambiar de idioma cambia lo que devuelve t', () => {
+    fijarLocale('en')
+
+    expect(t('es', 'nav.search')).toBe('Search')
+    expect(CATALOGS.en['app.name']).toBe('RoNa')
+
+    fijarLocale('es')
   })
 
   test('traduce una clave propia', () => {
@@ -62,7 +83,7 @@ describe('claves huérfanas', () => {
       if (relative.includes('.test.')) continue
 
       const path = `${ROOT}${relative}`
-      if (path === CATALOG || path === INDEX) continue
+      if (path === CATALOG || path === CATALOG_EN || path === INDEX) continue
       parts.push(await Bun.file(path).text())
     }
 

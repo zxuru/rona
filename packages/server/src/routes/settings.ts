@@ -37,6 +37,24 @@ import { briefError } from './providers'
 export const THEME_KEY = 'theme'
 
 /**
+ * Clave del idioma de la interfaz.
+ *
+ * Vive con los demás ajustes y no en `localStorage`: el idioma es de la
+ * instalación, no de un navegador concreto, y así se conserva al cambiar de
+ * dispositivo o de ventana.
+ */
+export const LANGUAGE_KEY = 'language'
+
+/**
+ * Clave de la prioridad automática por velocidad.
+ *
+ * Encendida de fábrica: el orden manual sigue guardado y vuelve a mandar al
+ * apagarla. No se escribe en cada medición —sería una escritura por búsqueda—;
+ * lo que se guarda es la decisión del usuario.
+ */
+export const AUTO_SPEED_PRIORITY_KEY = 'autoSpeedPriority'
+
+/**
  * Clave del orden de preferencia de proveedores.
  *
  * No se filtra contra los activos al guardarlo: un plugin que hoy no carga —un
@@ -88,8 +106,27 @@ export async function discordPresenceOf(
 
 const themeSchema = z.enum(['dark', 'light', 'system'])
 const DEFAULT_THEME = 'system' as const
+/** Español de fábrica: es el idioma en el que nació la aplicación. */
+const languageSchema = z.enum(['es', 'en'])
+const DEFAULT_LANGUAGE = 'es' as const
 const prioritySchema = z.array(z.string().min(1)).max(64)
 const NO_PRIORITY: readonly string[] = []
+const autoSpeedSchema = z.boolean()
+const DEFAULT_AUTO_SPEED = true
+
+/** Si el orden de proveedores lo decide la velocidad medida. */
+export async function autoSpeedPriorityOf(
+  store: Pick<ServerContainer['store'], 'getSetting'>,
+): Promise<boolean> {
+  return await store.getSetting(AUTO_SPEED_PRIORITY_KEY, autoSpeedSchema, DEFAULT_AUTO_SPEED)
+}
+
+/** El orden manual guardado, para desempatar a los que aún no tienen medidas. */
+export async function providerPriorityOf(
+  store: Pick<ServerContainer['store'], 'getSetting'>,
+): Promise<readonly string[]> {
+  return await store.getSetting(PROVIDER_PRIORITY_KEY, prioritySchema, NO_PRIORITY)
+}
 const disabledProvidersSchema = z.array(z.string().min(1)).max(64)
 const NONE_DISABLED: readonly string[] = []
 
@@ -145,6 +182,11 @@ function pathsOf(paths: ConfigPaths | undefined) {
 
 export function registerSettingsRoute(app: Hono, options: SettingsRouteOptions): void {
   app.get('/api/settings', async (c) => {
+    const language = await options.container.store.getSetting(
+      LANGUAGE_KEY,
+      languageSchema,
+      DEFAULT_LANGUAGE,
+    )
     const theme = await options.container.store.getSetting(THEME_KEY, themeSchema, DEFAULT_THEME)
     const providerPriority = await options.container.store.getSetting(
       PROVIDER_PRIORITY_KEY,
@@ -158,6 +200,7 @@ export function registerSettingsRoute(app: Hono, options: SettingsRouteOptions):
     )
     const discordPresence = await discordPresenceOf(options.container.store)
     const disabledProviders = await disabledProvidersOf(options.container.store)
+    const autoSpeedPriority = await autoSpeedPriorityOf(options.container.store)
 
     const activos = options.plugins.active.map((entrada) => {
       const lastError = entrada.lastError === undefined ? '' : briefError(entrada.lastError.message)
@@ -198,8 +241,11 @@ export function registerSettingsRoute(app: Hono, options: SettingsRouteOptions):
 
     return c.json(
       settingsResponseSchema.parse({
+        language,
         theme,
         providerPriority,
+        autoSpeedPriority,
+        providerSpeeds: options.container.speeds.snapshot(),
         disabledProviders,
         adultContent,
         discordPresence,
@@ -238,6 +284,10 @@ export function registerSettingsRoute(app: Hono, options: SettingsRouteOptions):
     // Cada campo se escribe sólo si vino: un parche parcial no borra lo que no
     // nombra. El orden pierde los ids repetidos —dos veces el mismo proveedor no
     // significa nada y dejaría la lista creciendo sin motivo—.
+    if (parsed.data.language !== undefined) {
+      await options.container.store.setSetting(LANGUAGE_KEY, parsed.data.language)
+    }
+
     if (parsed.data.theme !== undefined) {
       await options.container.store.setSetting(THEME_KEY, parsed.data.theme)
     }
@@ -246,6 +296,13 @@ export function registerSettingsRoute(app: Hono, options: SettingsRouteOptions):
       await options.container.store.setSetting(PROVIDER_PRIORITY_KEY, [
         ...new Set(parsed.data.providerPriority),
       ])
+    }
+
+    if (parsed.data.autoSpeedPriority !== undefined) {
+      await options.container.store.setSetting(
+        AUTO_SPEED_PRIORITY_KEY,
+        parsed.data.autoSpeedPriority,
+      )
     }
 
     if (parsed.data.disabledProviders !== undefined) {

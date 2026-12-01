@@ -28,6 +28,7 @@ interface Contexto {
   readonly pedir: (ruta: string, init?: RequestInit) => Promise<Response>
   readonly db: ReturnType<typeof openDb>
   readonly proveedor: ReturnType<typeof createFixtureProvider>
+  readonly container: ReturnType<typeof createContainer>
   readonly upstream: {
     llamadas: number
     ranges: (string | null)[]
@@ -171,6 +172,7 @@ async function conApp<T>(
         await Promise.resolve(servidor.request(`${BASE}${ruta}`, init ?? { headers: GOOD })),
       db,
       proveedor,
+      container,
       upstream,
     })
   } finally {
@@ -190,6 +192,26 @@ async function resolver(pedir: Contexto['pedir'], cuerpo = PETICION) {
 }
 
 describe('POST /api/stream/resolve', () => {
+  test('mide la llamada al proveedor y el primer byte del video', async () => {
+    await conApp(async ({ pedir, container }) => {
+      const { cuerpo } = await resolver(pedir)
+      const fuente = streamResolveResponseSchema.parse(cuerpo).sources[0]
+
+      expect(fuente).toBeDefined()
+      await (
+        await pedir(fuente?.url ?? '', { headers: { ...GOOD, range: 'bytes=0-1023' } })
+      ).arrayBuffer()
+
+      const [medida] = container.speeds.snapshot()
+      expect(medida?.id).toBe('fixture')
+      // La resolución llenó la medida de la API y el byte del ticket, la del
+      // medio: son las dos que ordenan la prioridad automática.
+      expect(medida?.apiSamples).toBeGreaterThan(0)
+      expect(medida?.mediaSamples).toBe(1)
+      expect(medida?.mediaMs).toBeGreaterThanOrEqual(0)
+    })
+  })
+
   test('devuelve tickets, no URLs del upstream', async () => {
     await conApp(async ({ pedir }) => {
       const { respuesta, cuerpo } = await resolver(pedir)

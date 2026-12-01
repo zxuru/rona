@@ -29,7 +29,7 @@ import { AccionesDelPie } from './features/soporte/AccionesDelPie'
 import { TastePage } from './features/taste/TastePage'
 import { FiltroFormato } from './features/tipo/FiltroFormato'
 import { formatoFromPath, sinTipo, tieneTipoRetirado } from './features/tipo/tipo'
-import { t } from './i18n'
+import { t, useLocale } from './i18n'
 import { routeTitleParts, useDocumentTitle } from './lib/document-title'
 import { destinoDeNav, esNavActual, type NavItem, visibleNavItems } from './nav'
 import {
@@ -379,6 +379,9 @@ function screenFor(route: RouteMatch, path: string): ReactNode {
 export function App(): ReactNode {
   // El tema se aplica aquí: es de la aplicación entera, no de una pantalla.
   useAppTheme()
+  // El idioma también: esta suscripción repinta el árbol entero cuando cambia,
+  // aunque el cambio llegue de una pantalla que no es la raíz.
+  useLocale()
   // La guía también: el recorrido de la primera vez y los faros de lo nuevo.
   useGuia()
 

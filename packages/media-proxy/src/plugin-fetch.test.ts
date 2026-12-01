@@ -445,6 +445,16 @@ describe('lo que ve el plugin', () => {
     expect(falso.escritos[0]).toContain('Content-Length: 7')
     expect(falso.escritos[0]).toContain('a=1&b=2')
   })
+
+  test('la cabecera de AJAX que piden algunos sitios se reenvía', async () => {
+    const falso = montar({ respuestas: [crudo('ok')] })
+
+    await falso.fetch('https://sitio.example/a', {
+      headers: { 'x-requested-with': 'XMLHttpRequest' },
+    })
+
+    expect(falso.escritos[0]).toContain('x-requested-with: XMLHttpRequest')
+  })
 })
 
 describe('el plazo', () => {

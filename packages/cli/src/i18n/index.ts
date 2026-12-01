@@ -14,10 +14,12 @@ import {
   type Messages,
   translate,
 } from '@rona/core'
+import { messages as en } from './en'
 import { messages as es } from './es'
 
 export const CATALOGS: Readonly<Record<Locale, Messages>> = {
   es: { ...CORE_CATALOGS[DEFAULT_LOCALE], ...es },
+  en: { ...CORE_CATALOGS.en, ...en },
 }
 
 export function t(locale: Locale, key: string, params?: MessageParams): string {

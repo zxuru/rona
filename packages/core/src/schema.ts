@@ -159,6 +159,17 @@ export const providerCapabilitiesSchema = z.strictObject({
    */
   seasons: z.boolean().optional(),
   /**
+   * El idioma de las pistas, cuando no es el del sitio (ISO 639-1).
+   *
+   * AnimeX publica subtítulos y doblaje **en inglés**, no en español, y la
+   * ficha los mostraba igual que los de un proveedor en español: dos botones
+   * idénticos que llevaban a audios distintos. Opcionales y sin defecto, por el
+   * mismo motivo que `seasons`: un manifiesto ya instalado que no los declare
+   * sigue cargando, y ausente significa «el mismo idioma que el resto».
+   */
+  subLanguage: z.string().min(2).max(5).optional(),
+  dubLanguage: z.string().min(2).max(5).optional(),
+  /**
    * El proveedor dice qué es cada título (`mediaType`), no sólo qué sirve.
    *
    * Hace falta para una fuente `both` que mezcla anime y series de acción real:

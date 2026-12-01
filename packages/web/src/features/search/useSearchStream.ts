@@ -27,6 +27,7 @@ import { describirFallo, type Fallo } from '../../api/fallo'
 import { readEventStream, searchRequestPath } from '../../api/stream-events'
 import { apiTransport } from '../../api/transport'
 import { prefetchDetail } from '../detail/prefetch'
+import { effectiveProviderPriority } from '../settings/provider-order'
 
 export interface ProviderIssue {
   readonly providerId: string
@@ -451,7 +452,7 @@ export async function fetchProviderPriority(
     { fetch: fetcher },
   )
 
-  return ajustes.providerPriority
+  return effectiveProviderPriority(ajustes)
 }
 
 const PRIORITY = createDedupe<readonly string[]>()

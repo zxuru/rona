@@ -483,6 +483,15 @@ export const messages: Messages = {
   'settings.provider.probeUnreachable': 'No se pudo probar: {message}',
   'settings.priority.body':
     'Cuando la misma obra está en varios, la tarjeta de la búsqueda lleva al primero de la lista. El orden se guarda solo.',
+  'settings.speed.title': 'Orden de proveedores',
+  'settings.speed.auto': 'Automático por velocidad',
+  'settings.speed.manual': 'Orden manual',
+  'settings.speed.help.auto':
+    'Se pregunta y se abre primero el proveedor que responde antes. La medida sale de las llamadas reales y del primer byte del video: el que mejor sirve los segmentos va delante.',
+  'settings.speed.help.manual':
+    'El orden de las flechas decide quién va primero. La velocidad medida se sigue enseñando, pero no cambia el orden.',
+  'settings.provider.speed': '{ms} ms',
+  'settings.provider.speedLabel': 'Velocidad media: {ms} ms',
   'settings.priority.up': 'Subir {provider}',
   'settings.priority.down': 'Bajar {provider}',
   'settings.cap.search': 'búsqueda',
@@ -687,6 +696,17 @@ export const messages: Messages = {
   'settings.theme.system': 'El del sistema',
   'settings.theme.dark': 'Oscuro',
   'settings.theme.light': 'Claro',
+  // El idioma de la interfaz. Los nombres se escriben en su propia lengua —un
+  // hablante de inglés busca «English», no «Inglés»— para que el selector se
+  // reconozca sin depender del idioma en el que esté la aplicación.
+  'settings.language': 'Idioma',
+  'settings.language.help':
+    'Cambia el idioma de la interfaz. Se guarda con el resto de los ajustes.',
+  'settings.language.es': 'Español',
+  'settings.language.en': 'English',
+  // El idioma de una pista de audio o de subtítulos, en la ficha y en Ajustes.
+  'lang.es': 'español',
+  'lang.en': 'inglés',
   'settings.adult': 'Contenido para adultos',
   'settings.adult.hide': 'Esconderlo',
   'settings.adult.show': 'Enseñarlo',
