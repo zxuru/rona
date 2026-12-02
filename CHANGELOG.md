@@ -7,6 +7,19 @@ está publicando —desde `## [X.Y.Z]` hasta el encabezado siguiente— y la peg
 se escriba aquí es lo que se lee en la página de descargas. La versión la sube `release-please` en los
 diez `package.json`; este archivo lo mantiene él cuando el PR de release se fusiona.
 
+## [0.15.0](https://github.com/zxuru/rona/compare/v0.14.1...v0.15.0) (2026-12-01)
+
+
+### Features
+
+* interfaz en ingles, orden por velocidad y aviso de idioma de las pistas ([dc1f516](https://github.com/zxuru/rona/commit/dc1f516458b6c0cb990e6384b75ba27e9fb10018))
+* interfaz en ingles, orden por velocidad y aviso de idioma de las pistas ([8d40e25](https://github.com/zxuru/rona/commit/8d40e255c780fa45ed3515aa3ab2f0bddcbe6bcc))
+
+
+### Bug Fixes
+
+* **e2e:** el orden automatico esconde las flechas de proveedores ([2a1bc0f](https://github.com/zxuru/rona/commit/2a1bc0f6db6092b3e0062bcf2244299b0105ecf9))
+
 ## [0.14.1](https://github.com/zxuru/rona/compare/v0.14.0...v0.14.1) (2026-12-01)
 
 
