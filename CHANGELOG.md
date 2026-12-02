@@ -7,6 +7,14 @@ está publicando —desde `## [X.Y.Z]` hasta el encabezado siguiente— y la peg
 se escriba aquí es lo que se lee en la página de descargas. La versión la sube `release-please` en los
 diez `package.json`; este archivo lo mantiene él cuando el PR de release se fusiona.
 
+## [0.15.1](https://github.com/zxuru/rona/compare/v0.15.0...v0.15.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* conservar el visionado al refrescar episodios y la vista continua ([06f0463](https://github.com/zxuru/rona/commit/06f0463638d378d109c03222bdacfce26e63401f))
+* no perder el visionado al refrescar episodios y mantener la vista continua ([80f823d](https://github.com/zxuru/rona/commit/80f823dc5f344c1e169ab9eae7a741b84a3027ab))
+
 ## [0.15.0](https://github.com/zxuru/rona/compare/v0.14.1...v0.15.0) (2026-12-01)
 
 
