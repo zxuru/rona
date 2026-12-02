@@ -20,6 +20,7 @@ import { createFeedRepository } from './feed'
 import { createRecentRepository, ULTIMOS } from './recent'
 import { createSearchRepository } from './search'
 import { createTrendingRepository } from './trending'
+import { createWatchRepository } from './watch'
 
 const REF: ProviderRef = { providerId: 'fixture', value: 'aurora-nocturna' }
 
@@ -484,6 +485,59 @@ describe('episodios', () => {
       const hit = episodios.read(REF)
 
       expect(hit?.value.map((item) => item.number)).toEqual([2])
+    })
+  })
+
+  test('refrescar la lista conserva el visionado de los episodios que siguen', async () => {
+    await withStore((db) => {
+      createAnimeRepository(db).write(REF, detalle())
+      const episodios = createEpisodesRepository(db)
+      const visionados = createWatchRepository(db)
+      episodios.write(REF, [episodio(1), episodio(2)])
+
+      const idAntes = db
+        .query<{ id: number }, [string]>('SELECT id FROM episode WHERE provider_ref = ?')
+        .get('aurora-nocturna#2')?.id
+      visionados.recordWatch({
+        animeRef: REF,
+        episodeRef: episodio(2).ref,
+        mode: 'sub',
+        positionS: 120,
+        durationS: 1440,
+        startedAt: new Date('2026-12-02T05:10:00Z'),
+      })
+
+      // La lista se vuelve a pedir al proveedor: mismos episodios, otra marca.
+      episodios.write(REF, [episodio(1), episodio(2)])
+
+      const idDespues = db
+        .query<{ id: number }, [string]>('SELECT id FROM episode WHERE provider_ref = ?')
+        .get('aurora-nocturna#2')?.id
+      expect(idDespues).toBe(idAntes)
+      expect(visionados.listRecentlyWatched(10).map((fila) => fila.positionS)).toEqual([120])
+    })
+  })
+
+  test('retirar un episodio lo borra a él y a su visionado', async () => {
+    await withStore((db) => {
+      createAnimeRepository(db).write(REF, detalle())
+      const episodios = createEpisodesRepository(db)
+      const visionados = createWatchRepository(db)
+      episodios.write(REF, [episodio(1), episodio(2)])
+      visionados.recordWatch({
+        animeRef: REF,
+        episodeRef: episodio(2).ref,
+        mode: 'sub',
+        positionS: 120,
+        durationS: 1440,
+        startedAt: new Date('2026-12-02T05:10:00Z'),
+      })
+
+      episodios.write(REF, [episodio(1)])
+
+      const filas = db.query('SELECT COUNT(*) AS total FROM episode').get() as { total: number }
+      expect(filas.total).toBe(1)
+      expect(visionados.listRecentlyWatched(10)).toEqual([])
     })
   })
 

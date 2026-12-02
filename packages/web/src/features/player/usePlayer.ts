@@ -467,6 +467,14 @@ export interface UsePlayerOptions {
    */
   readonly rate?: number | undefined
   /**
+   * Empezar a reproducir en cuanto el medio tiene metadatos, sin gesto.
+   *
+   * Es la vista continua: el salto automático de capítulo no puede dejar el
+   * nuevo en pausa. Sólo cuenta para la primera fuente de este montaje; cambiar
+   * de audio o reintentar no arranca solo.
+   */
+  readonly autoStart?: boolean | undefined
+  /**
    * Pide una fuente nueva para el mismo episodio y devuelve su URL.
    *
    * Es la renovación transparente: cuando el upstream contesta 403/410 —la
@@ -585,6 +593,16 @@ export function usePlayer(source: UsePlayerOptions): PlayerHandle {
    */
   const velocidad = useRef(source.rate ?? 1)
   velocidad.current = source.rate ?? 1
+
+  /**
+   * ¿Arrancar solo esta fuente?
+   *
+   * En una referencia y se consume al montar el medio: el efecto depende sólo de
+   * la fuente, y añadirla a las dependencias volvería a montarla en cada render.
+   * Se apaga al usarla, así que un cambio de audio dentro del mismo episodio no
+   * arranca solo.
+   */
+  const arrancarSolo = useRef(source.autoStart === true)
 
   const videoRef = useCallback((nuevo: HTMLVideoElement | null) => {
     elemento.current = nuevo
@@ -719,6 +737,14 @@ export function usePlayer(source: UsePlayerOptions): PlayerHandle {
     // tirón hacia adelante.
     const destino = reanudarEn.current ?? 0
     let reanudado = false
+    /*
+      La vista continua: el capítulo que llega del salto automático arranca solo
+      en cuanto el elemento sabe la duración. Se consume una vez, para que un
+      cambio de audio —que vuelve a montar el medio— no arranque por su cuenta.
+    */
+    const arrancar = arrancarSolo.current
+    arrancarSolo.current = false
+    let arrancado = false
 
     const alTiempo = (): void => {
       /*
@@ -772,6 +798,17 @@ export function usePlayer(source: UsePlayerOptions): PlayerHandle {
       if (!reanudado && destino > 0 && video.currentTime < destino) {
         video.currentTime = destino
         reanudado = true
+      }
+
+      /*
+        El arranque de la vista continua. Va después de reanudar para que empiece
+        por donde toca. Si el navegador rechaza el `play()` —una política de
+        reproducción que no recuerda el gesto—, el episodio se queda en pausa con
+        su botón: es el mismo estado que si se abriera a mano.
+      */
+      if (arrancar && !arrancado && video.paused) {
+        arrancado = true
+        void video.play().catch(() => undefined)
       }
     }
     const alReproducir = (): void => {

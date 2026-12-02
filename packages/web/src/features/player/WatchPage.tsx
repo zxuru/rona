@@ -99,6 +99,7 @@ export function WatchPage(props: WatchPageProps): ReactNode {
     posicionActual,
     autoplay,
     cambiarAutoplay,
+    continuo,
     vecinos,
     posicionEpisodio,
     tituloAnime,
@@ -530,6 +531,10 @@ export function WatchPage(props: WatchPageProps): ReactNode {
             onMpv={mpv.abrir}
             autoplay={autoplay}
             onAutoplay={cambiarAutoplay}
+            // El salto automático del capítulo anterior deja un encargo: el
+            // nuevo arranca solo. La pantalla completa la conserva el contenedor
+            // que la ocupa, que no se desmonta con el episodio.
+            autoStart={continuo?.autoStart}
             startAtS={posicion}
             onPlay={visionado.onPlay}
             // Pausar es el otro momento en el que el dato importa —quien pausa

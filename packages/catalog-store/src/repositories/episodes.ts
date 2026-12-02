@@ -69,6 +69,15 @@ function parseEpisode(row: EpisodeRow, anime: ProviderRef): Episode {
  * llama decide si esto va solo o junto con la escritura del detalle, que es lo
  * que necesita T23 para no dejar un anime sin sus episodios si algo falla en
  * medio.
+ *
+ * **Los episodios que siguen en la lista conservan su fila.** Antes se
+ * borraban todos y se volvían a insertar, y eso se llevaba por delante el
+ * visionado: `watch_event.episode_id` apunta a `episode (id)` con
+ * `ON DELETE CASCADE`, así que refrescar la lista —cosa que pasa cada seis horas
+ * o al volver a abrir la ficha— borraba el historial y el progreso del título.
+ * Ahora se actualizan en su sitio y sólo se borra lo que el proveedor retiró:
+ * un episodio que ya no está no puede quedarse, pero uno que sigue no cambia de
+ * identidad por el hecho de haberse vuelto a pedir.
  */
 export function replaceEpisodes(
   db: SqlDatabase,
@@ -77,28 +86,34 @@ export function replaceEpisodes(
   now: number,
   ttlS: number,
 ): void {
-  // Se reemplaza la lista entera: un episodio retirado por el proveedor no puede
-  // quedarse en la base porque nadie borró lo viejo.
-  db.query('DELETE FROM episode WHERE anime_id = ?').run(animeId)
+  const present = new Set(episodes.map((episode) => episode.ref.value))
 
-  const insert = db.query(
-    `INSERT INTO episode (anime_id, provider_ref, number, season, title, duration_s, mode, fetched_at, ttl_s)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  )
+  // Dos episodios con la misma referencia son un proveedor roto, no una lista:
+  // antes los rechazaba la clave única al insertar el segundo. Se dice antes de
+  // tocar nada, para que la transacción que llama no deje nada a medias.
+  if (present.size !== episodes.length) {
+    throw new StoreError({
+      message: `la lista de episodios del anime ${animeId} repite una referencia`,
+      scope: 'catalog-store',
+      op: 'replaceEpisodes',
+    })
+  }
 
-  for (const episode of episodes) {
-    insert.run(
-      animeId,
-      episode.ref.value,
-      episode.number,
-      episode.season ?? null,
-      episode.title ?? null,
-      episode.durationS ?? null,
-      episode.mode,
-      now,
-      ttlS,
+  const existing = db
+    .query<{ id: number; provider_ref: string }, [number]>(
+      'SELECT id, provider_ref FROM episode WHERE anime_id = ?',
+    )
+    .all(animeId)
+
+  const removed = existing.filter((row) => !present.has(row.provider_ref)).map((row) => row.id)
+
+  if (removed.length > 0) {
+    db.query(`DELETE FROM episode WHERE id IN (${removed.map(() => '?').join(', ')})`).run(
+      ...removed,
     )
   }
+
+  upsertEpisodes(db, animeId, episodes, now, ttlS)
 }
 
 /**

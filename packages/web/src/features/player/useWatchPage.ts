@@ -28,10 +28,11 @@ import {
   useDocumentTitle,
   watchTitleParts,
 } from '../../lib/document-title'
-import { useNavigate, usePath } from '../../router'
+import { useNavigate, useNavigationState, usePath } from '../../router'
 import { type DetailNavState, navStateDeTarjeta } from '../detail/nav-state'
 import { buildPartyMedia } from '../party/media'
 import { type PartyHandle, useParty } from '../party/useParty'
+import { type Continuo, leerContinuo, navStateDeContinuo } from './continuo'
 import { SEGUNDOS_DEL_SIGUIENTE } from './controls'
 import type { PlayerSkip } from './player-props'
 import {
@@ -117,6 +118,11 @@ export interface WatchPageHandle {
   /** Si el episodio siguiente empieza solo. */
   readonly autoplay: boolean
   readonly cambiarAutoplay: (valor: boolean) => void
+  /**
+   * La marca del salto automático desde el episodio anterior, mientras el
+   * reproductor la consume: el nuevo capítulo arranca solo.
+   */
+  readonly continuo: Continuo | undefined
   /** Los vecinos del episodio, si ya se han pedido. */
   readonly vecinos: WatchNeighbours | undefined
   /** Dónde está el episodio, según lo que dijo el proveedor. */
@@ -199,6 +205,13 @@ export interface WatchPageHandle {
 
 export function useWatchPage(options: WatchPageOptions): WatchPageHandle {
   const path = usePath()
+  /*
+    La marca que dejó el salto automático del capítulo anterior. Se lee una vez
+    y se guarda en estado: el reproductor no se monta hasta que resuelve la
+    fuente, y para entonces el estado de navegación ya se ha consumido.
+  */
+  const navegacion = useNavigationState()
+  const [continuo] = useState(() => leerContinuo(navegacion))
 
   /**
    * El segundo por el que se empieza.
@@ -409,6 +422,19 @@ export function useWatchPage(options: WatchPageOptions): WatchPageHandle {
   const claveProgreso = claveDeProgreso(options.providerId, options.ref)
   const navegar = useNavigate()
 
+  /*
+    La marca se consume una sola vez: se borra del estado de la entrada en cuanto
+    la pantalla la ha leído. Si no, volver atrás a esa entrada —o adelante desde
+    ella— arrancaría el capítulo solo otra vez y pediría la pantalla completa sin
+    que nadie lo haya pedido. La dirección no cambia y el reproductor ya está
+    montado: el efecto corre después de los efectos de sus hijos.
+  */
+  useEffect(() => {
+    if (continuo === undefined) return
+
+    navegar.replace(path)
+  }, [continuo, navegar, path])
+
   /**
    * Apuntar por dónde va, sin apuntarlo en cada aviso.
    *
@@ -519,7 +545,7 @@ export function useWatchPage(options: WatchPageOptions): WatchPageHandle {
     if (cuenta === undefined) return
 
     if (cuenta <= 0) {
-      if (rutaSiguiente !== undefined) navegar.push(rutaSiguiente)
+      if (rutaSiguiente !== undefined) navegar.push(rutaSiguiente, navStateDeContinuo())
 
       return
     }
@@ -641,6 +667,7 @@ export function useWatchPage(options: WatchPageOptions): WatchPageHandle {
     }),
     autoplay,
     cambiarAutoplay,
+    continuo,
     vecinos,
     posicionEpisodio,
     tituloAnime: titulo.tituloAnime,
