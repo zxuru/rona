@@ -7,6 +7,15 @@ está publicando —desde `## [X.Y.Z]` hasta el encabezado siguiente— y la peg
 se escriba aquí es lo que se lee en la página de descargas. La versión la sube `release-please` en los
 diez `package.json`; este archivo lo mantiene él cuando el PR de release se fusiona.
 
+## [0.15.2](https://github.com/zxuru/rona/compare/v0.15.1...v0.15.2) (2026-12-02)
+
+
+### Bug Fixes
+
+* **android:** alinear el crate tauri con @tauri-apps/api 2.13 ([1d87da6](https://github.com/zxuru/rona/commit/1d87da65332a333d6188c3e089d25b9aa9ba3d35))
+* **android:** alinear tauri 2.13 para que se construya el APK ([cf7c492](https://github.com/zxuru/rona/commit/cf7c4923d7bb7452f0ee10205632c3f1b310d267))
+* **rust:** conservar la anotacion de release-please en el Cargo.lock ([1d9f4fd](https://github.com/zxuru/rona/commit/1d9f4fd81ba92c3ace9480b7cddc838d945fc506))
+
 ## [0.15.1](https://github.com/zxuru/rona/compare/v0.15.0...v0.15.1) (2026-12-02)
 
 
