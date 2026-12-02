@@ -55,6 +55,15 @@ export interface PlayerProps {
    */
   readonly autoplay?: boolean | undefined
   readonly onAutoplay?: ((valor: boolean) => void) | undefined
+  /**
+   * Empezar a reproducir sin esperar a un gesto.
+   *
+   * Lo usa el salto automático del final del capítulo: quien venía viendo el
+   * anterior ya eligió reproducir, y pararse en el primer fotograma del siguiente
+   * rompe la vista continua. Sólo se aplica a la primera fuente montada: cambiar
+   * de audio no arranca solo.
+   */
+  readonly autoStart?: boolean | undefined
   /** Se llama al empezar a reproducir de verdad, no al cargar la página. */
   readonly onPlay?: (() => void) | undefined
   readonly onPause?: (() => void) | undefined

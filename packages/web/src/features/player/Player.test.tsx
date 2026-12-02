@@ -339,20 +339,20 @@ describe('los saltos', () => {
   })
 
   /**
-   * La pantalla completa se pide sobre el escenario.
+   * La pantalla completa se pide sobre la raíz, que sobrevive al episodio.
    *
    * El navegador no pinta nada que quede fuera del elemento a pantalla completa,
    * y los mandos son hermanos del marco: pedirla sobre el video o sobre el marco
-   * los deja fuera, con la barra, los saltos y el botón de salir. Lo mide el e2e
-   * —los mandos visibles y pulsables dentro de la pantalla completa—, y aquí se
-   * sujeta el contrato: `usePlayer` acepta el objetivo y `Player` le pasa el
-   * escenario.
+   * los deja fuera. Pero el escenario se desmonta con cada episodio y la
+   * pantalla completa se perdía al pasar al siguiente; por eso la ocupa la raíz
+   * de la aplicación, que no se desmonta, y un atributo deja sólo el reproductor
+   * a la vista. Lo mide el e2e; aquí se sujeta el contrato.
    */
-  test('la pantalla completa se pide sobre el escenario, no sobre el `<video>`', async () => {
+  test('la pantalla completa se pide sobre la raíz, no sobre el `<video>`', async () => {
     const fuente = await readFile(`${ROOT}Player.tsx`, 'utf8')
 
-    expect(fuente).toContain('fullscreenTarget: objetivoPantalla')
-    expect(fuente).toContain('const objetivoPantalla = useCallback(() => escenario.current, [])')
+    expect(fuente).toContain('raizDeLaAplicacion() ?? escenario.current')
+    expect(fuente).toContain("raiz.dataset.pantalla = 'true'")
     expect(fuente).toContain('ref={escenario}')
   })
 })

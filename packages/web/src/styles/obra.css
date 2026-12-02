@@ -765,6 +765,95 @@
   display: block;
 }
 
+/*
+ * La pantalla completa del reproductor.
+ *
+ * El navegador quita la pantalla completa cuando el elemento que la ocupa sale
+ * del documento, y el escenario se va con cada episodio. Por eso la ocupa la raíz
+ * de la aplicación, que no se desmonta nunca: el salto automático de capítulo la
+ * conserva. Mientras dura, el reproductor enciende `data-pantalla` y la hoja
+ * esconde el resto de la página, dejando el video a pantalla completa.
+ */
+#root[data-pantalla="true"] {
+  background: var(--color-bg);
+}
+
+#root[data-pantalla="true"] .shell {
+  block-size: 100%;
+  min-block-size: 0;
+}
+
+#root[data-pantalla="true"] .shell__header,
+#root[data-pantalla="true"] .shell__footer,
+#root[data-pantalla="true"] .barra,
+#root[data-pantalla="true"] .watch__head,
+#root[data-pantalla="true"] .watch__aside,
+#root[data-pantalla="true"] .watch__nav {
+  display: none;
+}
+
+#root[data-pantalla="true"] .shell__main {
+  display: flex;
+  flex: 1 1 auto;
+  max-inline-size: none;
+  margin: 0;
+  padding: 0;
+  min-block-size: 0;
+}
+
+#root[data-pantalla="true"] .watch {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 0;
+  inline-size: 100%;
+  min-block-size: 0;
+}
+
+#root[data-pantalla="true"] .watch__layout {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 0;
+  inline-size: 100%;
+  min-block-size: 0;
+}
+
+#root[data-pantalla="true"] .watch__main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 0;
+  inline-size: 100%;
+  max-inline-size: none;
+  min-block-size: 0;
+}
+
+#root[data-pantalla="true"] .player {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-block-size: 0;
+}
+
+/*
+ * La misma pantalla completa en la reproducción de la biblioteca. El reproductor
+ * es el mismo; lo que sobra es su encabezado y las flechas, que ahí viven fuera
+ * de la columna del video.
+ */
+#root[data-pantalla="true"] .library-player {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 0;
+  min-block-size: 0;
+}
+
+#root[data-pantalla="true"] .library-player__head,
+#root[data-pantalla="true"] .library-player__steps {
+  display: none;
+}
+
 .player__frame {
   position: relative;
   display: block;
@@ -773,17 +862,20 @@
 /*
  * El escenario, a pantalla completa.
  *
- * La pantalla completa se pide sobre el escenario y no sobre el marco del video:
- * el navegador pinta **sólo** el elemento que la ocupa, así que la banda de
- * mandos —que es su hermana— desaparecía con la barra, el volumen, los ajustes y
- * el botón de salir. En el escenario caben el video, sus capas, el botón de
- * saltar, la tarjeta del siguiente y los mandos.
+ * La pantalla completa se pide sobre la raíz y no sobre el marco del video: el
+ * navegador pinta **sólo** el elemento que la ocupa, y la raíz se queda con la
+ * banda de mandos —que es hermana del marco— y con el botón de salir. Además no
+ * se desmonta al cambiar de episodio, así que la pantalla completa sobrevive.
+ * En el escenario caben el video, sus capas, el botón de saltar, la tarjeta del
+ * siguiente y los mandos; la variante `:fullscreen` se conserva para los
+ * montajes sin raíz.
  *
  * El reparto es el del modo extendido: el marco se lleva el alto que sobra y los
  * mandos se apoyan en el borde inferior. El fondo del tema rellena las franjas
  * que dejen las proporciones.
  */
-.player__stage:fullscreen {
+.player__stage:fullscreen,
+#root[data-pantalla="true"] .player__stage {
   display: flex;
   inline-size: 100%;
   block-size: 100%;
@@ -791,7 +883,8 @@
   background: var(--color-bg);
 }
 
-.player__stage:fullscreen .player__frame {
+.player__stage:fullscreen .player__frame,
+#root[data-pantalla="true"] .player__stage .player__frame {
   flex: 1 1 auto;
   min-block-size: 0;
 }
@@ -916,7 +1009,8 @@
  * lienzo del modo compatible no necesita regla propia: ya es absoluto y cubre la
  * caja del marco.
  */
-.player__stage:fullscreen .player__video {
+.player__stage:fullscreen .player__video,
+#root[data-pantalla="true"] .player__stage .player__video {
   inline-size: 100%;
   block-size: 100%;
   aspect-ratio: auto;

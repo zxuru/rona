@@ -31,7 +31,7 @@
 import { DEFAULT_LOCALE } from '@rona/core/i18n'
 import { Airplay, Cast, PictureInPicture2 } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { t } from '../../i18n'
 import { segundosPorDelante } from './buffering'
 import { useCastControl } from './cast/useCastControl'
@@ -58,6 +58,7 @@ import { PlayerFrame } from './PlayerFrame'
 import { PlayerSeekBar } from './PlayerSeekBar'
 import { PlayerShortcuts } from './PlayerShortcuts'
 import { PlayerSkipButton } from './PlayerSkip'
+import { raizDeLaAplicacion, sigueEnPantallaDeReproduccion } from './pantalla-completa'
 import type { PlayerProps } from './player-props'
 import {
   almacenLocal,
@@ -87,13 +88,62 @@ export function Player(props: PlayerProps): ReactNode {
   /**
    * El escenario del reproductor.
    *
-   * Es la caja que se pone a pantalla completa: contiene el marco —el video con
-   * sus capas y el botón de saltar— **y** la banda de mandos. El navegador no
-   * pinta nada que quede fuera del elemento que la ocupa, así que pedirla sobre
-   * el marco dejaba fuera la barra, los botones y el propio mando de salir.
+   * Contiene el marco —el video con sus capas y el botón de saltar— **y** la
+   * banda de mandos. El navegador no pinta nada que quede fuera del elemento a
+   * pantalla completa, así que pedirla sobre el marco dejaba fuera la barra, los
+   * botones y el propio mando de salir.
+   *
+   * La pantalla completa no la ocupa él, sino la raíz de la aplicación: el
+   * escenario se desmonta con cada episodio y el navegador quitaría la pantalla
+   * completa al pasar al siguiente. La raíz no se desmonta nunca, así que la
+   * conserva; aquí sólo se enciende el atributo que deja el video a pantalla
+   * completa mientras dura.
    */
   const escenario = useRef<HTMLDivElement | null>(null)
   const objetivoPantalla = useCallback(() => escenario.current, [])
+
+  /**
+   * La pantalla completa del reproductor.
+   *
+   * Se pide sobre la raíz —que sobrevive al episodio— y no sobre el escenario.
+   * El atributo `data-pantalla` es lo que la hoja lee para esconder el resto de
+   * la página: se enciende antes de pedirla, para que el primer fotograma a
+   * pantalla completa ya sea el del reproductor, y se apaga si el navegador la
+   * rechaza o se sale con `Esc`.
+   */
+  const marcarPantalla = useCallback((activa: boolean) => {
+    const raiz = raizDeLaAplicacion()
+    if (raiz === null) return
+
+    if (activa) raiz.dataset.pantalla = 'true'
+    else delete raiz.dataset.pantalla
+  }, [])
+
+  const alternarPantalla = useCallback(() => {
+    if (typeof document === 'undefined') return
+
+    if (document.fullscreenElement !== null) {
+      void document.exitFullscreen?.()
+
+      return
+    }
+
+    // Sin raíz —un montaje que no es la aplicación— se pide sobre el escenario,
+    // que es lo que se hacía antes.
+    const objetivo = raizDeLaAplicacion() ?? escenario.current
+    if (objetivo === null) return
+
+    marcarPantalla(true)
+    const peticion = objetivo.requestFullscreen?.()
+
+    if (peticion === undefined) {
+      marcarPantalla(false)
+
+      return
+    }
+
+    void peticion.catch(() => marcarPantalla(false))
+  }, [marcarPantalla])
 
   /**
    * El marco: la caja que mide el video.
@@ -139,6 +189,7 @@ export function Player(props: PlayerProps): ReactNode {
       ...(props.onEnded === undefined ? {} : { onEnded: props.onEnded }),
       ...(props.startAtS === undefined ? {} : { startAtS: props.startAtS }),
       ...(props.renovarFuente === undefined ? {} : { renovarFuente: props.renovarFuente }),
+      ...(props.autoStart === undefined ? {} : { autoStart: props.autoStart }),
       rate: velocidad,
       fullscreenTarget: objetivoPantalla,
     })
@@ -220,6 +271,14 @@ export function Player(props: PlayerProps): ReactNode {
    */
   const actConCast = useCallback(
     (accion: PlayerAction) => {
+      // La pantalla completa no es del elemento: se pide sobre el contenedor que
+      // sobrevive a los episodios, y eso se resuelve antes de tocar el medio.
+      if (accion === 'fullscreen') {
+        alternarPantalla()
+
+        return
+      }
+
       if (sesionEmisora === undefined || estadoEmisor === undefined) {
         act(accion)
 
@@ -245,12 +304,9 @@ export function Player(props: PlayerProps): ReactNode {
         case 'mute':
           sesionEmisora.setMuted(!estadoEmisor.muted)
           break
-        case 'fullscreen':
-          act('fullscreen')
-          break
       }
     },
-    [act, estadoEmisor, sesionEmisora],
+    [act, alternarPantalla, estadoEmisor, sesionEmisora],
   )
 
   /**
@@ -412,6 +468,54 @@ export function Player(props: PlayerProps): ReactNode {
   } = usePlayerAjustes(escenario)
   const extendido = usePlayerExtendido(tactil && paisaje, tactil)
   const mandos = usePlayerMandos(reproduciendo, marco, tactil)
+
+  /*
+    Al montar, si la pantalla completa ya estaba puesta —el salto automático de
+    capítulo—, se vuelve a encender el atributo que el reproductor anterior apagó
+    al desmontarse. Es en disposición y no en efecto para que no se vea un
+    fotograma de la página normal dentro de la pantalla completa.
+  */
+  useLayoutEffect(() => {
+    const raiz = raizDeLaAplicacion()
+    if (raiz === null) return
+
+    if (document.fullscreenElement === raiz) raiz.dataset.pantalla = 'true'
+  }, [])
+
+  // La salida —el botón, `Esc`, el gesto del sistema— también la decide el
+  // navegador: se escucha el cambio para apagar el atributo.
+  useEffect(() => {
+    const alCambiar = (): void =>
+      marcarPantalla(document.fullscreenElement === raizDeLaAplicacion())
+
+    document.addEventListener('fullscreenchange', alCambiar)
+
+    return () => document.removeEventListener('fullscreenchange', alCambiar)
+  }, [marcarPantalla])
+
+  /*
+    Al desmontar sin otro reproductor detrás —volver a la ficha, a la home— la
+    raíz se quedaría a pantalla completa mostrando otra pantalla. El atributo se
+    apaga siempre (el reproductor siguiente lo vuelve a encender en el mismo
+    commit) y se sale de la pantalla completa sólo si la ruta ya no es de
+    reproducción.
+  */
+  useEffect(() => {
+    const raiz = raizDeLaAplicacion()
+    if (raiz === null) return undefined
+
+    return () => {
+      delete raiz.dataset.pantalla
+
+      setTimeout(() => {
+        if (document.fullscreenElement !== raiz) return
+        if (sigueEnPantallaDeReproduccion()) return
+
+        void document.exitFullscreen?.()
+      }, 0)
+    }
+  }, [])
+
   const barra = usePlayerBarra({
     positionS: posicionActual,
     durationS: duracionActual,
@@ -829,6 +933,11 @@ export function Player(props: PlayerProps): ReactNode {
     </div>
   )
 
+  /*
+    A pantalla completa la hoja esconde el resto de la página y deja el
+    reproductor: el escenario y el `<video>` son los mismos nodos, así que la
+    reproducción sigue donde iba.
+  */
   return (
     <section className="player" data-tour={props.dataTour} data-extendido={extendido.extendido}>
       {/* El escenario: el video con sus capas dentro del marco, y los mandos.

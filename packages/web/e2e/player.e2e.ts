@@ -448,12 +448,19 @@ test.describe('el reproductor', () => {
       .poll(async () => await page.evaluate(() => document.fullscreenElement !== null))
       .toBe(true)
 
-    // La caja que se lleva la pantalla es el escenario, que contiene el marco
-    // **y** los mandos. El dibujo y el reparto son los del modo extendido: el
-    // video se queda el alto que sobra y los mandos se apoyan en el borde.
+    // La caja que se lleva la pantalla es la raíz de la aplicación, que no se
+    // desmonta al cambiar de episodio. Dentro van el escenario —marco y mandos—
+    // con el reparto del modo extendido: el video se queda el alto que sobra y
+    // los mandos se apoyan en el borde.
     expect(
-      await page.evaluate(() => document.fullscreenElement?.classList.contains('player__stage')),
-      'el escenario es el elemento a pantalla completa',
+      await page.evaluate(() => document.fullscreenElement?.id),
+      'la raíz es el elemento a pantalla completa',
+    ).toBe('root')
+    expect(
+      await page.evaluate(
+        () => document.fullscreenElement?.querySelector('.player__stage') !== null,
+      ),
+      'el escenario va dentro del elemento a pantalla completa',
     ).toBe(true)
     expect(
       await page.evaluate(
@@ -1645,6 +1652,61 @@ test.describe('la lista, el progreso y el siguiente', () => {
     await expect(tarjeta.getByRole('button', { name: 'Cancelar' })).toHaveCount(0)
     await expect(tarjeta.getByRole('link', { name: 'Reproducir ahora' })).toBeVisible()
     await expect(page).toHaveURL(/aurora-nocturna%233/)
+  })
+
+  /**
+   * La vista continua: el capítulo siguiente sin salir ni tocar nada.
+   *
+   * El salto automático remonta la pantalla del episodio, y con ella el escenario
+   * que estaba a pantalla completa: el navegador la perdía al desaparecer el
+   * elemento. Se mide lo que se ve: el episodio nuevo sigue a pantalla completa y
+   * ya está reproduciendo, sin un segundo gesto.
+   */
+  test('la vista continua mantiene la pantalla completa y arranca el siguiente', async ({
+    page,
+  }) => {
+    await entrar(page)
+    await page.goto('/watch/fixture/aurora-nocturna%233?anime=aurora-nocturna')
+
+    await expect(page.locator('.player__seek .player__range')).toBeEnabled({ timeout: 10_000 })
+
+    await page.getByRole('button', { name: 'Silenciar' }).click()
+    await page.getByRole('button', { name: 'Reproducir' }).click()
+
+    await page.getByRole('button', { name: 'Pantalla completa' }).click()
+    await expect
+      .poll(async () => await page.evaluate(() => document.fullscreenElement !== null))
+      .toBe(true)
+
+    // Se salta al final: lo que se mide es lo que pasa al terminar el capítulo.
+    await page.locator('video').evaluate((elemento: HTMLVideoElement) => {
+      elemento.currentTime = elemento.duration - 0.3
+    })
+
+    // La cuenta atrás son ocho segundos; el margen es para la carga del stream.
+    await expect(page).toHaveURL(/aurora-nocturna%234/, { timeout: 30_000 })
+
+    // La raíz sigue ocupando la pantalla y dentro está el escenario nuevo.
+    await expect
+      .poll(
+        async () =>
+          await page.evaluate(() => {
+            const raiz = document.fullscreenElement
+
+            return raiz?.id === 'root' && raiz.querySelector('.player__stage') !== null
+          }),
+        { timeout: 10_000 },
+      )
+      .toBe(true)
+
+    // Y el capítulo arranca solo: nadie ha pulsado «Reproducir» otra vez.
+    await expect
+      .poll(
+        async () =>
+          await page.locator('video').evaluate((elemento: HTMLVideoElement) => elemento.paused),
+        { timeout: 15_000 },
+      )
+      .toBe(false)
   })
 
   /**

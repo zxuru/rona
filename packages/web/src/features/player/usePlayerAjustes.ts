@@ -15,6 +15,7 @@
 
 import type { RefObject } from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { esPantallaDelReproductor } from './pantalla-completa'
 
 export interface AjustesDelReproductor {
   readonly menu: boolean
@@ -96,20 +97,26 @@ export function usePlayerAjustes(
 
   // La forma del mando de pantalla completa la decide el navegador: el mismo
   // gesto entra y sale, y también se sale con `Esc`, así que hay que escuchar el
-  // cambio o el dibujo se quedaría diciendo «entrar» dentro de la pantalla.
-  const [completa, setCompleta] = useState(false)
+  // cambio o el dibujo se quedaría diciendo «entrar» dentro de la pantalla. Al
+  // arrancar ya puede estar puesta —el salto automático de capítulo la conserva—,
+  // así que el estado inicial también se pregunta.
+  const [completa, setCompleta] = useState<boolean>(() =>
+    typeof document === 'undefined'
+      ? false
+      : esPantallaDelReproductor(document.fullscreenElement, escenario?.current ?? null),
+  )
 
   useEffect(() => {
-    // Se compara con el escenario y no con «hay algo a pantalla completa»: el
-    // reproductor la pide sobre su escenario —el marco y los mandos—, y el día
-    // que otro elemento de la página la pida, el mando no puede decir que el
-    // video está a pantalla completa. Sin escenario —otros montajes— vale la
-    // pregunta general.
+    // Se compara con el escenario y con el contenedor que lo aloja, y no con
+    // «hay algo a pantalla completa»: el día que otro elemento de la página la
+    // pida, el mando no puede decir que el video está a pantalla completa. El
+    // contenedor es quien la ocupa para poder sobrevivir al cambio de episodio.
+    // Sin escenario —otros montajes— vale la pregunta general.
     const alCambiar = (): void =>
       setCompleta(
         escenario === undefined
           ? document.fullscreenElement !== null
-          : document.fullscreenElement === escenario.current,
+          : esPantallaDelReproductor(document.fullscreenElement, escenario.current),
       )
 
     document.addEventListener('fullscreenchange', alCambiar)
