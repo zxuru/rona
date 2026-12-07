@@ -56,7 +56,7 @@ tauri-plugin-updater = "2"
 # no hay `PR_SET_PDEATHSIG`—: `guards.rs` crea un job con
 # `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` y mete al servidor dentro, así que el kernel
 # lo mata cuando el anfitrión muere y cierra sus handles (T232).
-windows-sys = { version = "0.61", features = [
+windows-sys = { version = "0.101", features = [
   "Win32_Foundation",
   "Win32_System_JobObjects",
   "Win32_System_Threading",
