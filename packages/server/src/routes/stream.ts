@@ -165,6 +165,7 @@ async function servePlaylist(
   ticket: string,
   url: string,
   signal: AbortSignal,
+  extensiones = false,
 ): Promise<Response> {
   let leida: Awaited<ReturnType<typeof readCapped>>
 
@@ -195,7 +196,20 @@ async function servePlaylist(
   let reescrita: ReturnType<typeof rewritePlaylist>
 
   try {
-    reescrita = rewritePlaylist(new TextDecoder().decode(leida.bytes), { ticket, baseUrl: url })
+    const texto = new TextDecoder().decode(leida.bytes)
+    // Los reproductores nativos con FFmpeg (Qt Multimedia) exigen extensión en
+    // las URIs de segmentos y sub-playlists. El cliente nativo pide la playlist
+    // con `?nativo=1`; el navegador sigue recibiendo las rutas sin extensión.
+    const esMaestro = texto.includes('#EXT-X-STREAM-INF')
+    reescrita = rewritePlaylist(texto, {
+      ticket,
+      baseUrl: url,
+      ...(extensiones
+        ? {
+            segPath: (t, i) => `/stream/${t}/seg/${i}${esMaestro ? '.m3u8' : '.ts'}`,
+          }
+        : {}),
+    })
   } catch (cause) {
     return Response.json(
       errorResponseSchema.parse({
@@ -297,7 +311,9 @@ function registerPlaylistChild(
     // tipa como opcional. Una cadena vacía no resuelve ningún ticket y acaba en
     // el mismo 404 que una que no existe.
     const ticket = c.req.param('ticket') ?? ''
-    const index = Number(c.req.param('index'))
+    const bruto = c.req.param('index') ?? ''
+    const conExtension = /\.(?:m3u8|ts)$/i.test(bruto)
+    const index = Number(bruto.replace(/\.(?:m3u8|ts)$/i, ''))
 
     if (!Number.isInteger(index) || index < 0) {
       return c.json(errorResponseSchema.parse({ error: 'ese índice no es válido' }), 404)
@@ -350,7 +366,14 @@ function registerPlaylistChild(
     if (respuesta.ok && isPlaylist(url, respuesta.headers.get('content-type') ?? undefined)) {
       const propio = options.container.tickets.issue({ url, headers: contents.headers })
 
-      return await servePlaylist(options, respuesta, propio, url, c.req.raw.signal)
+      return await servePlaylist(
+        options,
+        respuesta,
+        propio,
+        url,
+        c.req.raw.signal,
+        conExtension || c.req.query('nativo') === '1',
+      )
     }
 
     return respuesta
@@ -460,7 +483,14 @@ export function registerStreamRoutes(app: Hono, options: StreamRouteOptions): vo
       return respuesta
     }
 
-    return await servePlaylist(options, respuesta, ticket, contents.url, c.req.raw.signal)
+    return await servePlaylist(
+      options,
+      respuesta,
+      ticket,
+      contents.url,
+      c.req.raw.signal,
+      c.req.query('nativo') === '1',
+    )
   })
 
   registerPlaylistChild(app, options, '/stream/:ticket/seg/:index', (entrada) => entrada.uris)

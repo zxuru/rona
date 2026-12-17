@@ -1,0 +1,231 @@
+#include "servidor.h"
+
+#include <QCoreApplication>
+#include <QDir>
+#include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QNetworkReply>
+#include <QNetworkRequest>
+#include <QStandardPaths>
+#include <QUrl>
+
+namespace {
+constexpr int TIEMPO_ARRANQUE_MS = 45000;
+constexpr auto PREFIJO_BOOT = "RONA_BOOT ";
+}  // namespace
+
+Servidor::Servidor(QObject *parent) : QObject(parent) {
+    m_tiempo.setSingleShot(true);
+    m_tiempo.setInterval(TIEMPO_ARRANQUE_MS);
+    connect(&m_tiempo, &QTimer::timeout, this, &Servidor::alTiempoAgotado);
+}
+
+Servidor::~Servidor() {
+    detener();
+}
+
+void Servidor::cambiarEstado(const QString &nuevo, const QString &mensaje) {
+    m_estado = nuevo;
+    m_error = mensaje;
+    emit estadoCambiado();
+}
+
+QString Servidor::raizProyecto() const {
+    auto valida = [](const QString &ruta) {
+        return !ruta.isEmpty() && QFileInfo::exists(ruta + QStringLiteral("/packages/cli/src/index.ts"));
+    };
+
+    const QString porEntorno = qEnvironmentVariable("RONA_RAIZ");
+    if (valida(porEntorno)) return QDir::cleanPath(porEntorno);
+
+#ifdef RONA_RAIZ
+    const QString compilada = QString::fromUtf8(RONA_RAIZ);
+    if (valida(compilada)) return QDir::cleanPath(compilada);
+#endif
+
+    QDir dir(QCoreApplication::applicationDirPath());
+    for (int nivel = 0; nivel < 8; nivel++) {
+        if (valida(dir.absolutePath())) return dir.absolutePath();
+        if (!dir.cdUp()) break;
+    }
+
+    return {};
+}
+
+void Servidor::iniciar(const QString &urlExterna) {
+    if (m_estado == QLatin1String("listo") || m_estado == QLatin1String("iniciando")) return;
+
+    m_detenido = false;
+    m_error.clear();
+    m_canjeIniciado = false;
+
+    const QString porEntorno = qEnvironmentVariable("RONA_NATIVA_URL");
+    const QString url = !urlExterna.isEmpty() ? urlExterna : porEntorno;
+
+    cambiarEstado(QStringLiteral("iniciando"));
+
+    if (!url.isEmpty()) {
+        m_tiempo.start();
+        canjearUrl(url);
+        return;
+    }
+
+    const QString raiz = raizProyecto();
+    if (raiz.isEmpty()) {
+        fallar(QStringLiteral("No encuentro el servidor de RoNa. Define RONA_RAIZ o ejecuta desde el repositorio."));
+        return;
+    }
+
+    const QString bun = QStandardPaths::findExecutable(QStringLiteral("bun"));
+    if (bun.isEmpty()) {
+        fallar(QStringLiteral("No encuentro `bun` en el PATH. Instálalo para arrancar el servidor local."));
+        return;
+    }
+
+    m_proceso.setProgram(bun);
+    m_proceso.setArguments({QStringLiteral("run"), raiz + QStringLiteral("/packages/cli/src/index.ts"),
+                            QStringLiteral("--no-open")});
+    m_proceso.setWorkingDirectory(raiz);
+    m_proceso.setProcessChannelMode(QProcess::SeparateChannels);
+
+    connect(&m_proceso, &QProcess::readyReadStandardOutput, this, &Servidor::alLeerSalida);
+    connect(&m_proceso, &QProcess::readyReadStandardError, this, &Servidor::alLeerErrores);
+    connect(&m_proceso, &QProcess::finished, this, &Servidor::alTerminar);
+
+    m_tiempo.start();
+    m_proceso.start();
+
+    if (!m_proceso.waitForStarted(3000)) {
+        fallar(QStringLiteral("No se pudo lanzar el servidor local: %1").arg(m_proceso.errorString()));
+    }
+}
+
+void Servidor::detener() {
+    m_detenido = true;
+    m_tiempo.stop();
+
+    if (m_respuestaCanje) {
+        m_respuestaCanje->abort();
+        m_respuestaCanje->deleteLater();
+        m_respuestaCanje = nullptr;
+    }
+
+    if (m_proceso.state() == QProcess::NotRunning) return;
+
+    if (m_proceso.state() == QProcess::Running) {
+        // El CLI escucha `shutdown` por la entrada estándar para cerrar ordenado,
+        // también en Windows, donde no hay SIGTERM de verdad.
+        m_proceso.write("shutdown\n");
+        m_proceso.closeWriteChannel();
+        if (m_proceso.waitForFinished(4000)) return;
+        m_proceso.terminate();
+        if (m_proceso.waitForFinished(1500)) return;
+    }
+
+    m_proceso.kill();
+    m_proceso.waitForFinished(1500);
+}
+
+void Servidor::alLeerSalida() {
+    m_salidaPendiente += QString::fromUtf8(m_proceso.readAllStandardOutput());
+
+    int corte = -1;
+    while ((corte = m_salidaPendiente.indexOf(QLatin1Char('\n'))) != -1) {
+        QString linea = m_salidaPendiente.left(corte);
+        m_salidaPendiente.remove(0, corte + 1);
+        if (linea.endsWith(QLatin1Char('\r'))) linea.chop(1);
+
+        if (!linea.startsWith(QLatin1String(PREFIJO_BOOT))) continue;
+        if (m_canjeIniciado) continue;
+
+        const QByteArray json = linea.mid(static_cast<int>(qstrlen(PREFIJO_BOOT))).toUtf8();
+        const QJsonDocument documento = QJsonDocument::fromJson(json);
+        const QString url = documento.object().value(QStringLiteral("url")).toString();
+        if (url.isEmpty()) continue;
+
+        m_canjeIniciado = true;
+        canjearUrl(url);
+    }
+}
+
+void Servidor::alLeerErrores() {
+    m_errores += QString::fromUtf8(m_proceso.readAllStandardError());
+    if (m_errores.size() > 4000) m_errores = m_errores.right(2000);
+}
+
+void Servidor::alTerminar(int codigo, QProcess::ExitStatus estado) {
+    if (m_detenido || m_estado == QLatin1String("listo")) return;
+
+    const QString detalle = m_errores.trimmed().split(QLatin1Char('\n')).last().trimmed();
+    fallar(detalle.isEmpty()
+               ? QStringLiteral("El servidor se cerró antes de arrancar (código %1).").arg(codigo)
+               : QStringLiteral("El servidor se cerró antes de arrancar: %1").arg(detalle));
+    Q_UNUSED(estado);
+}
+
+void Servidor::alTiempoAgotado() {
+    if (m_estado == QLatin1String("listo") || m_detenido) return;
+    fallar(QStringLiteral("El servidor tardó demasiado en arrancar."));
+}
+
+void Servidor::fallar(const QString &mensaje) {
+    if (m_estado == QLatin1String("error")) return;
+    m_tiempo.stop();
+    cambiarEstado(QStringLiteral("error"), mensaje);
+}
+
+void Servidor::canjearUrl(const QString &url) {
+    const QUrl destino(url);
+    if (!destino.isValid() || destino.host().isEmpty()) {
+        fallar(QStringLiteral("La dirección del servidor no es válida."));
+        return;
+    }
+
+    QNetworkRequest peticion(destino);
+    // Sin seguir la redirección: la cookie de sesión llega en el 302 del canje.
+    peticion.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
+                          QNetworkRequest::ManualRedirectPolicy);
+    peticion.setTransferTimeout(10000);
+
+    m_respuestaCanje = m_red.get(peticion);
+
+    connect(m_respuestaCanje, &QNetworkReply::finished, this, [this, destino]() {
+        if (!m_respuestaCanje) return;
+
+        QNetworkReply *respuesta = m_respuestaCanje;
+        m_respuestaCanje = nullptr;
+
+        const int status = respuesta->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const QList<QNetworkReply::RawHeaderPair> cabeceras = respuesta->rawHeaderPairs();
+        respuesta->deleteLater();
+
+        if (m_detenido) return;
+
+        QString cookie;
+        for (const auto &par : cabeceras) {
+            if (par.first.compare("set-cookie", Qt::CaseInsensitive) != 0) continue;
+            const QString valor = QString::fromLatin1(par.second);
+            const QString primera = valor.section(QLatin1Char(';'), 0, 0).trimmed();
+            if (primera.startsWith(QStringLiteral("nn_session="))) {
+                cookie = primera;
+                break;
+            }
+        }
+
+        if (cookie.isEmpty()) {
+            if (status == 401) {
+                fallar(QStringLiteral("El enlace de arranque ya no es válido. Reinicia la aplicación."));
+            } else {
+                fallar(QStringLiteral("El servidor no devolvió una sesión (HTTP %1).").arg(status));
+            }
+            return;
+        }
+
+        m_baseUrl = destino.scheme() + QStringLiteral("://") + destino.authority();
+        m_cookie = cookie;
+        m_tiempo.stop();
+        cambiarEstado(QStringLiteral("listo"));
+        emit listo();
+    });
+}

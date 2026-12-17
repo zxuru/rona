@@ -102,6 +102,9 @@ skills-lock.json
 !.agents/skills/frontend-rona/
 !.agents/skills/tablero-kanban/
 
+# Compilación del cliente nativo (Qt/CMake)
+nativo/build/
+
 # Editores y sistema operativo
 .vscode/
 .idea/

@@ -699,6 +699,51 @@ describe('la reescritura de la playlist', () => {
     )
   })
 
+  test('con nativo=1 los segmentos llevan extensión para FFmpeg', async () => {
+    await conApp(
+      async ({ pedir, upstream }) => {
+        const ticket = await ticketDePlaylist(pedir)
+        const respuesta = await pedir(`${ticket}?nativo=1`, { headers: GOOD })
+        const texto = await respuesta.text()
+
+        expect(respuesta.status).toBe(200)
+        expect(texto).toContain(`${ticket}/seg/0.ts`)
+        expect(texto).toContain(`${ticket}/seg/1.ts`)
+        expect(texto).not.toContain(`${ticket}/seg/0\n`)
+
+        // La ruta con extensión también resuelve el segmento real.
+        const antes = upstream.llamadas
+        const segmento = await pedir(`${ticket}/seg/1.ts`, { headers: GOOD })
+        expect(segmento.status).toBe(206)
+        expect((await segmento.arrayBuffer()).byteLength).toBe(1024)
+        expect(upstream.llamadas).toBe(antes + 1)
+      },
+      { cuerpo: PLAYLIST },
+    )
+  })
+
+  test('en una playlist maestra, las sub-playlists llevan .m3u8', async () => {
+    const MAESTRA = [
+      '#EXTM3U',
+      '#EXT-X-STREAM-INF:BANDWIDTH=1400000,RESOLUTION=1280x720',
+      '720/index.m3u8',
+      '',
+    ].join('\n')
+
+    await conApp(
+      async ({ pedir }) => {
+        const ticket = await ticketDePlaylist(pedir)
+        const respuesta = await pedir(`${ticket}?nativo=1`, { headers: GOOD })
+        const maestra = await respuesta.text()
+
+        expect(respuesta.status).toBe(200)
+        expect(maestra).toContain(`${ticket}/seg/0.m3u8`)
+        expect(maestra).not.toContain(`${ticket}/seg/0.ts`)
+      },
+      { cuerpo: MAESTRA },
+    )
+  })
+
   test('el segmento sale del índice ya resuelto, no de la URL del upstream', async () => {
     await conApp(
       async ({ pedir, upstream }) => {

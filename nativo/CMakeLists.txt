@@ -1,0 +1,68 @@
+cmake_minimum_required(VERSION 3.21)
+
+project(rona-nativa VERSION 0.15.2 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_AUTOMOC ON)
+
+find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2 Multimedia Network)
+
+qt_standard_project_setup(REQUIRES 6.8)
+
+qt_add_executable(rona-nativa
+  src/main.cpp
+  src/servidor.cpp
+  src/servidor.h
+  src/api.cpp
+  src/api.h
+)
+
+target_compile_definitions(rona-nativa PRIVATE
+  RONA_RAIZ="${CMAKE_CURRENT_SOURCE_DIR}/.."
+)
+
+qt_add_resources(rona-nativa "qml"
+  PREFIX "/"
+  FILES
+    qml/Main.qml
+    qml/tema.js
+    qml/componentes/Boton.qml
+    qml/componentes/Pieza.qml
+    qml/componentes/Fila.qml
+    qml/paginas/Inicio.qml
+    qml/paginas/Buscar.qml
+    qml/paginas/Ficha.qml
+    qml/paginas/Reproductor.qml
+    qml/paginas/Ajustes.qml
+)
+
+target_link_libraries(rona-nativa PRIVATE
+  Qt6::Quick
+  Qt6::QuickControls2
+  Qt6::Multimedia
+  Qt6::Network
+)
+
+install(TARGETS rona-nativa RUNTIME DESTINATION bin)
+
+option(RONA_PRUEBAS_NATIVAS "Construir la prueba de integración del cliente nativo" ON)
+if(RONA_PRUEBAS_NATIVAS)
+  find_package(Qt6 6.8 QUIET COMPONENTS Test)
+  if(Qt6Test_FOUND)
+    enable_testing()
+    qt_add_executable(prueba-integracion
+      pruebas/integracion.cpp
+      src/servidor.cpp
+      src/servidor.h
+      src/api.cpp
+      src/api.h
+    )
+    target_include_directories(prueba-integracion PRIVATE src)
+    target_compile_definitions(prueba-integracion PRIVATE
+      RONA_RAIZ="${CMAKE_CURRENT_SOURCE_DIR}/.."
+    )
+    target_link_libraries(prueba-integracion PRIVATE Qt6::Test Qt6::Network)
+    add_test(NAME integracion-nativa COMMAND prueba-integracion)
+  endif()
+endif()
