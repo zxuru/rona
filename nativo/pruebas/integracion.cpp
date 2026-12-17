@@ -12,6 +12,7 @@
 #include <QBuffer>
 #include <QColor>
 #include <QCoreApplication>
+#include <QDir>
 #include <QHash>
 #include <QHostAddress>
 #include <QImage>
@@ -21,6 +22,7 @@
 #include <QSignalSpy>
 #include <QTcpServer>
 #include <QTcpSocket>
+#include <QTemporaryDir>
 #include <QTest>
 #include <QVariantList>
 #include <QVariantMap>
@@ -145,6 +147,27 @@ private:
     QSet<QTcpSocket *> m_respondidas;
     QStringList m_cookies;
 };
+
+bool contieneRef(const QVariantList &items, const QVariantMap &ref) {
+    for (const QVariant &valor : items) {
+        const QVariantMap item = valor.toMap();
+        const QVariantMap r = item.value(QStringLiteral("ref")).toMap();
+        if (r.value(QStringLiteral("providerId")).toString()
+                == ref.value(QStringLiteral("providerId")).toString()
+            && r.value(QStringLiteral("value")).toString()
+                == ref.value(QStringLiteral("value")).toString()) {
+            return true;
+        }
+    }
+    return false;
+}
+
+QVariantMap refDe(const QString &proveedor, const QString &valor) {
+    QVariantMap ref;
+    ref.insert(QStringLiteral("providerId"), proveedor);
+    ref.insert(QStringLiteral("value"), valor);
+    return ref;
+}
 
 class IntegracionNativa : public QObject {
     Q_OBJECT
@@ -450,11 +473,471 @@ private slots:
         QVERIFY(iniciado.takeFirst().at(0).toLongLong() > 0);
     }
 
+    void favoritosQuieroVerYVistoSeMarcanYDesmarcan() {
+        QSignalSpy ficha(&m_api, &Api::fichaLista);
+        m_api.cargarFicha(QStringLiteral("fixture"), QStringLiteral("aurora-nocturna"));
+        QTRY_VERIFY_WITH_TIMEOUT(ficha.count() > 0, 15000);
+
+        const QVariantMap ref = refDe(QStringLiteral("fixture"), QStringLiteral("aurora-nocturna"));
+        QCOMPARE(Api::claveDeRef(ref), QStringLiteral("fixture") + QChar(0x1f)
+                                           + QStringLiteral("aurora-nocturna"));
+
+        // Cada marca: POST con `ref` y `value`, 204 y la lista real releída.
+        {
+            QSignalSpy aplicada(&m_api, &Api::marcaAplicada);
+            QSignalSpy fallida(&m_api, &Api::marcaFallida);
+            QSignalSpy lista(&m_api, &Api::favoritosListos);
+            m_api.marcarFavorito(ref, true);
+            QTRY_VERIFY_WITH_TIMEOUT(!aplicada.isEmpty() || !fallida.isEmpty(), 10000);
+            QVERIFY2(fallida.isEmpty(), fallida.isEmpty() ? "" : qPrintable(fallida.takeFirst().at(3).toString()));
+            const QList<QVariant> aviso = aplicada.takeFirst();
+            QCOMPARE(aviso.at(0).toString(), QStringLiteral("favorito"));
+            QCOMPARE(aviso.at(1).toString(), Api::claveDeRef(ref));
+            QCOMPARE(aviso.at(2).toBool(), true);
+            QTRY_VERIFY_WITH_TIMEOUT(!lista.isEmpty(), 10000);
+            QVERIFY(contieneRef(lista.takeLast().at(0).toList(), ref));
+        }
+        {
+            QSignalSpy aplicada(&m_api, &Api::marcaAplicada);
+            QSignalSpy fallida(&m_api, &Api::marcaFallida);
+            QSignalSpy lista(&m_api, &Api::quieroVerListos);
+            m_api.marcarQuieroVer(ref, true);
+            QTRY_VERIFY_WITH_TIMEOUT(!aplicada.isEmpty() || !fallida.isEmpty(), 10000);
+            QVERIFY2(fallida.isEmpty(), "marcar «Quiero ver» falló");
+            QCOMPARE(aplicada.takeFirst().at(0).toString(), QStringLiteral("quieroVer"));
+            QTRY_VERIFY_WITH_TIMEOUT(!lista.isEmpty(), 10000);
+            QVERIFY(contieneRef(lista.takeLast().at(0).toList(), ref));
+
+            QSignalSpy aplicadaBaja(&m_api, &Api::marcaAplicada);
+            QSignalSpy fallidaBaja(&m_api, &Api::marcaFallida);
+            QSignalSpy listaBaja(&m_api, &Api::quieroVerListos);
+            m_api.marcarQuieroVer(ref, false);
+            QTRY_VERIFY_WITH_TIMEOUT(!aplicadaBaja.isEmpty() || !fallidaBaja.isEmpty(), 10000);
+            QVERIFY2(fallidaBaja.isEmpty(), "quitar «Quiero ver» falló");
+            QCOMPARE(aplicadaBaja.takeFirst().at(2).toBool(), false);
+            QTRY_VERIFY_WITH_TIMEOUT(!listaBaja.isEmpty(), 10000);
+            QVERIFY(!contieneRef(listaBaja.takeLast().at(0).toList(), ref));
+        }
+        {
+            QSignalSpy aplicada(&m_api, &Api::marcaAplicada);
+            QSignalSpy fallida(&m_api, &Api::marcaFallida);
+            QSignalSpy lista(&m_api, &Api::vistosListos);
+            m_api.marcarVisto(ref, true);
+            QTRY_VERIFY_WITH_TIMEOUT(!aplicada.isEmpty() || !fallida.isEmpty(), 10000);
+            QVERIFY2(fallida.isEmpty(), "marcar como visto falló");
+            QCOMPARE(aplicada.takeFirst().at(0).toString(), QStringLiteral("visto"));
+            QTRY_VERIFY_WITH_TIMEOUT(!lista.isEmpty(), 10000);
+            QVERIFY(contieneRef(lista.takeLast().at(0).toList(), ref));
+
+            QSignalSpy aplicadaBaja(&m_api, &Api::marcaAplicada);
+            QSignalSpy fallidaBaja(&m_api, &Api::marcaFallida);
+            QSignalSpy listaBaja(&m_api, &Api::vistosListos);
+            m_api.marcarVisto(ref, false);
+            QTRY_VERIFY_WITH_TIMEOUT(!aplicadaBaja.isEmpty() || !fallidaBaja.isEmpty(), 10000);
+            QVERIFY2(fallidaBaja.isEmpty(), "quitar de vistos falló");
+            QTRY_VERIFY_WITH_TIMEOUT(!listaBaja.isEmpty(), 10000);
+            QVERIFY(!contieneRef(listaBaja.takeLast().at(0).toList(), ref));
+        }
+        {
+            // Quitar el favorito y comprobar que la lista real ya no lo trae.
+            QSignalSpy aplicada(&m_api, &Api::marcaAplicada);
+            QSignalSpy fallida(&m_api, &Api::marcaFallida);
+            QSignalSpy lista(&m_api, &Api::favoritosListos);
+            m_api.marcarFavorito(ref, false);
+            QTRY_VERIFY_WITH_TIMEOUT(!aplicada.isEmpty() || !fallida.isEmpty(), 10000);
+            QVERIFY2(fallida.isEmpty(), "quitar el favorito falló");
+            QTRY_VERIFY_WITH_TIMEOUT(!lista.isEmpty(), 10000);
+            QVERIFY(!contieneRef(lista.takeLast().at(0).toList(), ref));
+        }
+        {
+            // Un título que no está en la base es un 404 limpio, no un éxito fingido.
+            const QVariantMap inexistente = refDe(QStringLiteral("fixture"), QStringLiteral("no-existe"));
+            QSignalSpy fallida(&m_api, &Api::marcaFallida);
+            QSignalSpy error(&m_api, &Api::error);
+            m_api.marcarFavorito(inexistente, true);
+            QTRY_VERIFY_WITH_TIMEOUT(!fallida.isEmpty() && !error.isEmpty(), 10000);
+            const QList<QVariant> aviso = fallida.takeFirst();
+            QCOMPARE(aviso.at(0).toString(), QStringLiteral("favorito"));
+            QCOMPARE(aviso.at(1).toString(), Api::claveDeRef(inexistente));
+            QVERIFY(!aviso.at(3).toString().isEmpty());
+            QVERIFY(!error.takeFirst().at(0).toString().isEmpty());
+        }
+    }
+
+    void marcarVistoOcultaDeContinuarYQuitarDelHistorialLoBorra() {
+        QSignalSpy ficha(&m_api, &Api::fichaLista);
+        m_api.cargarFicha(QStringLiteral("prueba"), QStringLiteral("titulo-prueba"));
+        QTRY_VERIFY_WITH_TIMEOUT(ficha.count() > 0, 15000);
+
+        const QVariantMap anime = refDe(QStringLiteral("prueba"), QStringLiteral("titulo-prueba"));
+        const QVariantMap episodio = refDe(QStringLiteral("prueba"), QStringLiteral("titulo-prueba#1"));
+
+        QSignalSpy iniciado(&m_api, &Api::watchIniciado);
+        m_api.iniciarWatch(anime, episodio, QStringLiteral("sub"), 0);
+        QTRY_VERIFY_WITH_TIMEOUT(iniciado.count() > 0, 10000);
+        const qint64 watchId = iniciado.takeFirst().at(0).toLongLong();
+        QVERIFY(watchId > 0);
+        // El PATCH no tiene señal de vuelta: se espera a que «continuar viendo»
+        // lo refleje, que además prueba que el avance llegó al servidor.
+        m_api.actualizarWatch(watchId, 300, 1440);
+        QVERIFY(!esperarEnContinuar(QStringLiteral("prueba"), QStringLiteral("titulo-prueba#1"), 30).isEmpty());
+
+        // Marcar el título como visto lo saca de «continuar viendo» sin borrar el historial.
+        {
+            QSignalSpy aplicada(&m_api, &Api::marcaAplicada);
+            QSignalSpy fallida(&m_api, &Api::marcaFallida);
+            m_api.marcarVisto(anime, true);
+            QTRY_VERIFY_WITH_TIMEOUT(!aplicada.isEmpty() || !fallida.isEmpty(), 10000);
+            QVERIFY(fallida.isEmpty());
+        }
+        QVERIFY2(esperarEnContinuar(QStringLiteral("prueba"), QStringLiteral("titulo-prueba#1"), 3).isEmpty(),
+                 "un título marcado como visto sigue en «continuar viendo»");
+
+        // Desmarcarlo lo devuelve: el historial seguía ahí.
+        {
+            QSignalSpy aplicada(&m_api, &Api::marcaAplicada);
+            QSignalSpy fallida(&m_api, &Api::marcaFallida);
+            m_api.marcarVisto(anime, false);
+            QTRY_VERIFY_WITH_TIMEOUT(!aplicada.isEmpty() || !fallida.isEmpty(), 10000);
+            QVERIFY(fallida.isEmpty());
+        }
+        QVERIFY(!esperarEnContinuar(QStringLiteral("prueba"), QStringLiteral("titulo-prueba#1"), 10).isEmpty());
+
+        // Baja del historial por referencia del episodio: 204 y desaparece de la fila.
+        {
+            QSignalSpy quitado(&m_api, &Api::historialQuitado);
+            QSignalSpy fallido(&m_api, &Api::historialFallido);
+            m_api.quitarDelHistorial(episodio);
+            QTRY_VERIFY_WITH_TIMEOUT(!quitado.isEmpty() || !fallido.isEmpty(), 10000);
+            QVERIFY2(fallido.isEmpty(), fallido.isEmpty() ? "" : qPrintable(fallido.takeFirst().at(1).toString()));
+            QCOMPARE(quitado.takeFirst().at(0).toString(), Api::claveDeRef(episodio));
+        }
+        QVERIFY2(esperarEnContinuar(QStringLiteral("prueba"), QStringLiteral("titulo-prueba#1"), 2).isEmpty(),
+                 "el episodio sigue en «continuar viendo» después de quitarlo del historial");
+
+        // Repetir la baja es un 404 claro, no un éxito silencioso.
+        {
+            QSignalSpy quitado(&m_api, &Api::historialQuitado);
+            QSignalSpy fallido(&m_api, &Api::historialFallido);
+            QSignalSpy error(&m_api, &Api::error);
+            m_api.quitarDelHistorial(episodio);
+            QTRY_VERIFY_WITH_TIMEOUT(!quitado.isEmpty() || !fallido.isEmpty(), 10000);
+            QVERIFY(quitado.isEmpty());
+            const QList<QVariant> aviso = fallido.takeFirst();
+            QCOMPARE(aviso.at(0).toString(), Api::claveDeRef(episodio));
+            QVERIFY(!aviso.at(1).toString().isEmpty());
+            QVERIFY(!error.isEmpty());
+        }
+    }
+
+    void descargasSeCreanPausanReanudanResumenEspacioYEliminan() {
+        const QVariantMap anime = refDe(QStringLiteral("prueba"), QStringLiteral("titulo-prueba"));
+        const QVariantMap episodio = refDe(QStringLiteral("prueba"), QStringLiteral("titulo-prueba#65"));
+
+        QSignalSpy creada(&m_api, &Api::descargaCreada);
+        QSignalSpy fallo(&m_api, &Api::descargaFallida);
+        m_api.crearDescarga(anime, episodio, QStringLiteral("sub"));
+        QTRY_VERIFY_WITH_TIMEOUT(!creada.isEmpty() || !fallo.isEmpty(), 15000);
+        QVERIFY2(fallo.isEmpty(), fallo.isEmpty() ? "" : qPrintable(fallo.takeFirst().at(0).toString()));
+        const qint64 id = creada.takeFirst().at(0).toLongLong();
+        QVERIFY(id > 0);
+
+        // La cola real procesa la fila. El upstream de prueba está en loopback y
+        // el motor de descargas aplica su guard SSRF sin la excepción del proxy,
+        // así que la fila acaba en `failed` con el motivo escrito por el motor.
+        // No se finge una descarga completa ni una pausa a mitad de bajada.
+        const QVariantMap fallida = esperarItemDescarga(id, QStringLiteral("failed"), 400);
+        QVERIFY2(!fallida.isEmpty(), "la descarga no llegó a quedar en failed");
+        QCOMPARE(fallida.value(QStringLiteral("title")).toString(), QStringLiteral("Título de prueba"));
+        QCOMPARE(fallida.value(QStringLiteral("episodeLabel")).toString(),
+                 QStringLiteral("titulo-prueba#65"));
+        QCOMPARE(fallida.value(QStringLiteral("mode")).toString(), QStringLiteral("sub"));
+        QVERIFY2(!fallida.value(QStringLiteral("error")).toString().isEmpty(),
+                 "la fila fallida no dice el motivo");
+        QVERIFY2(fallida.value(QStringLiteral("error")).toString().contains(QStringLiteral("loopback")),
+                 qPrintable(fallida.value(QStringLiteral("error")).toString()));
+
+        // Pausar una fila ya terminada/fallida es 204 sin cambiarla (contrato de
+        // la cola). Una pausa en mitad de una bajada real no se puede verificar
+        // aquí porque el motor no sale a loopback.
+        QSignalSpy cambios(&m_api, &Api::descargasCambiadas);
+        QSignalSpy fallos(&m_api, &Api::descargaFallida);
+        QSignalSpy errores(&m_api, &Api::error);
+        m_api.pausarDescarga(id);
+        QTRY_VERIFY_WITH_TIMEOUT(!cambios.isEmpty() || !fallos.isEmpty(), 10000);
+        QVERIFY2(fallos.isEmpty() && errores.isEmpty(), "pausar devolvió error");
+        const QVariantMap trasPausa = esperarItemDescarga(id, QStringLiteral("failed"), 20);
+        QVERIFY2(!trasPausa.isEmpty(), "la fila desapareció al pausarla");
+
+        // Reanudar una fallida la reencola: vuelve a fallar tras pasar por la cola.
+        cambios.clear();
+        fallos.clear();
+        errores.clear();
+        m_api.reanudarDescarga(id);
+        QTRY_VERIFY_WITH_TIMEOUT(!cambios.isEmpty() || !fallos.isEmpty(), 10000);
+        QVERIFY2(fallos.isEmpty() && errores.isEmpty(), "reanudar devolvió error");
+        const QVariantMap reintentada = esperarItemDescarga(id, QStringLiteral("failed"), 400);
+        QVERIFY2(!reintentada.isEmpty(), "la descarga reanudada no volvió a quedar en failed");
+
+        // Espacio real en la carpeta de descargas.
+        QSignalSpy espacio(&m_api, &Api::espacioDescargasListo);
+        m_api.cargarEspacioDescargas();
+        QVERIFY(espacio.wait(10000));
+        const QVariantMap datosEspacio = espacio.takeLast().at(0).toMap();
+        QVERIFY(!datosEspacio.value(QStringLiteral("path")).toString().isEmpty());
+        QVERIFY(datosEspacio.value(QStringLiteral("freeBytes")).toLongLong() > 0);
+        QVERIFY(datosEspacio.value(QStringLiteral("totalBytes")).toLongLong()
+                >= datosEspacio.value(QStringLiteral("freeBytes")).toLongLong());
+        QCOMPARE(datosEspacio.value(QStringLiteral("downloadsBytes")).toLongLong(), 0LL);
+
+        // Quitar la descarga: 204 y desaparece de la lista.
+        cambios.clear();
+        fallos.clear();
+        errores.clear();
+        m_api.eliminarDescarga(id);
+        QTRY_VERIFY_WITH_TIMEOUT(!cambios.isEmpty() || !fallos.isEmpty(), 10000);
+        QVERIFY2(fallos.isEmpty() && errores.isEmpty(), "quitar la descarga falló");
+        QVERIFY2(!existeDescarga(id, 50), "la descarga quitada sigue en la lista");
+
+        // Operaciones sobre algo que no existe: error visible, nunca 204 fingido.
+        fallos.clear();
+        errores.clear();
+        m_api.pausarDescarga(999999);
+        QTRY_VERIFY_WITH_TIMEOUT(!fallos.isEmpty() && !errores.isEmpty(), 10000);
+        QVERIFY(!fallos.takeFirst().at(0).toString().isEmpty());
+        errores.clear();
+        fallos.clear();
+        m_api.crearDescarga(refDe(QStringLiteral("inexistente"), QStringLiteral("x")),
+                            refDe(QStringLiteral("inexistente"), QStringLiteral("x#1")),
+                            QStringLiteral("sub"));
+        QTRY_VERIFY_WITH_TIMEOUT(!fallos.isEmpty() && !errores.isEmpty(), 10000);
+        QVERIFY(!errores.takeFirst().at(0).toString().isEmpty());
+    }
+
+    void ajustesSeLeenYSeParcheanContraElContratoReal() {
+        QSignalSpy lista(&m_api, &Api::ajustesListos);
+        m_api.cargarAjustes();
+        QVERIFY(lista.wait(10000));
+        const QVariantMap inicial = lista.takeLast().at(0).toMap();
+        QCOMPARE(inicial.value(QStringLiteral("language")).toString(), QStringLiteral("es"));
+        QCOMPARE(inicial.value(QStringLiteral("theme")).toString(), QStringLiteral("system"));
+        QCOMPARE(inicial.value(QStringLiteral("autoSpeedPriority")).toBool(), true);
+        QCOMPARE(inicial.value(QStringLiteral("locked")).toBool(), false);
+        QCOMPARE(inicial.value(QStringLiteral("adultContent")).toBool(), false);
+        QVERIFY(inicial.value(QStringLiteral("providerPriority")).toList().isEmpty());
+        QVERIFY(inicial.value(QStringLiteral("disabledProviders")).toList().isEmpty());
+        QVERIFY(!inicial.value(QStringLiteral("paths")).toMap().value(QStringLiteral("data")).toString().isEmpty());
+        QStringList proveedores;
+        for (const QVariant &valor : inicial.value(QStringLiteral("providers")).toList()) {
+            const QVariantMap proveedor = valor.toMap();
+            if (proveedor.value(QStringLiteral("status")).toString() == QLatin1String("active")) {
+                proveedores << proveedor.value(QStringLiteral("id")).toString();
+            }
+        }
+        QVERIFY2(proveedores.contains(QStringLiteral("fixture"))
+                     && proveedores.contains(QStringLiteral("prueba")),
+                 qPrintable(proveedores.join(", ")));
+
+        // Cada PATCH devuelve 204 y el cliente relee los ajustes reales del servidor.
+        auto parchear = [this, &lista](const QVariantMap &cambios) -> QVariantMap {
+            QSignalSpy aplicados(&m_api, &Api::ajustesActualizados);
+            QSignalSpy fallos(&m_api, &Api::ajustesFallidos);
+            lista.clear();
+            m_api.actualizarAjustes(cambios);
+            for (int i = 0; i < 300 && aplicados.isEmpty() && fallos.isEmpty(); ++i) QTest::qWait(20);
+            if (aplicados.isEmpty()) return {};
+            for (int i = 0; i < 300 && lista.isEmpty(); ++i) QTest::qWait(20);
+            return lista.isEmpty() ? QVariantMap() : lista.takeLast().at(0).toMap();
+        };
+
+        QVariantMap tema = parchear({{QStringLiteral("theme"), QStringLiteral("light")}});
+        QCOMPARE(tema.value(QStringLiteral("theme")).toString(), QStringLiteral("light"));
+        QCOMPARE(tema.value(QStringLiteral("language")).toString(), QStringLiteral("es"));
+        QVariantMap idioma = parchear({{QStringLiteral("language"), QStringLiteral("en")}});
+        QCOMPARE(idioma.value(QStringLiteral("language")).toString(), QStringLiteral("en"));
+        QCOMPARE(idioma.value(QStringLiteral("theme")).toString(), QStringLiteral("light"));
+        QVariantMap sistema = parchear({{QStringLiteral("theme"), QStringLiteral("system")},
+                                        {QStringLiteral("language"), QStringLiteral("es")}});
+        QCOMPARE(sistema.value(QStringLiteral("theme")).toString(), QStringLiteral("system"));
+        QCOMPARE(sistema.value(QStringLiteral("language")).toString(), QStringLiteral("es"));
+
+        QVariantMap manual = parchear({{QStringLiteral("autoSpeedPriority"), false},
+                                       {QStringLiteral("providerPriority"),
+                                        QStringList({QStringLiteral("prueba"), QStringLiteral("fixture")})}});
+        QCOMPARE(manual.value(QStringLiteral("autoSpeedPriority")).toBool(), false);
+        QCOMPARE(manual.value(QStringLiteral("providerPriority")).toStringList(),
+                 QStringList({QStringLiteral("prueba"), QStringLiteral("fixture")}));
+        QVariantMap automatico = parchear({{QStringLiteral("autoSpeedPriority"), true}});
+        QCOMPARE(automatico.value(QStringLiteral("autoSpeedPriority")).toBool(), true);
+        // El orden manual se conserva aunque mande la velocidad.
+        QCOMPARE(automatico.value(QStringLiteral("providerPriority")).toStringList(),
+                 QStringList({QStringLiteral("prueba"), QStringLiteral("fixture")}));
+
+        QVariantMap adultos = parchear({{QStringLiteral("adultContent"), true}});
+        QCOMPARE(adultos.value(QStringLiteral("adultContent")).toBool(), true);
+        adultos = parchear({{QStringLiteral("adultContent"), false}});
+        QCOMPARE(adultos.value(QStringLiteral("adultContent")).toBool(), false);
+
+        QVariantMap apagado = parchear({{QStringLiteral("disabledProviders"),
+                                         QStringList({QStringLiteral("prueba")})}});
+        QCOMPARE(apagado.value(QStringLiteral("disabledProviders")).toStringList(),
+                 QStringList({QStringLiteral("prueba")}));
+        // El proveedor apagado sigue en la lista de Ajustes, pero ya no en los activos.
+        bool pruebaApagado = false;
+        for (const QVariant &valor : apagado.value(QStringLiteral("providers")).toList()) {
+            const QVariantMap proveedor = valor.toMap();
+            if (proveedor.value(QStringLiteral("id")).toString() == QLatin1String("prueba")
+                && proveedor.value(QStringLiteral("status")).toString() == QLatin1String("active")) {
+                pruebaApagado = true;
+            }
+        }
+        QVERIFY2(pruebaApagado, "el proveedor apagado desapareció de la lista de Ajustes en vez de quedar desactivado");
+        QVariantMap encendido = parchear({{QStringLiteral("disabledProviders"), QStringList()}});
+        QVERIFY(encendido.value(QStringLiteral("disabledProviders")).toList().isEmpty());
+
+        // `locked` no es un ajuste de usuario: el PATCH lo rechaza y no cambia nada.
+        {
+            QSignalSpy fallos(&m_api, &Api::ajustesFallidos);
+            QSignalSpy errores(&m_api, &Api::error);
+            m_api.actualizarAjustes({{QStringLiteral("locked"), true}});
+            QTRY_VERIFY_WITH_TIMEOUT(!fallos.isEmpty() && !errores.isEmpty(), 10000);
+            QVERIFY(!fallos.takeFirst().at(0).toString().isEmpty());
+            errores.clear();
+        }
+        {
+            QSignalSpy fallos(&m_api, &Api::ajustesFallidos);
+            m_api.actualizarAjustes({});
+            QTRY_VERIFY_WITH_TIMEOUT(!fallos.isEmpty(), 5000);
+        }
+        QVariantMap final = parchear({{QStringLiteral("providerPriority"), QStringList()}});
+        QVERIFY(final.value(QStringLiteral("providerPriority")).toList().isEmpty());
+        QCOMPARE(final.value(QStringLiteral("locked")).toBool(), false);
+    }
+
+    void servidorBloqueadoExponeElModoYNoDejaCambiarlo() {
+        // Segundo servidor real, aislado y con RONA_LOCKED=1: el modo restringido
+        // lo fija el arranque del servidor, no lo activa el cliente.
+        const QByteArray configPrevia = qgetenv("RONA_CONFIG_DIR");
+        const QByteArray dataPrevia = qgetenv("RONA_DATA_DIR");
+        const QByteArray cachePrevia = qgetenv("RONA_CACHE_DIR");
+        const QByteArray urlPrevia = qgetenv("RONA_NATIVA_URL");
+        const QByteArray bloqueoPrevio = qgetenv("RONA_LOCKED");
+        const bool habiaBloqueo = qEnvironmentVariableIsSet("RONA_LOCKED");
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        QVERIFY(QDir().mkpath(dir.path() + QStringLiteral("/config/providers")));
+        QVERIFY(QDir().mkpath(dir.path() + QStringLiteral("/data")));
+        qputenv("RONA_CONFIG_DIR", (dir.path() + QStringLiteral("/config")).toUtf8());
+        qputenv("RONA_DATA_DIR", (dir.path() + QStringLiteral("/data")).toUtf8());
+        qputenv("RONA_CACHE_DIR", (dir.path() + QStringLiteral("/cache")).toUtf8());
+        qputenv("RONA_LOCKED", "1");
+        qunsetenv("RONA_NATIVA_URL");
+
+        auto restaurarEntorno = [&]() {
+            auto volver = [](const char *clave, const QByteArray &valor, bool existia) {
+                if (existia) qputenv(clave, valor);
+                else qunsetenv(clave);
+            };
+            volver("RONA_CONFIG_DIR", configPrevia, !configPrevia.isEmpty());
+            volver("RONA_DATA_DIR", dataPrevia, !dataPrevia.isEmpty());
+            volver("RONA_CACHE_DIR", cachePrevia, !cachePrevia.isEmpty());
+            volver("RONA_NATIVA_URL", urlPrevia, !urlPrevia.isEmpty());
+            volver("RONA_LOCKED", bloqueoPrevio, habiaBloqueo);
+        };
+
+        Servidor bloqueado;
+        QSignalSpy listo(&bloqueado, &Servidor::listo);
+        bloqueado.iniciar();
+        QTRY_VERIFY_WITH_TIMEOUT(listo.count() > 0, 30000);
+
+        Api apiBloqueado;
+        apiBloqueado.configurar(bloqueado.baseUrl(), bloqueado.cookie());
+
+        QSignalSpy lista(&apiBloqueado, &Api::ajustesListos);
+        apiBloqueado.cargarAjustes();
+        QVERIFY(lista.wait(10000));
+        const QVariantMap inicial = lista.takeLast().at(0).toMap();
+        QCOMPARE(inicial.value(QStringLiteral("locked")).toBool(), true);
+
+        // Intentar «desbloquear» desde el cliente no existe en el contrato: 400.
+        QSignalSpy fallos(&apiBloqueado, &Api::ajustesFallidos);
+        QSignalSpy errores(&apiBloqueado, &Api::error);
+        apiBloqueado.actualizarAjustes({{QStringLiteral("locked"), false}});
+        QTRY_VERIFY_WITH_TIMEOUT(!fallos.isEmpty() && !errores.isEmpty(), 10000);
+        QVERIFY(!fallos.takeFirst().at(0).toString().isEmpty());
+        errores.clear();
+
+        // Los ajustes que sí son del usuario se pueden cambiar en modo restringido.
+        QSignalSpy aplicados(&apiBloqueado, &Api::ajustesActualizados);
+        QSignalSpy releidos(&apiBloqueado, &Api::ajustesListos);
+        apiBloqueado.actualizarAjustes({{QStringLiteral("theme"), QStringLiteral("light")}});
+        QTRY_VERIFY_WITH_TIMEOUT(!aplicados.isEmpty() && !releidos.isEmpty(), 10000);
+        const QVariantMap despues = releidos.takeLast().at(0).toMap();
+        QCOMPARE(despues.value(QStringLiteral("theme")).toString(), QStringLiteral("light"));
+        QCOMPARE(despues.value(QStringLiteral("locked")).toBool(), true);
+
+        bloqueado.detener();
+        restaurarEntorno();
+    }
+
     void cleanupTestCase() {
         m_servidor.detener();
     }
 
 private:
+    // Busca un episodio en «continuar viendo» releyendo la fila real del servidor.
+    QVariantMap esperarEnContinuar(const QString &proveedor, const QString &episodio, int intentos) {
+        for (int intento = 0; intento < intentos; ++intento) {
+            QSignalSpy spy(&m_api, &Api::continuarListo);
+            m_api.cargarInicio();
+            if (!spy.wait(10000)) continue;
+            const QVariantList items = spy.takeLast().at(0).toList();
+            for (const QVariant &valor : items) {
+                const QVariantMap item = valor.toMap();
+                const QVariantMap ep = item.value(QStringLiteral("episodeRef")).toMap();
+                if (ep.value(QStringLiteral("providerId")).toString() == proveedor
+                    && ep.value(QStringLiteral("value")).toString() == episodio) {
+                    return item;
+                }
+            }
+            if (intento + 1 < intentos) QTest::qWait(120);
+        }
+        return {};
+    }
+
+    QVariantMap esperarItemDescarga(qint64 id, const QString &estado, int intentos) {
+        for (int intento = 0; intento < intentos; ++intento) {
+            QSignalSpy lista(&m_api, &Api::descargasListas);
+            m_api.cargarDescargas();
+            if (!lista.wait(5000)) return {};
+            const QVariantList items = lista.takeLast().at(0).toList();
+            for (const QVariant &valor : items) {
+                const QVariantMap item = valor.toMap();
+                if (item.value(QStringLiteral("id")).toLongLong() == id) {
+                    if (estado.isEmpty() || item.value(QStringLiteral("status")).toString() == estado)
+                        return item;
+                    break;
+                }
+            }
+            QTest::qWait(20);
+        }
+        return {};
+    }
+
+    bool existeDescarga(qint64 id, int intentos) {
+        for (int intento = 0; intento < intentos; ++intento) {
+            QSignalSpy lista(&m_api, &Api::descargasListas);
+            m_api.cargarDescargas();
+            if (!lista.wait(5000)) return true;
+            for (const QVariant &valor : lista.takeLast().at(0).toList()) {
+                if (valor.toMap().value(QStringLiteral("id")).toLongLong() == id) return true;
+            }
+            QTest::qWait(20);
+        }
+        return false;
+    }
+
     UpstreamFalso m_upstream;
     Servidor m_servidor;
     Api m_api;
