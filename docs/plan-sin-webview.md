@@ -70,20 +70,56 @@ Eliminado del árbol de la rama:
 - `bun test`: 2933 pasan, 1 omitida, 0 fallan (169 archivos).
 - `bun run nativo:test`: 7 de 7.
 
+### 5. Escritorio y empaquetado Linux
+
+- `nativo/src/bandeja.*`, `instancia.*` y `argumentos.*`: bandeja con `QSystemTrayIcon`
+  (mostrar/ocultar/salir), instancia única por socket local, `--query`, enlaces
+  `rona://buscar` y `rona://ficha`, y `--sin-bandeja`.
+- `packaging/linux/`: `rona.desktop` (con `x-scheme-handler/rona`), iconos de la marca en
+  `packaging/icons/`, `instalar.sh`, `generar-iconos.sh` y `empaquetar.sh` (AppImage x86_64 con
+  Qt, plugins, QML y el servidor Bun compilado con migraciones; sin WebKitGTK ni GTK).
+- `Servidor` lanza `rona-servidor` empaquetado si está junto al binario o en `../lib/rona`.
+- Verificación: `bun run nativo:test` 50 pasan; AppImage ejecutado en offscreen con `--query` y
+  captura; bandeja real registrada en el `StatusNotifierWatcher` de niri/Wayland.
+
 ## Fases pendientes (lista de trabajo)
 
 ### Fase 1. Paridad de escritorio (Linux)
 
-- [ ] Portadas reales en las tarjetas (`/api/cover/:proveedor/:ref` con la cookie de sesión).
-- [ ] Selector de fuentes y calidades; reintento si una fuente falla.
-- [ ] Subtítulos externos (pistas de la respuesta de `stream/resolve`).
-- [ ] Favoritos y «Quiero ver» desde ficha; continuar viendo con «Quitar del historial».
-- [ ] Saltos de opening/ending (`/api/skip-times`) y marcar episodio como visto.
-- [ ] Descargas: listar, crear, pausar/reanudar y espacio libre.
-- [ ] Ajustes: tema, idioma, proveedores, prioridad, contenido adulto, modo bloqueado.
-- [ ] Watch party y cast (o dejar claro que no están en escritorio nativo).
-- [ ] Icono de bandeja nativo y actualizador fuera de Tauri (crate `rona-core` o `QSystemTrayIcon`).
-- [ ] Instancia única, abrir con `--query` y registro en el menú de aplicaciones.
+- [x] Portadas reales en las tarjetas (`/api/cover/:proveedor/:ref` con la cookie de sesión).
+      Medido en `portadaRealLlegaConCookieYSeDecodifica` y en captura de la ventana.
+- [x] Selector de fuentes y calidades; reintento si una fuente falla. Medido en
+      `resuelveFuentesCalidadesYSubtitulos`, `reintentoConRefreshTraeTicketsNuevos` y la sonda
+      `prueba-reproductor`; probado a mano con un HLS local.
+- [x] Subtítulos externos (pistas de la respuesta de `stream/resolve`). Medido en
+      `subtitulosSeDescarganConCookieYSeAnalizan` y `analizaVttConFormatosYSuciedad`. Las pistas
+      ASS no se pintan.
+- [x] Favoritos y «Quiero ver» desde ficha; continuar viendo con «Quitar del historial». Medido
+      en `favoritosQuieroVerYVistoSeMarcanYDesmarcan`, `marcarVistoOcultaDeContinuarYQuitarDelHistorialLoBorra`
+      y la sonda `prueba-pantallas`.
+- [x] Saltos de opening/ending (`/api/skip-times`). Medido en `saltosDeOpeningYEndingConDatosReales`.
+      «Marcar como visto» funciona a nivel de título (`/api/watched-titles`) y los episodios
+      vistos o su porcentaje salen de `/api/anime/:proveedor/:ref/watched`; **no existe ruta para
+      marcar un episodio suelto como visto** y no se simuló.
+- [x] Descargas: listar, crear, pausar/reanudar y espacio libre. Medido contra la API real en
+      `descargasSeCreanPausanReanudanResumenEspacioYEliminan` y en `prueba-pantallas`. **No
+      verificado** completar una bajada ni pausar a mitad de transferencia: el guard SSRF del
+      motor rechaza loopback y no se probó con una fuente pública.
+- [x] Ajustes: tema, idioma, proveedores, prioridad, contenido adulto, modo bloqueado. Medido en
+      `ajustesSeLeenYSeParcheanContraElContratoReal`, `servidorBloqueadoExponeElModoYNoDejaCambiarlo`
+      y `prueba-pantallas`; `locked` es de sólo lectura y lo fija `RONA_LOCKED`. Discord y el
+      alta/instalación de plugins o repositorios no se ofrecen.
+- [ ] Watch party y cast. **Pendientes** en el escritorio nativo; no se ofrecen en la interfaz.
+- [x] Bandeja nativa con `QSystemTrayIcon` (mostrar/ocultar ventana, salir); sin bandeja, cerrar
+      termina la aplicación. Medido en `prueba-escritorio` y `ventanaRealCierraSinBandejaYSale`;
+      en la sesión niri/Wayland con `StatusNotifierWatcher`, el icono real se registró y cerrar la
+      ventana la ocultó sin terminar el proceso. Los clics del menú y del icono no se automatizaron.
+- [ ] Actualizador fuera de Tauri. **Pendiente**: no hay actualizador nativo.
+- [x] Instancia única por socket local, abrir con `--query` o enlace `rona://buscar`/`rona://ficha`
+      y registro en el menú de aplicaciones con `.desktop` e iconos propios. Medido en
+      `prueba-escritorio` (reenvío, socket huérfano y dos procesos reales), en ejecución real con
+      `--query` y `rona://buscar`, con `desktop-file-validate` y con `instalar.sh` en un prefijo
+      temporal.
 
 ### Fase 2. Windows
 
@@ -102,13 +138,22 @@ Eliminado del árbol de la rama:
 
 ### Fase 4. Limpieza final
 
-- [ ] Retirar `withStaticAssets`/`webRoot` del servidor y las pruebas que hablan de interfaz web.
+- [x] Retirar `withStaticAssets`/`webRoot` del servidor y las pruebas que hablan de interfaz web.
+      Hecho en `9a7ea67` y `377a90b`; `bun test`: 2905 pasan, 1 omitida, 0 fallan.
 - [ ] Reescribir `AGENTS.md`, `DESIGN.md`, `PRODUCT.md` y `docs/specs/SPEC-web-ui.md` para el
-  cliente nativo; archivar los documentos de Tauri/AppImage.
+      cliente nativo; archivar los documentos de Tauri/AppImage. Los cuatro están reescritos;
+      quedan documentos históricos (`docs/specs/SPEC-desktop.md`, `CAPABILITY-MAP.md`, etc.) por
+      archivar.
 - [ ] CI: añadir trabajo de compilación Qt para Linux (y Windows) cuando la imagen tenga Qt 6.8+.
-- [ ] Empaquetado Linux: `.desktop`, iconos, AppImage/Flatpak sin WebKitGTK.
+      **Pendiente**; no se tocó CI.
+- [x] Empaquetado Linux: `.desktop`, iconos, AppImage sin WebKitGTK. Hecho con
+      `packaging/linux/empaquetar.sh`: AppImage x86_64 con Qt, plugins, QML y servidor Bun
+      compilado; `ldd` y búsqueda de archivos no encuentran WebKitGTK ni GTK. Flatpak no se genera
+      y sólo se probó en CachyOS con esta sesión.
 - [ ] Verificar que ningún binario, dependencia ni flujo de empaquetado menciona WebView, WebKitGTK,
-  WebView2, Tauri, React, Vite, `hls.js`, `driver.js` ni `playwright`.
+      WebView2, Tauri, React, Vite, `hls.js`, `driver.js` ni `playwright`. Verificado en el binario
+      y el AppImage (sin WebKitGTK/GTK y con el servidor compilado); quedan la revisión global de
+      flujos/CI, Windows y Android, y las menciones deliberadas de la comprobación de empaquetado.
 
 ## Criterio para decir «ya no existe WebView»
 

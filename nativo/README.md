@@ -6,20 +6,23 @@ de Qt Multimedia.
 
 ## Requisitos (Linux)
 
-- Qt 6.8 o posterior con `Quick`, `QuickControls2`, `Multimedia` y `Network` (paquetes de
-  desarrollo de tu distribución).
+- Qt 6.8 o posterior con `Quick`, `QuickControls2`, `Multimedia`, `Network` y `Widgets` (paquetes de
+  desarrollo de tu distribución). `Widgets` sólo se enlaza por `QSystemTrayIcon` y su menú; no hay
+  controles de escritorio ni GTK/WebKit.
 - CMake 3.21+, compilador C++20 y `pkg-config`.
 - Bun (el mismo que usa el servidor) en el `PATH`.
-- Para construir y ejecutar la prueba de integración: `Qt6Test`.
+- Para construir y ejecutar las pruebas: `Qt6Test`.
+- Para empaquetar: `patchelf`, `ldd`, `curl` y `appimagetool` (el script lo descarga y comprueba su
+  SHA-256) y, sólo si regeneras iconos, `rsvg-convert`.
 
-En Arch/CachyOS: `sudo pacman -S qt6-declarative qt6-multimedia cmake gcc bun`.
+En Arch/CachyOS: `sudo pacman -S qt6-declarative qt6-multimedia cmake gcc bun patchelf librsvg`.
 
 ## Construir y ejecutar
 
 ```bash
 bun run nativo:build     # cmake -S nativo -B nativo/build && cmake --build nativo/build
 bun run nativo           # compila si hace falta y abre la ventana
-bun run nativo:test      # compila y ejecuta la prueba de integración
+bun run nativo:test      # compila y ejecuta todas las pruebas nativas
 ```
 
 La aplicación arranca el servidor local (`packages/cli/src/index.ts --no-open`), lee su línea
@@ -69,34 +72,72 @@ Al cerrar la ventana pide el cierre ordenado del servidor.
   confirmó el servidor. La presencia de Discord y el alta/instalación de plugins o
   repositorios no se ofrecen aún en la interfaz nativa.
 
+## Escritorio e integración Linux
+
+- **Bandeja nativa**: si el escritorio ofrece anfitrión de bandeja (`QSystemTrayIcon`), se crea un
+  icono con el menú «Mostrar/Ocultar ventana» y «Salir»; el clic izquierdo enseña la ventana y
+  cerrar con la X la oculta sin terminar la aplicación ni el servidor. Si no hay bandeja (o se
+  pasa `--sin-bandeja` / `RONA_SIN_BANDEJA=1`), no se crea icono y cerrar la ventana termina la
+  aplicación y su servidor con normalidad.
+- **Instancia única**: la primera ventana escucha en un socket local
+  (`$XDG_RUNTIME_DIR/rona-nativa-<uid>-<hash-de-config>.sock`; `RONA_SOCKET` lo sustituye). Un
+  segundo lanzamiento envía su enlace y termina con 0 sin arrancar otro servidor.
+- **Abrir con enlace**: `--query <texto>` o `rona://buscar?q=<texto>` abren Buscar con esa
+  consulta; `rona://ficha?proveedor=<id>&ref=<valor>` abre la ficha. En ambos casos se usan las
+  rutas reales de la API (`/api/search`, `/api/anime/:proveedor/:ref`). Un `--url <url-de-arranque>`
+  sigue sirviendo para conectar a un servidor ya arrancado al iniciar; si se envía a una instancia
+  que ya está en marcha y su servidor falló, se reintenta con ese enlace. El `.desktop` declara
+  `MimeType=x-scheme-handler/rona;` y `instalar.sh` registra el manejador si existe `xdg-mime`.
+- **Menú de aplicaciones e iconos**: `packaging/linux/rona.desktop` y los PNG/SVG de
+  `packaging/icons/` (maestro `icon.svg`, regenerable con `packaging/linux/generar-iconos.sh`).
+  `packaging/linux/instalar.sh` instala en `$HOME/.local` (o `--prefijo DIR`) el binario, los
+  iconos y el lanzador, y opcionalmente el servidor empaquetado en `lib/rona/rona-servidor`.
+- **Empaquetado AppImage**: `packaging/linux/empaquetar.sh` compila el cliente Qt, compila el
+  servidor Bun autocontenido con las migraciones incrustadas (`bun build --compile … --asset
+  packages/catalog-store/src/migrations`), reúne Qt, plugins (xcb, Wayland, offscreen, multimedia
+  FFmpeg, imagen, TLS) y módulos QML, y genera `dist/rona-<versión>-x86_64.AppImage`. Si el
+  servidor empaquetado está junto al binario (`usr/bin/rona-servidor` o `lib/rona/rona-servidor`),
+  `Servidor` lo lanza directamente sin necesitar Bun ni el árbol de fuentes. No incluye
+  `libqgtk3.so` ni WebKit/GTK; el script falla si aparece algo con `webkit` o `gtk` en el AppDir.
+
 ## Variables de entorno útiles
 
 | Variable | Para qué sirve |
 |---|---|
 | `RONA_RAIZ` | Ruta del repositorio si el binario se mueve fuera de `nativo/build`. |
+| `RONA_SERVIDOR` | Ruta a un `rona-servidor` empaquetado; si no, se busca junto al binario y en `../lib/rona`. |
 | `RONA_NATIVA_URL` o `--url <url-de-arranque>` | Conectarse a un servidor ya arrancado (el token de arranque se canjea una sola vez). |
+| `RONA_SOCKET` | Ruta del socket de instancia única (útil para pruebas o perfiles aislados). |
+| `RONA_SIN_BANDEJA=1` o `--sin-bandeja` | No crea el icono de bandeja aunque el escritorio lo soporte. |
 | `RONA_GUION=ficha\|buscar\|ajustes\|descargas\|reproducir` | Recorrido automático para desarrollo y capturas. Usa el título `fixture/aurora-nocturna`. |
 | `RONA_CAPTURA=/ruta.png` y `RONA_CAPTURA_MS=6000` | Guarda una captura de la ventana para revisar el render. |
+| `RONA_CIERRE_MS=N` | Desarrollo/pruebas: pide cerrar la ventana a los N ms (para comprobar el cierre real). |
 | `RONA_ALLOW_LOOPBACK=1` | Sólo pruebas: permite que el proxy reproduzca medios servidos en `127.0.0.1`. |
 
 ## Estructura
 
 ```
 nativo/
-  CMakeLists.txt           ejecutable `rona-nativa` y prueba `prueba-integracion`
-  src/main.cpp             arranque de Qt Quick y contexto QML
-  src/servidor.*           lanza el CLI, lee RONA_BOOT y canjea la cookie
+  CMakeLists.txt           ejecutable `rona-nativa` y pruebas nativas
+  src/main.cpp             arranque de Qt Quick, instancia única, bandeja y contexto QML
+  src/argumentos.*         `--query`, `--url`, `--sin-bandeja` y enlaces `rona://`
+  src/instancia.*          socket local de instancia única
+  src/bandeja.*            `QSystemTrayIcon` con mostrar/ocultar y salir
+  src/servidor.*           lanza el servidor empaquetado o el CLI con Bun y canjea la cookie
   src/api.*                cliente HTTP de la API local
   src/portadas.*           proveedor `image://portada/...` con caché y cookie
   src/subtitulos.*         análisis de WebVTT a señales de tiempo
-  qml/Main.qml             ventana, navegación y estado
+  qml/Main.qml             ventana, navegación, cierre a bandeja y enlaces
   qml/paginas/             Inicio, Buscar, Ficha, Reproductor, Descargas, Ajustes
   qml/componentes/         Pieza, Fila, Boton
   qml/qmldir               singletons Tema y Textos
   qml/tema.js              tokens claros/oscuros reactivos y utilidades visuales
   qml/textos.js            textos de la interfaz en español e inglés
   pruebas/                 integración contra el servidor Bun real, sondas QML,
-                           prueba HTTP de la API y ciclo de vida del hijo
+                           escritorio, prueba HTTP de la API y ciclo de vida del hijo
+packaging/
+  icons/                   maestro icon.svg y PNG generados de la marca
+  linux/                   rona.desktop, generar-iconos.sh, instalar.sh y empaquetar.sh
 ```
 
 La prueba de integración levanta un servidor HTTP local con una portada PNG, un
@@ -116,7 +157,19 @@ por su protección SSRF, así que el cuerpo de las pistas se comprueba contra un
   verificar en local una pausa a mitad de bajada ni una descarga completada con
   bytes reales; queda pendiente probarlo con una fuente pública alcanzable.
 - Pendiente de esta porción: presencia de Discord, alta/instalación de plugins y
-  repositorios, bandeja e instancia única. El detalle completo y las fases para
-  Windows y Android están en `docs/plan-sin-webview.md`.
+  repositorios, actualizador nativo, watch party y cast. El detalle completo y las
+  fases para Windows y Android están en `docs/plan-sin-webview.md`.
+- El AppImage es Linux x86_64 y se probó en CachyOS/Arch con la sesión Wayland/niri:
+  arranca con su servidor Bun y Qt empaquetados, busca con `--query`, carga los QML y
+  cierra sin bandeja con código 0. No se probó en una máquina sin Qt ni en otra
+  distribución; depende de glibc y de las bibliotecas base del escritorio (X11, Wayland,
+  OpenGL, fontconfig) que no se empaquetan. Flatpak no se genera.
+- La bandeja se verificó en la sesión real: el icono se registra en el `StatusNotifierWatcher`
+  y cerrar la ventana lo deja oculto y vivo; que no hay bandeja también se prueba con
+  `--sin-bandeja`. Los clics del menú y el clic izquierdo del icono no se automatizaron.
+- Un plugin de proveedor que importe en tiempo de ejecución un paquete del workspace
+  (`@rona/core`, `@rona/providers-fixture`) funciona con el CLI de Bun desde el repositorio,
+  pero no dentro del servidor empaquetado, que no lleva `node_modules`; los plugins reales
+  usan sólo `import type` y no necesitan nada de eso.
 - Los subtítulos ASS que algunos proveedores devuelven no se pintan en el
   reproductor nativo; solo se ofrecen VTT y SRT (el servidor convierte SRT a VTT).
