@@ -29,6 +29,20 @@ Item {
         api.buscar(consulta)
     }
 
+    // Abre esta pantalla con una consulta llegada por `--query` o `rona://buscar`.
+    function buscarDesdeEnlace(texto) {
+        var limpio = texto ? String(texto) : ""
+        campo.text = limpio
+        rebote.stop()
+        pagina.consulta = limpio
+        if (limpio.length >= 2) {
+            pagina.lanzarBusqueda()
+        } else {
+            pagina.cancelarBusquedaActiva()
+        }
+        campo.forceActiveFocus()
+    }
+
     Connections {
         target: api
         function onBusquedaResultados(items) {

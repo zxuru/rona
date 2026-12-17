@@ -17,12 +17,18 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 
-find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2 Multimedia Network)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2 Multimedia Network Widgets)
 
 qt_standard_project_setup(REQUIRES 6.8)
 
 qt_add_executable(rona-nativa
   src/main.cpp
+  src/argumentos.cpp
+  src/argumentos.h
+  src/bandeja.cpp
+  src/bandeja.h
+  src/instancia.cpp
+  src/instancia.h
   src/servidor.cpp
   src/servidor.h
   src/api.cpp
@@ -56,14 +62,34 @@ qt_add_resources(rona-nativa "qml"
     qml/paginas/Descargas.qml
 )
 
+set(RONA_ICONOS
+  "${CMAKE_CURRENT_SOURCE_DIR}/../packaging/icons/icon-32.png"
+  "${CMAKE_CURRENT_SOURCE_DIR}/../packaging/icons/icon-128.png"
+  "${CMAKE_CURRENT_SOURCE_DIR}/../packaging/icons/icon-256.png"
+)
+qt_add_resources(rona-nativa "iconos"
+  PREFIX "/"
+  BASE "${CMAKE_CURRENT_SOURCE_DIR}/.."
+  FILES ${RONA_ICONOS}
+)
+
 target_link_libraries(rona-nativa PRIVATE
   Qt6::Quick
   Qt6::QuickControls2
   Qt6::Multimedia
   Qt6::Network
+  Qt6::Widgets
 )
 
 install(TARGETS rona-nativa RUNTIME DESTINATION bin)
+install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../packaging/linux/rona.desktop"
+        DESTINATION share/applications)
+foreach(talla 16 32 48 64 128 256 512)
+  install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../packaging/icons/icon-${talla}.png"
+          DESTINATION "share/icons/hicolor/${talla}x${talla}/apps" RENAME rona.png)
+endforeach()
+install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../packaging/icons/icon.svg"
+        DESTINATION share/icons/hicolor/scalable/apps RENAME rona.svg)
 
 option(RONA_PRUEBAS_NATIVAS "Construir la prueba de integración del cliente nativo" ON)
 if(RONA_PRUEBAS_NATIVAS)
@@ -126,6 +152,32 @@ if(RONA_PRUEBAS_NATIVAS)
       Qt6::QuickControls2
     )
     add_test(NAME pantallas-nativa COMMAND prueba-pantallas)
+
+    qt_add_executable(prueba-escritorio
+      pruebas/escritorio.cpp
+      src/argumentos.cpp
+      src/argumentos.h
+      src/bandeja.cpp
+      src/bandeja.h
+      src/instancia.cpp
+      src/instancia.h
+    )
+    target_include_directories(prueba-escritorio PRIVATE src)
+    target_compile_definitions(prueba-escritorio PRIVATE
+      RONA_RAIZ="${CMAKE_CURRENT_SOURCE_DIR}/.."
+    )
+    qt_add_resources(prueba-escritorio "iconos_escritorio"
+      PREFIX "/"
+      BASE "${CMAKE_CURRENT_SOURCE_DIR}/.."
+      FILES ${RONA_ICONOS}
+    )
+    target_link_libraries(prueba-escritorio PRIVATE
+      Qt6::Test
+      Qt6::Gui
+      Qt6::Network
+      Qt6::Widgets
+    )
+    add_test(NAME escritorio-nativa COMMAND prueba-escritorio)
 
     qt_add_executable(prueba-api
       pruebas/api.cpp

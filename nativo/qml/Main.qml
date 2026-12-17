@@ -48,11 +48,41 @@ ApplicationWindow {
 
     function abrirFicha(proveedor, referencia) {
         if (!proveedor || !referencia) return
+        if (seccion === "reproductor") {
+            fuentesActuales = []
+            seccion = "inicio"
+        }
         fichaProveedor = proveedor
         fichaRef = referencia
         seccionAnterior = seccion
         seccion = "ficha"
         api.cargarFicha(proveedor, referencia)
+    }
+
+    // Enlace local recibido por instancia única o al arrancar con `--query`:
+    // sólo navega a Buscar o a Ficha con las rutas reales que ya usa la ventana.
+    function aplicarEnlace(enlace) {
+        if (!enlace) return
+        var consulta = enlace.query ? String(enlace.query) : ""
+        if (consulta.length > 0) {
+            if (seccion === "reproductor") {
+                fuentesActuales = []
+                seccionAnterior = "inicio"
+            }
+            seccion = "buscar"
+            buscarPagina.buscarDesdeEnlace(consulta)
+            return
+        }
+        if (enlace.provider && enlace.ref) {
+            abrirFicha(String(enlace.provider), String(enlace.ref))
+        }
+    }
+
+    onClosing: function(close) {
+        if (typeof bandeja !== "undefined" && bandeja && bandeja.disponible) {
+            close.accepted = false
+            bandeja.ocultar()
+        }
     }
 
     function mostrarError(mensaje) {
@@ -318,6 +348,11 @@ ApplicationWindow {
             else if (guion === "buscar") ventana.irA("buscar")
             else if (guion === "ajustes") ventana.irA("ajustes")
             else if (guion === "descargas") ventana.irA("descargas")
+
+            if (enlaceArranque && (enlaceArranque.query
+                    || (enlaceArranque.provider && enlaceArranque.ref))) {
+                ventana.aplicarEnlace(enlaceArranque)
+            }
         }
     }
 

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=RoNa
+GenericName=Ver anime
+Comment=Ver anime con la interfaz nativa de escritorio de RoNa
+Exec=rona-nativa %U
+Icon=rona
+Terminal=false
+Categories=AudioVideo;Player;
+Keywords=anime;video;
+StartupWMClass=RoNa
+MimeType=x-scheme-handler/rona;

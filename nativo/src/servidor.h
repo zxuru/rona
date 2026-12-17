@@ -50,6 +50,7 @@ private:
     void canjearUrl(const QString &url);
     void fallar(const QString &mensaje);
     QString raizProyecto() const;
+    QString servidorEmpaquetado() const;
 
     QString m_estado = QStringLiteral("inactivo");
     QString m_error;

@@ -276,6 +276,46 @@ private slots:
         limpieza.pid = -1;
     }
 
+    void servidorEmpaquetadoSeLanzaSinBun() {
+        CanjeFalso canje;
+        QVERIFY(canje.iniciar());
+        const QString logPids = m_temporal.filePath(QStringLiteral("empaquetado.pids"));
+        QFile::remove(logPids);
+
+        // Un directorio sin `bun`: si el cliente intentara usar Bun, fallaría.
+        QVERIFY(QDir(m_temporal.path()).mkpath(QStringLiteral("vacio")));
+        const QString empaquetado = m_temporal.filePath(QStringLiteral("bin/rona-servidor"));
+        QFile::remove(empaquetado);
+        QVERIFY(QFile::copy(QCoreApplication::applicationDirPath()
+                                + QStringLiteral("/bun-falso"),
+                            empaquetado));
+        QVERIFY(QFile::setPermissions(
+            empaquetado, QFileDevice::ReadOwner | QFileDevice::WriteOwner
+                             | QFileDevice::ExeOwner | QFileDevice::ExeGroup
+                             | QFileDevice::ExeOther | QFileDevice::ReadGroup
+                             | QFileDevice::ReadOther));
+
+        EntornoGuardado entorno;
+        entorno.fijar("PATH", m_temporal.filePath(QStringLiteral("vacio")).toUtf8());
+        entorno.fijar("RONA_RAIZ", QByteArrayLiteral(RONA_RAIZ));
+        entorno.fijar("RONA_NATIVA_URL", QByteArray());
+        entorno.fijar("RONA_SERVIDOR", empaquetado.toUtf8());
+        entorno.fijar("RONA_FAKE_PID_LOG", logPids.toUtf8());
+        entorno.fijar("RONA_FAKE_BOOT_URL", canje.urlLogin().toUtf8());
+
+        Servidor servidor;
+        QSignalSpy listo(&servidor, &Servidor::listo);
+        servidor.iniciar();
+        QTRY_VERIFY_WITH_TIMEOUT(listo.count() > 0, 10000);
+        QCOMPARE(servidor.estado(), QStringLiteral("listo"));
+        QVERIFY(!servidor.baseUrl().isEmpty());
+        QTRY_VERIFY_WITH_TIMEOUT(leerPids(logPids).size() == 1, 5000);
+        const qint64 pid = leerPids(logPids).first();
+        QVERIFY(procesoVivo(pid));
+        servidor.detener();
+        QTRY_VERIFY_WITH_TIMEOUT(!procesoVivo(pid), 5000);
+    }
+
 private:
     QTemporaryDir m_temporal;
     QString m_pathOriginal;

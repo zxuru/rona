@@ -72,6 +72,27 @@ QString Servidor::raizProyecto() const {
     return {};
 }
 
+QString Servidor::servidorEmpaquetado() const {
+    auto valido = [](const QString &ruta) {
+        const QFileInfo info(ruta);
+        return !ruta.isEmpty() && info.isFile() && info.isExecutable();
+    };
+
+    const QString porEntorno = qEnvironmentVariable("RONA_SERVIDOR").trimmed();
+    if (valido(porEntorno)) return QDir::cleanPath(porEntorno);
+
+    const QString dir = QCoreApplication::applicationDirPath();
+    const QStringList candidatos = {
+        dir + QStringLiteral("/rona-servidor"),
+        dir + QStringLiteral("/../lib/rona/rona-servidor"),
+        dir + QStringLiteral("/../libexec/rona/rona-servidor"),
+    };
+    for (const QString &candidato : candidatos) {
+        if (valido(candidato)) return QDir::cleanPath(candidato);
+    }
+    return {};
+}
+
 void Servidor::iniciar(const QString &urlExterna) {
     if (m_estado == QLatin1String("listo") || m_estado == QLatin1String("iniciando")) return;
 
@@ -101,16 +122,26 @@ void Servidor::iniciar(const QString &urlExterna) {
         return;
     }
 
-    const QString bun = QStandardPaths::findExecutable(QStringLiteral("bun"));
-    if (bun.isEmpty()) {
-        fallar(QStringLiteral("No encuentro `bun` en el PATH. Instálalo para arrancar el servidor local."));
-        return;
-    }
+    // Servidor empaquetado junto al binario (AppImage/instalación): no necesita
+    // Bun ni el árbol de fuentes.
+    const QString empaquetado = servidorEmpaquetado();
+    if (!empaquetado.isEmpty()) {
+        m_proceso.setProgram(empaquetado);
+        m_proceso.setArguments({QStringLiteral("--no-open")});
+        m_proceso.setWorkingDirectory(QFileInfo(empaquetado).absolutePath());
+    } else {
+        const QString bun = QStandardPaths::findExecutable(QStringLiteral("bun"));
+        if (bun.isEmpty()) {
+            fallar(QStringLiteral("No encuentro `bun` en el PATH ni el servidor empaquetado. "
+                                  "Instala Bun o usa el paquete de RoNa."));
+            return;
+        }
 
-    m_proceso.setProgram(bun);
-    m_proceso.setArguments({QStringLiteral("run"), raiz + QStringLiteral("/packages/cli/src/index.ts"),
-                            QStringLiteral("--no-open")});
-    m_proceso.setWorkingDirectory(raiz);
+        m_proceso.setProgram(bun);
+        m_proceso.setArguments({QStringLiteral("run"), raiz + QStringLiteral("/packages/cli/src/index.ts"),
+                                QStringLiteral("--no-open")});
+        m_proceso.setWorkingDirectory(raiz);
+    }
     m_proceso.setProcessChannelMode(QProcess::SeparateChannels);
 
     m_tiempo.start();
