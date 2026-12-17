@@ -371,21 +371,6 @@ describe('M10 · inyección hacia mpv', () => {
   })
 })
 
-describe('M11 · esquemas de datos de proveedor', () => {
-  test('`safeUrl` rechaza lo que ejecuta', async () => {
-    const { safeUrl } = await import('../packages/web/src/lib/safe-url')
-
-    for (const malo of [
-      'javascript:alert(1)',
-      'data:text/html,x',
-      'vbscript:x',
-      'file:///etc/passwd',
-    ]) {
-      expect(safeUrl(malo), malo).toBeNull()
-    }
-  })
-})
-
 describe('M12 · nada sensible en los registros ni en el disco', () => {
   test('el token de arranque no se escribe en el disco', async () => {
     await conCiclo(async ({ pedir }) => {

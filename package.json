@@ -10,41 +10,21 @@
     "bun": ">=1.4.0"
   },
   "scripts": {
-    "dev": "bun run scripts/dev.ts",
-    "build": "bun run scripts/build.ts",
-    "start": "bun run packages/cli/src/index.ts",
+    "start": "bun run packages/cli/src/index.ts --no-open",
+    "nativo:build": "cmake -S nativo -B nativo/build -DCMAKE_BUILD_TYPE=Release && cmake --build nativo/build",
+    "nativo:test": "bun run nativo:build && nativo/pruebas/ejecutar.sh",
+    "nativo": "bun run nativo:build && nativo/build/rona-nativa",
     "typecheck": "tsc --noEmit",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
     "hooks:instalar": "git config core.hooksPath .githooks",
     "test": "bun test",
     "test:coverage": "bun test --coverage",
-    "coverage:gate": "bun run scripts/coverage-gate.ts",
-    "e2e": "bun run scripts/e2e.ts",
     "db:migrate": "bun run packages/cli/src/db-migrate.ts",
     "db:prune": "bun run packages/cli/src/db-prune.ts",
-    "e2e:install": "playwright install chromium",
-    "e2e:fallo": "RONA_E2E_FALLO=search RONA_E2E_PORT=7802 playwright test failure.e2e.ts",
-    "e2e:todo": "bun run e2e && bun run e2e:fallo",
-    "captura": "bun run scripts/captura.ts",
-    "recorte": "bun run scripts/recorte.ts",
-    "package": "bun run scripts/package.ts",
-    "package:unico": "bun run scripts/package/unico.ts",
-    "package:smoke": "bun run scripts/package/smoke.ts",
-    "desktop:check": "bun run scripts/package/desktop.ts check",
-    "desktop:build": "bun run scripts/package/desktop.ts build",
-    "desktop:ui": "bun build desktop/ui/actualizacion.ts --outfile desktop/ui/actualizacion.js --target browser --format esm --minify",
-    "mobile:android:init": "cd mobile && bunx tauri android init",
-    "mobile:android:dev": "cd mobile && bunx tauri android dev",
-    "mobile:android:build": "cd mobile && bunx tauri android build",
     "version:check": "bun run scripts/version.ts check",
     "version:sync": "bun run scripts/version.ts sync",
-    "version:set": "bun run scripts/version.ts set",
-    "icon": "bun run scripts/icon.ts"
-  },
-  "dependencies": {
-    "@tauri-apps/api": "^2.13.0",
-    "@tauri-apps/plugin-updater": "^2.14.1"
+    "version:set": "bun run scripts/version.ts set"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.9",
@@ -54,10 +34,8 @@
     "@rona/provider-sdk": "workspace:*",
     "@rona/providers-fixture": "workspace:*",
     "@rona/server": "workspace:*",
-    "@playwright/test": "^1.65.1",
-    "picomatch": "4.0.7",
-    "@tauri-apps/cli": "^2.13.0",
     "@types/bun": "^1.4.5",
+    "picomatch": "4.0.7",
     "typescript": "^7.0.2"
   },
   "patchedDependencies": {

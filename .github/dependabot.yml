@@ -1,14 +1,7 @@
 version: 2
 
-# Las dependencias y las acciones, al día sin que nadie se acuerde.
-#
-# `bun` y no `npm`: este repositorio usa `bun.lock` como fuente de verdad, y el ecosistema `npm` no
-# sabe escribirlo —abriría PRs que suben un rango en `package.json` y dejan el lockfile atrás, y
-# entonces `bun install --frozen-lockfile` del CI falla en el PR que venía a arreglar algo—.
-# Dependabot tiene un ecosistema `bun` propio, con su actualizador de `bun.lock`.
-#
-# Si el repositorio se queja de que el ecosistema `bun` no existe —la función es reciente—, cambiar
-# esa línea por `npm` es el remedio, sabiendo lo de arriba.
+# Dependencias del servidor/paquetes (Bun) y de las acciones de GitHub.
+# El cliente nativo usa Qt del sistema; sus dependencias no las gestiona Bun.
 
 updates:
   - package-ecosystem: bun
@@ -20,23 +13,16 @@ updates:
     commit-message:
       prefix: 'chore(deps)'
     groups:
-      # Un PR por grupo y no uno por dependencia: veinte PRs de una línea se revisan peor que tres,
-      # y el ruido es lo que hace que al final nadie los mire.
       produccion:
         patterns:
           - 'hono'
           - 'zod'
-          - 'react'
-          - 'react-dom'
-          - 'hls.js'
       herramientas:
         patterns:
           - '@biomejs/*'
           - 'typescript'
           - '@types/*'
-          - '@playwright/*'
-          - 'vite'
-          - '@vitejs/*'
+          - 'picomatch'
         exclude-patterns:
           - '@rona/*'
 
@@ -49,60 +35,6 @@ updates:
     commit-message:
       prefix: 'chore(ci)'
     groups:
-      # Las acciones van fijadas por SHA: este es el que reescribe el SHA y el comentario de versión.
       acciones:
         patterns:
           - '*'
-
-  # El anfitrión de la ventana: Rust y Tauri, que viven fuera del monorepo a propósito
-  # (ver docs/specs/SPEC-desktop.md). Es el único árbol de este repositorio con
-  # `Cargo.lock`, y el que arrastra la cadena de GTK —la que hoy deja los avisos que
-  # declara el riesgo residual 16 de SECURITY.md—. Este es el PR que los trae solos el
-  # día que upstream mueva `gtk`, `tauri` o `tauri-plugin-single-instance`.
-  - package-ecosystem: cargo
-    directory: /desktop/src-tauri
-    schedule:
-      interval: weekly
-      day: monday
-    open-pull-requests-limit: 5
-    commit-message:
-      prefix: 'chore(desktop)'
-    groups:
-      # Un PR por grupo: la cadena de Tauri se mueve en bloque o no se mueve, y
-      # veinte PRs de una línea no los mira nadie.
-      tauri:
-        patterns:
-          - 'tauri'
-          - 'tauri-*'
-          - 'tao'
-          - 'wry'
-          - 'muda'
-          - 'tray-icon'
-      gtk:
-        patterns:
-          - 'glib*'
-          - 'gtk*'
-          - 'gdk*'
-          - 'atk*'
-          - 'cairo*'
-          - 'gdk-pixbuf*'
-          - 'webkit2gtk*'
-          - 'libappindicator'
-      resto:
-        patterns:
-          - '*'
-        exclude-patterns:
-          - 'tauri'
-          - 'tauri-*'
-          - 'tao'
-          - 'wry'
-          - 'muda'
-          - 'tray-icon'
-          - 'glib*'
-          - 'gtk*'
-          - 'gdk*'
-          - 'atk*'
-          - 'cairo*'
-          - 'gdk-pixbuf*'
-          - 'webkit2gtk*'
-          - 'libappindicator'
