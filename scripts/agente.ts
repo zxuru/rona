@@ -38,7 +38,7 @@ import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 const RAIZ = resolve(dirname(Bun.fileURLToPath(import.meta.url)), '..')
 const RAMA_BASE = 'main'
 
-/** 9000 en adelante: por debajo viven el 7717 del CLI, 5173 de Vite y 7802 de e2e. */
+/** 9000 en adelante: por debajo viven el 7717 del CLI y los puertos de pruebas locales. */
 const PUERTO_BASE = 9000
 
 /** El id tal y como se usa en `tasks/todo.md`: `T60`, `T6a`, `T26b`. */

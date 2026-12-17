@@ -141,8 +141,10 @@ export interface AppOptions {
   /**
    * La aplicación no escucha en un socket: la llamada viene del mismo proceso.
    *
-   * Lo usa la cáscara móvil, que monta Hono dentro del WebView. Nunca se pone en
-   * el servidor: ahí el guard de `Origin` es la defensa contra otro sitio local.
+   * Lo usa un cliente embebido que monta la API en su propio proceso y entrega
+   * una `Request` ya construida, sin cabecera `Origin`. Nunca se pone en el
+   * servidor: ahí el guard de `Origin` es la defensa contra otro sitio local.
+   * Ninguna cáscara de esta rama lo activa.
    */
   readonly inProcess?: boolean
   /** Modo restringido: no se pueden añadir ni activar plugins desde la API. */
@@ -152,8 +154,8 @@ export interface AppOptions {
   /**
    * El canje del token vale más de una vez.
    *
-   * Sólo el modo desarrollo lo enciende: allí la dirección se reabre en varios
-   * navegadores y cada uno necesita su propia cookie. Un arranque normal lo
+   * Sólo el modo desarrollo lo enciende: allí la dirección se reabre más de
+   * una vez y cada cliente necesita su propia cookie. Un arranque normal lo
    * deja apagado y el token muere al primer canje.
    */
   readonly bootTokenReusable?: boolean
@@ -476,15 +478,15 @@ export function createApp(options: AppOptions): Hono {
       }),
     )
 
-    // Entrada automática del modo desarrollo: Vite manda aquí a quien navega sin
-    // sesión vigente y el server responde con el `?boot=` de siempre. La ruta no
-    // existe fuera de desarrollo, y el guard de `Host` de arriba la cubre igual
-    // que a todo lo demás.
+    // Entrada automática del modo desarrollo: un origen externo manda aquí a
+    // quien navega sin sesión vigente y el server responde con el `?boot=` de
+    // siempre. La ruta no existe fuera de desarrollo, y el guard de `Host` de
+    // arriba la cubre igual que a todo lo demás.
     if (options.bootTokenReusable === true) {
       app.get(DEV_BOOT_PATH, (c) => {
         c.header('cache-control', 'no-store')
 
-        // El enlace que Vite quería abrir viaja al canje para no perderlo. El
+        // El enlace que traía ese origen viaja al canje para no perderlo. El
         // valor se codifica aquí —no puede romper la cabecera— y el canje lo
         // vuelve a validar con `safeRedirect` antes de usarlo.
         const next = c.req.query(DEV_BOOT_NEXT_PARAM)

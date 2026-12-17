@@ -5,7 +5,7 @@
  * **por las rutas HTTP**, contra la aplicación montada, no llamando a los
  * módulos de cada paquete. Los tres fallos de integración reales de este
  * proyecto —los estáticos tragándose la API, el orden de las reglas del proxy de
- * Vite y el guard de sesión— no estaban en ningún módulo: estaban en la
+ * desarrollo y el guard de sesión— no estaban en ningún módulo: estaban en la
  * composición, y sólo se ven desde aquí.
  *
  * Nada toca la red ni `$XDG_*`: la base va en un directorio temporal, el

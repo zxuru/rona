@@ -145,17 +145,17 @@ export interface ListenOptions {
   /**
    * El token de arranque se puede canjear más de una vez.
    *
-   * Lo pone el modo desarrollo, donde la SPA va en otro origen y la misma
-   * dirección se abre en varios navegadores. Cada navegador recibe su cookie;
+   * Lo pone el modo desarrollo, donde la interfaz puede vivir en otro origen y
+   * la misma dirección se abre más de una vez. Cada cliente recibe su cookie;
    * sin esto, el segundo recibiría un 401 por un token ya gastado.
    */
   readonly bootTokenReusable?: boolean | undefined
   /**
    * Si el puerto pedido está ocupado, ¿se puede usar otro?
    *
-   * En desarrollo no: el proxy de Vite apunta a un puerto fijo, así que mudarse
-   * de puerto en silencio dejaría la interfaz cargando y todas las llamadas a la
-   * API fallando por conexión. Ahí es mejor fallar de forma ruidosa.
+   * Quien trabaja con un origen de desarrollo suele tener un proxy apuntando a
+   * un puerto fijo: mudarse de puerto en silencio dejaría todas las llamadas a
+   * la API fallando por conexión. Ahí es mejor fallar de forma ruidosa.
    */
   readonly allowPortFallback?: boolean | undefined
   /**
@@ -282,11 +282,11 @@ export interface BootDeps {
   readonly listen: Listen
   readonly openUrl: (url: string) => Promise<boolean>
   /**
-   * Origen donde vive la interfaz, cuando no es el del server.
+   * Origen donde vive el cliente, cuando no es el del server.
    *
-   * En desarrollo la SPA la sirve Vite en otro puerto y su proxy reenvía el
-   * canje al server. El navegador debe abrir Vite, no el server, para que la
-   * cookie quede en el origen que hace las peticiones.
+   * En desarrollo puede servir la interfaz un proceso aparte en otro puerto con
+   * un proxy que reenvía el canje al server. Conviene abrir ese origen, no el
+   * server, para que la cookie quede donde se hacen las peticiones.
    */
   readonly publicOrigin?: string | undefined
   /**
@@ -501,9 +501,9 @@ export async function boot(rawOptions: CliOptions, deps: BootDeps): Promise<Boot
   })
 
   if (!outcome.ok) {
-    // En desarrollo, el mensaje habla del proxy de Vite; en un servidor, del
-    // puerto que fija el despliegue. El mismo texto para los dos casos manda a
-    // mirar el sitio equivocado.
+    // Cuando el origen lo fija el desarrollo o el despliegue, el mensaje habla
+    // del puerto fijo; en un arranque local libre, del puerto pedido. El mismo
+    // texto para los dos casos manda a mirar el sitio equivocado.
     const fixedPort =
       server.port !== undefined || server.publicOrigin !== undefined || !isLoopbackHost(server.host)
 
@@ -524,9 +524,9 @@ export async function boot(rawOptions: CliOptions, deps: BootDeps): Promise<Boot
     io.out(t(locale, 'cli.port.busy', { port: outcome.fellBackFrom, chosen: outcome.server.port }))
   }
 
-  // En desarrollo manda el origen de Vite; en modo token, el origen público
-  // declarado. Mezclarlos dejaría un servidor imprimiendo la dirección del
-  // proxy de desarrollo si las dos variables estuvieran puestas.
+  // En desarrollo manda el origen declarado en `publicOrigin`; en modo token,
+  // el origen público. Mezclarlos dejaría un servidor imprimiendo la dirección
+  // del proxy de desarrollo si las dos variables estuvieran puestas.
   const origin =
     server.token === undefined
       ? (deps.publicOrigin ?? outcome.server.url)

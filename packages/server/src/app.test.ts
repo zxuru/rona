@@ -293,8 +293,8 @@ describe('origin-guard', () => {
   })
 
   test('en proceso, un método mutante sin Origin pasa', async () => {
-    // El WebView construye la `Request` a mano y el navegador elimina `Origin`
-    // (es una cabecera prohibida). Sin socket, el transporte es de confianza.
+    // Un cliente embebido construye la `Request` a mano, sin la cabecera
+    // `Origin` que pondría un navegador. Sin socket, el transporte es de confianza.
     const response = await app({ inProcess: true }).request(`${BASE}/api/health`, {
       method: 'POST',
       headers: GOOD_COOKIE,

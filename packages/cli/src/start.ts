@@ -33,7 +33,7 @@ export interface StartDeps {
   readonly env: ConfigEnvironment
   /** El entorno del modo servidor, ya resuelto antes de tocar disco. */
   readonly serverEnv: ServerEnvResult
-  /** Origen donde vive la interfaz cuando no es el del server. */
+  /** Origen donde vive el cliente cuando no es el del server. */
   readonly publicOrigin: string | undefined
   readonly listen: Listen
   readonly migrate: Migrate
