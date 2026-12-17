@@ -10,6 +10,12 @@
 #include <QStandardPaths>
 #include <QUrl>
 
+#ifdef Q_OS_LINUX
+#include <csignal>
+#include <sys/prctl.h>
+#include <unistd.h>
+#endif
+
 namespace {
 constexpr int TIEMPO_ARRANQUE_MS = 45000;
 constexpr auto PREFIJO_BOOT = "RONA_BOOT ";
@@ -19,6 +25,19 @@ Servidor::Servidor(QObject *parent) : QObject(parent) {
     m_tiempo.setSingleShot(true);
     m_tiempo.setInterval(TIEMPO_ARRANQUE_MS);
     connect(&m_tiempo, &QTimer::timeout, this, &Servidor::alTiempoAgotado);
+    connect(&m_proceso, &QProcess::readyReadStandardOutput, this, &Servidor::alLeerSalida);
+    connect(&m_proceso, &QProcess::readyReadStandardError, this, &Servidor::alLeerErrores);
+    connect(&m_proceso, &QProcess::finished, this, &Servidor::alTerminar);
+
+#ifdef Q_OS_LINUX
+    // Si la aplicación muere sin pasar por aboutToQuit (SIGKILL, fallo o SIGTERM),
+    // el núcleo manda SIGTERM al hijo. En Windows queda pendiente el Job Object.
+    const qint64 padre = QCoreApplication::applicationPid();
+    m_proceso.setChildProcessModifier([padre]() {
+        ::prctl(PR_SET_PDEATHSIG, SIGTERM);
+        if (::getppid() != static_cast<pid_t>(padre)) ::_exit(1);
+    });
+#endif
 }
 
 Servidor::~Servidor() {
@@ -56,9 +75,14 @@ QString Servidor::raizProyecto() const {
 void Servidor::iniciar(const QString &urlExterna) {
     if (m_estado == QLatin1String("listo") || m_estado == QLatin1String("iniciando")) return;
 
+    detener();
     m_detenido = false;
     m_error.clear();
     m_canjeIniciado = false;
+    m_salidaPendiente.clear();
+    m_errores.clear();
+    m_baseUrl.clear();
+    m_cookie.clear();
 
     const QString porEntorno = qEnvironmentVariable("RONA_NATIVA_URL");
     const QString url = !urlExterna.isEmpty() ? urlExterna : porEntorno;
@@ -89,10 +113,6 @@ void Servidor::iniciar(const QString &urlExterna) {
     m_proceso.setWorkingDirectory(raiz);
     m_proceso.setProcessChannelMode(QProcess::SeparateChannels);
 
-    connect(&m_proceso, &QProcess::readyReadStandardOutput, this, &Servidor::alLeerSalida);
-    connect(&m_proceso, &QProcess::readyReadStandardError, this, &Servidor::alLeerErrores);
-    connect(&m_proceso, &QProcess::finished, this, &Servidor::alTerminar);
-
     m_tiempo.start();
     m_proceso.start();
 
@@ -106,9 +126,11 @@ void Servidor::detener() {
     m_tiempo.stop();
 
     if (m_respuestaCanje) {
-        m_respuestaCanje->abort();
-        m_respuestaCanje->deleteLater();
+        QNetworkReply *respuesta = m_respuestaCanje;
         m_respuestaCanje = nullptr;
+        respuesta->disconnect(this);
+        respuesta->abort();
+        respuesta->deleteLater();
     }
 
     if (m_proceso.state() == QProcess::NotRunning) return;
@@ -155,9 +177,17 @@ void Servidor::alLeerErrores() {
 }
 
 void Servidor::alTerminar(int codigo, QProcess::ExitStatus estado) {
-    if (m_detenido || m_estado == QLatin1String("listo")) return;
+    if (m_detenido) return;
 
     const QString detalle = m_errores.trimmed().split(QLatin1Char('\n')).last().trimmed();
+    if (m_estado == QLatin1String("listo")) {
+        fallar(detalle.isEmpty()
+                   ? QStringLiteral("El servidor local se cerró inesperadamente (código %1).")
+                         .arg(codigo)
+                   : QStringLiteral("El servidor local se cerró inesperadamente: %1").arg(detalle));
+        return;
+    }
+
     fallar(detalle.isEmpty()
                ? QStringLiteral("El servidor se cerró antes de arrancar (código %1).").arg(codigo)
                : QStringLiteral("El servidor se cerró antes de arrancar: %1").arg(detalle));
@@ -172,6 +202,7 @@ void Servidor::alTiempoAgotado() {
 void Servidor::fallar(const QString &mensaje) {
     if (m_estado == QLatin1String("error")) return;
     m_tiempo.stop();
+    detener();
     cambiarEstado(QStringLiteral("error"), mensaje);
 }
 
@@ -188,14 +219,17 @@ void Servidor::canjearUrl(const QString &url) {
                           QNetworkRequest::ManualRedirectPolicy);
     peticion.setTransferTimeout(10000);
 
-    m_respuestaCanje = m_red.get(peticion);
+    QNetworkReply *peticionCanje = m_red.get(peticion);
+    m_respuestaCanje = peticionCanje;
 
-    connect(m_respuestaCanje, &QNetworkReply::finished, this, [this, destino]() {
-        if (!m_respuestaCanje) return;
-
-        QNetworkReply *respuesta = m_respuestaCanje;
+    connect(peticionCanje, &QNetworkReply::finished, this, [this, peticionCanje, destino]() {
+        if (peticionCanje != m_respuestaCanje) {
+            peticionCanje->deleteLater();
+            return;
+        }
         m_respuestaCanje = nullptr;
 
+        QNetworkReply *respuesta = peticionCanje;
         const int status = respuesta->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         const QList<QNetworkReply::RawHeaderPair> cabeceras = respuesta->rawHeaderPairs();
         respuesta->deleteLater();

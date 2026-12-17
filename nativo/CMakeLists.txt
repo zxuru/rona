@@ -109,5 +109,32 @@ if(RONA_PRUEBAS_NATIVAS)
     target_include_directories(prueba-api PRIVATE src)
     target_link_libraries(prueba-api PRIVATE Qt6::Test Qt6::Network)
     add_test(NAME api-nativa COMMAND prueba-api)
+
+    qt_add_executable(prueba-servidor
+      pruebas/servidor.cpp
+      src/servidor.cpp
+      src/servidor.h
+    )
+    target_include_directories(prueba-servidor PRIVATE src)
+    target_compile_definitions(prueba-servidor PRIVATE
+      RONA_RAIZ="${CMAKE_CURRENT_SOURCE_DIR}/.."
+    )
+    target_link_libraries(prueba-servidor PRIVATE Qt6::Test Qt6::Network)
+    add_test(NAME servidor-nativo COMMAND prueba-servidor)
+
+    qt_add_executable(ayudante-padre
+      pruebas/ayudante_padre.cpp
+      src/servidor.cpp
+      src/servidor.h
+    )
+    target_include_directories(ayudante-padre PRIVATE src)
+    target_compile_definitions(ayudante-padre PRIVATE
+      RONA_RAIZ="${CMAKE_CURRENT_SOURCE_DIR}/.."
+    )
+    target_link_libraries(ayudante-padre PRIVATE Qt6::Network)
+
+    add_executable(bun-falso
+      pruebas/bun_falso.cpp
+    )
   endif()
 endif()

@@ -98,3 +98,4 @@ export RONA_ANISKIP_OFFLINE=1
 QT_QPA_PLATFORM=offscreen "$RAIZ/nativo/build/prueba-reproductor" "$@"
 QT_QPA_PLATFORM=offscreen "$RAIZ/nativo/build/prueba-buscar" "$@"
 "$RAIZ/nativo/build/prueba-api" "$@"
+"$RAIZ/nativo/build/prueba-servidor" "$@"
