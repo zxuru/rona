@@ -15,6 +15,11 @@
 aqui=${APPDIR:-$(dirname "$(readlink -f "$0")")}
 
 if [ "$#" -eq 0 ]; then
+  # Antes de la ventana, las bibliotecas del sistema que el AppImage no lleva.
+  # Sin esto, un `libappindicator-sys` ausente mata el proceso con un pánico que
+  # no dice qué instalar y no deja ninguna ventana abierta.
+  sh "$aqui/requisitos.sh" "$aqui/usr/bin/rona-desktop" || exit
+
   exec "$aqui/usr/bin/rona-desktop"
 fi
 

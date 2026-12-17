@@ -25,7 +25,7 @@
     },
     "packages/catalog-store": {
       "name": "@rona/catalog-store",
-      "version": "0.14.1",
+      "version": "0.15.2",
       "dependencies": {
         "@rona/core": "workspace:*",
         "zod": "^4",
@@ -33,7 +33,7 @@
     },
     "packages/cli": {
       "name": "@rona/cli",
-      "version": "0.14.1",
+      "version": "0.15.2",
       "bin": {
         "rona": "./bin/rona",
       },
@@ -47,14 +47,14 @@
     },
     "packages/core": {
       "name": "@rona/core",
-      "version": "0.14.1",
+      "version": "0.15.2",
       "dependencies": {
         "zod": "^4",
       },
     },
     "packages/media-proxy": {
       "name": "@rona/media-proxy",
-      "version": "0.14.1",
+      "version": "0.15.2",
       "dependencies": {
         "@rona/core": "workspace:*",
         "mux.js": "^6.3.0",
@@ -62,7 +62,7 @@
     },
     "packages/mobile-runtime": {
       "name": "@rona/mobile-runtime",
-      "version": "0.14.1",
+      "version": "0.15.2",
       "dependencies": {
         "@rona/catalog-store": "workspace:*",
         "@rona/core": "workspace:*",
@@ -83,7 +83,7 @@
     },
     "packages/provider-sdk": {
       "name": "@rona/provider-sdk",
-      "version": "0.14.1",
+      "version": "0.15.2",
       "dependencies": {
         "@rona/core": "workspace:*",
         "zod": "^4",
@@ -91,7 +91,7 @@
     },
     "packages/providers-fixture": {
       "name": "@rona/providers-fixture",
-      "version": "0.14.1",
+      "version": "0.15.2",
       "dependencies": {
         "@rona/core": "workspace:*",
         "@rona/provider-sdk": "workspace:*",
@@ -100,14 +100,14 @@
     },
     "packages/recsys": {
       "name": "@rona/recsys",
-      "version": "0.14.1",
+      "version": "0.15.2",
       "dependencies": {
         "@rona/core": "workspace:*",
       },
     },
     "packages/server": {
       "name": "@rona/server",
-      "version": "0.14.1",
+      "version": "0.15.2",
       "dependencies": {
         "@rona/catalog-store": "workspace:*",
         "@rona/core": "workspace:*",
@@ -123,7 +123,7 @@
     },
     "packages/web": {
       "name": "@rona/web",
-      "version": "0.14.1",
+      "version": "0.15.2",
       "dependencies": {
         "@rona/core": "workspace:*",
         "@rona/mobile-runtime": "workspace:*",

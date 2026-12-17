@@ -21,7 +21,8 @@
  */
 
 import { describe, expect, test } from 'bun:test'
-import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   HOST_NAME,
@@ -32,6 +33,7 @@ import {
   SERVER_NAME,
   targetKey,
 } from './package/desktop'
+import { REQUISITOS } from './package/linux'
 import {
   assertSubsystem,
   readSubsystem,
@@ -714,6 +716,119 @@ describe('el paquete de Linux', () => {
     expect(apprun).toContain('[ "$#" -eq 0 ]')
     expect(apprun).toContain('exec "$aqui/usr/bin/rona-desktop"')
     expect(apprun).toContain('exec "$aqui/usr/bin/rona" "$@"')
+
+    // Y antes de la ventana, la comprobación que dice qué falta: sin ella, un
+    // `libappindicator-sys` ausente termina en un pánico sin ventana ni motivo.
+    expect(apprun).toContain('requisitos.sh')
+    expect(apprun.indexOf('requisitos.sh')).toBeLessThan(
+      apprun.indexOf('exec "$aqui/usr/bin/rona-desktop"'),
+    )
+  })
+
+  test('el AppImage lleva la comprobación de bibliotecas dentro', async () => {
+    const linux = await leer(join(ROOT, 'scripts', 'package', 'linux.ts'))
+
+    // Copiarla al AppDir es lo que la hace existir dentro del AppImage: el
+    // `AppRun` la busca en su raíz, que es de sólo lectura y sólo tiene lo que
+    // este paso puso.
+    expect(linux).toContain('REQUISITOS')
+    expect(linux).toContain("join(appDir, 'requisitos.sh')")
+  })
+})
+
+describe('el AppImage dice qué bibliotecas del sistema faltan', () => {
+  /**
+   * Ejecuta la comprobación con un `ldd` y un `ldconfig` de mentira: así se mide
+   * la lista y el aviso, no lo que tenga instalado la máquina que corre la prueba.
+   */
+  async function ejecutar(opciones: { ldd?: string; ldconfig?: string }) {
+    const dir = await mkdtemp(join(tmpdir(), 'rona-requisitos-'))
+
+    try {
+      const host = join(dir, 'rona-desktop')
+      const ldd = join(dir, 'ldd')
+      const ldconfig = join(dir, 'ldconfig')
+      const osRelease = join(dir, 'os-release')
+
+      await writeFile(host, '')
+      await writeFile(ldd, `#!/bin/sh\n${opciones.ldd ?? 'exit 0\n'}`)
+      await writeFile(ldconfig, `#!/bin/sh\n${opciones.ldconfig ?? 'exit 0\n'}`)
+      await writeFile(osRelease, 'ID=cachyos\nID_LIKE=arch\n')
+      await Promise.all([chmod(ldd, 0o755), chmod(ldconfig, 0o755)])
+
+      const proceso = Bun.spawn(['sh', REQUISITOS, host], {
+        env: {
+          ...process.env,
+          RONA_LDD: ldd,
+          RONA_LDCONFIG: ldconfig,
+          RONA_OS_RELEASE: osRelease,
+          RONA_SIN_DIALOGO: '1',
+          // Aislado de la máquina que corre la prueba: si no, una biblioteca
+          // que estuviera en `LD_LIBRARY_PATH` contaría como del sistema y la
+          // prueba mediría el entorno en vez del guion.
+          APPDIR: dir,
+          LD_LIBRARY_PATH: '',
+        },
+        stdout: 'pipe',
+        stderr: 'pipe',
+      })
+
+      const codigo = await proceso.exited
+      const error = await new Response(proceso.stderr).text()
+
+      return { codigo, error }
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  }
+
+  /** Lo que imprimiría `ldconfig -p` si esos nombres estuvieran instalados. */
+  function enLdconfig(nombres: readonly string[]): string {
+    return nombres
+      .map((nombre) => `printf '\\t${nombre} (libc6,x86-64) => /usr/lib/${nombre}\\n'`)
+      .join('\n')
+  }
+
+  const enLinux = test.skipIf(process.platform === 'win32')
+
+  enLinux('sin la biblioteca del icono, nombra las dos y la orden de Arch', async () => {
+    const { codigo, error } = await ejecutar({
+      ldconfig: enLdconfig(['libgtk-3.so.0']),
+    })
+
+    expect(codigo).toBe(1)
+    expect(error).toContain('libayatana-appindicator3.so.1')
+    expect(error).toContain('libdbusmenu-gtk3.so.4')
+    // El comando se enseña para copiarlo, no sólo el nombre del paquete.
+    expect(error).toContain('sudo pacman -S --needed libayatana-appindicator libdbusmenu-gtk3')
+  })
+
+  enLinux('con las bibliotecas del icono no dice nada y deja arrancar', async () => {
+    const { codigo, error } = await ejecutar({
+      ldconfig: enLdconfig([
+        'libgtk-3.so.0',
+        'libayatana-appindicator3.so.1',
+        'libdbusmenu-gtk3.so.4',
+      ]),
+    })
+
+    expect(codigo).toBe(0)
+    expect(error).toBe('')
+  })
+
+  enLinux('lo que falta en `ldd` también se nombra, y pide WebKit', async () => {
+    const { codigo, error } = await ejecutar({
+      ldd: "printf '%s\\n' 'libwebkit2gtk-4.1.so.0 => not found'",
+      ldconfig: enLdconfig([
+        'libgtk-3.so.0',
+        'libayatana-appindicator3.so.1',
+        'libdbusmenu-gtk3.so.4',
+      ]),
+    })
+
+    expect(codigo).toBe(1)
+    expect(error).toContain('libwebkit2gtk-4.1.so.0')
+    expect(error).toContain('webkit2gtk-4.1')
   })
 })
 

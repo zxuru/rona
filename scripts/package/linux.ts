@@ -33,6 +33,15 @@ export const DESKTOP = join(ROOT, 'packaging', 'linux', 'rona.desktop')
 export const APPRUN = join(ROOT, 'packaging', 'linux', 'AppRun')
 
 /**
+ * La comprobación de bibliotecas que `AppRun` ejecuta antes de abrir la ventana.
+ *
+ * Va como archivo y no dentro de `AppRun` para poder probarla sola: es la que
+ * convierte el pánico de `libappindicator-sys` en una lista de lo que falta y en
+ * la orden que lo instala.
+ */
+export const REQUISITOS = join(ROOT, 'packaging', 'linux', 'requisitos.sh')
+
+/**
  * El anfitrión de ventana, que `stageDesktop` deja **al lado** del servidor.
  *
  * Se comprueba aquí y no se deja a `appimagetool`: sin esta comprobación, el
@@ -114,6 +123,11 @@ export async function linuxAppImage(options: LinuxOptions, appimagetool: string)
   await copyFile(DESKTOP, join(appDir, 'rona.desktop'))
   await copyFile(APPRUN, join(appDir, 'AppRun'))
   await chmod(join(appDir, 'AppRun'), 0o755)
+
+  // `AppRun` la ejecuta con `sh`, pero se copia con permiso de ejecución igual:
+  // así se puede lanzar suelta para comprobar una máquina.
+  await copyFile(REQUISITOS, join(appDir, 'requisitos.sh'))
+  await chmod(join(appDir, 'requisitos.sh'), 0o755)
 
   if (await Bun.file(ICON).exists()) await copyFile(ICON, join(appDir, 'rona.png'))
 

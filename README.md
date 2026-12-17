@@ -86,7 +86,7 @@ Los portables no llevan dentro el motor web de la ventana:
 | Sistema | Requisito | Si falta |
 |---|---|---|
 | Windows 10/11 x64 | **WebView2 Evergreen**. Windows 11 lo trae; en Windows 10 puede faltar si se quitó Edge o la imagen es antigua. | La ventana no abre. Se instala con el [WebView2 Runtime de Microsoft](https://developer.microsoft.com/microsoft-edge/webview2/) (Evergreen, x64). No hace falta Bun. |
-| Linux x64 | **WebKitGTK 4.1** (`libwebkit2gtk-4.1`) y **GTK 3**, que el AppImage **no** empaqueta. | El AppImage no arranca. En Debian/Ubuntu: `sudo apt install libwebkit2gtk-4.1-0 libgtk-3-0`; en Fedora: `sudo dnf install webkit2gtk4.1 gtk3`; en Arch: `sudo pacman -S webkit2gtk-4.1 gtk3`. |
+| Linux x64 | **WebKitGTK 4.1** (`libwebkit2gtk-4.1`), **GTK 3** y las del icono de la bandeja (`libayatana-appindicator3` y `libdbusmenu-gtk3`), que el AppImage **no** empaqueta. | El AppImage **lo dice antes de abrir la ventana**, con la lista de lo que falta y la orden de tu distribución. En Debian/Ubuntu: `sudo apt install libwebkit2gtk-4.1-0 libgtk-3-0 libayatana-appindicator3-1 libdbusmenu-gtk3-4`; en Fedora: `sudo dnf install webkit2gtk4.1 gtk3 libayatana-appindicator-gtk3 libdbusmenu-gtk3`; en Arch: `sudo pacman -S webkit2gtk-4.1 gtk3 libayatana-appindicator libdbusmenu-gtk3`. |
 | macOS | **WKWebView**, que viene con el sistema. | — |
 
 Todas las entregas son portables: se descargan, se ejecutan y ya está. La aplicación **no instala
@@ -166,8 +166,9 @@ ventana y la bandeja funcionan como en Windows: **la X la oculta** y «Salir» l
 
 Descarga el **AppImage**, dale permiso de ejecución y lánzalo:
 `chmod +x rona-X.Y.Z-linux-x64.AppImage && ./rona-X.Y.Z-linux-x64.AppImage`. La aplicación no
-instala nada ni toca el sistema, pero el AppImage **no lleva dentro WebKitGTK 4.1 ni GTK 3**: si la
-distribución no los trae, instálalos con el comando de la tabla de requisitos de arriba.
+instala nada ni toca el sistema, pero el AppImage **no lleva dentro WebKitGTK 4.1, GTK 3 ni las
+bibliotecas del icono de la bandeja**: si a la distribución le falta alguna, el AppImage lo dice
+antes de abrir la ventana, con la lista y la orden exacta, en vez de morir con un error de Rust.
 
 Sin argumentos abre **la ventana**, sin ninguna terminal de por medio, y la bandeja funciona como en
 Windows. Con argumentos ejecuta la consola; el `AppImage` hace las dos cosas.
