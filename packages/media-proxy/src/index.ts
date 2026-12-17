@@ -72,6 +72,11 @@ export {
   segmentosDePlaylist,
 } from './download/mux-remux'
 export {
+  type EstadoFmp4,
+  escalasDeInit,
+  reempaquetarSegmentoFmp4,
+} from './fmp4'
+export {
   createPlaylistCache,
   defaultKeyPath,
   defaultSegPath,

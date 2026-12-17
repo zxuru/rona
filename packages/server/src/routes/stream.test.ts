@@ -62,6 +62,11 @@ interface OpcionesDeApp {
    */
   readonly estadoUpstream?: number
   /**
+   * Respuestas propias del upstream por sufijo de ruta, para un HLS fMP4 con
+   * inicializador y segmentos que no son la playlist de `cuerpo`.
+   */
+  readonly respuestas?: Readonly<Record<string, () => Response>> | undefined
+  /**
    * Almacén de tickets propio.
    *
    * Se inyecta para fijar la caducidad sin esperar diez minutos y para medir el
@@ -98,6 +103,10 @@ async function conApp<T>(
     // `/playlist/<id>?type=audio`, que es por donde entró el bloqueo de CSP. El
     // tipo lo sigue declarando el upstream, que es lo que mira el proxy.
     const ruta = new URL(url).pathname.toLowerCase()
+    for (const [sufijo, crear] of Object.entries(opciones.respuestas ?? {})) {
+      if (ruta.endsWith(sufijo)) return crear()
+    }
+
     const esPlaylist =
       opciones.cuerpo !== undefined && (ruta.endsWith('.m3u8') || ruta.startsWith('/playlist/'))
 
@@ -665,6 +674,123 @@ const PLAYLIST = [
   '',
 ].join('\n')
 
+/**
+ * Un init y un segmento fMP4 mínimos para probar el reempaquetado nativo.
+ *
+ * Dos segundos de vídeo (512 ticks a 12288) y dos de audio (1024 a 48000), con
+ * el vídeo en su `traf` y el audio en el siguiente, que es la disposición que
+ * deja al demuxer sin audio hasta el final del segmento.
+ */
+function fmp4DePrueba(): {
+  readonly init: Uint8Array<ArrayBuffer>
+  readonly segmento: Uint8Array<ArrayBuffer>
+  readonly playlist: string
+} {
+  const u32 = (valor: number): Uint8Array => {
+    const bytes = new Uint8Array(4)
+    new DataView(bytes.buffer).setUint32(0, valor)
+    return bytes
+  }
+  const juntar = (partes: readonly Uint8Array[]): Uint8Array<ArrayBuffer> => {
+    const salida = new Uint8Array(partes.reduce((suma, parte) => suma + parte.byteLength, 0))
+    let o = 0
+    for (const parte of partes) {
+      salida.set(parte, o)
+      o += parte.byteLength
+    }
+    return salida
+  }
+  const caja = (tipo: string, ...partes: readonly Uint8Array[]): Uint8Array<ArrayBuffer> => {
+    const contenido = juntar(partes)
+    return juntar([u32(8 + contenido.byteLength), new TextEncoder().encode(tipo), contenido])
+  }
+  const trak = (id: number, escala: number): Uint8Array<ArrayBuffer> => {
+    const tkhd = new Uint8Array(84)
+    new DataView(tkhd.buffer).setUint32(12, id)
+    const mdhd = new Uint8Array(24)
+    new DataView(mdhd.buffer).setUint32(12, escala)
+    return caja('trak', caja('tkhd', tkhd), caja('mdia', caja('mdhd', mdhd)))
+  }
+  const init = caja('moov', caja('mvhd'), trak(1, 12288), trak(2, 48000), caja('mvex'))
+
+  const trun = (cuantas: number, duracion: number, tamano: number, offset: number): Uint8Array => {
+    const contenido = new Uint8Array(12 + cuantas * 12)
+    const vista = new DataView(contenido.buffer)
+    vista.setUint32(0, 0x701)
+    vista.setUint32(4, cuantas)
+    vista.setInt32(8, offset)
+    for (let i = 0; i < cuantas; i += 1) {
+      vista.setUint32(12 + i * 12, duracion)
+      vista.setUint32(16 + i * 12, tamano)
+      vista.setUint32(20 + i * 12, i === 0 ? 0x02000000 : 0x01010000)
+    }
+    return caja('trun', contenido)
+  }
+  const moofCon = (offsetVideo: number, offsetAudio: number): Uint8Array<ArrayBuffer> => {
+    const tfdt = caja('tfdt', juntar([new Uint8Array([1]), new Uint8Array(7), u32(0)]))
+    return caja(
+      'moof',
+      caja('mfhd', new Uint8Array(8)),
+      caja(
+        'traf',
+        caja('tfhd', juntar([u32(0x020038), u32(1), u32(512), u32(2), u32(0)])),
+        tfdt,
+        trun(48, 512, 2, offsetVideo),
+      ),
+      caja(
+        'traf',
+        caja('tfhd', juntar([u32(0x020018), u32(2), u32(1024), u32(1)])),
+        tfdt,
+        trun(94, 1024, 1, offsetAudio),
+      ),
+    )
+  }
+  const provisional = moofCon(0, 0)
+  const inicioDatos = provisional.byteLength + 8
+  const moof = moofCon(inicioDatos, inicioDatos + 48 * 2)
+  const segmento = juntar([
+    caja('styp', new TextEncoder().encode('msdh')),
+    moof,
+    caja('mdat', new Uint8Array(48 * 2 + 94)),
+  ])
+
+  return {
+    init,
+    segmento,
+    playlist: [
+      '#EXTM3U',
+      '#EXT-X-VERSION:7',
+      '#EXT-X-MAP:URI="init.mp4"',
+      '#EXTINF:2.0,',
+      'seg-0.mp4',
+      '#EXTINF:2.0,',
+      'seg-1.mp4',
+      '#EXT-X-ENDLIST',
+      '',
+    ].join('\n'),
+  }
+}
+
+function tiposDeCajas(bytes: Uint8Array): readonly string[] {
+  const vista = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  const tipos: string[] = []
+  let o = 0
+  while (o + 8 <= bytes.byteLength) {
+    const tamano = vista.getUint32(o)
+    tipos.push(
+      String.fromCharCode(
+        bytes[o + 4] ?? 0,
+        bytes[o + 5] ?? 0,
+        bytes[o + 6] ?? 0,
+        bytes[o + 7] ?? 0,
+      ),
+    )
+    if (tamano < 8 || o + tamano > bytes.byteLength) break
+    o += tamano
+  }
+  return tipos
+}
+
 /** Resuelve el título que sólo ofrece HLS y devuelve el ticket de su playlist. */
 async function ticketDePlaylist(pedir: Contexto['pedir']): Promise<string> {
   const { cuerpo } = await resolver(pedir, {
@@ -708,6 +834,7 @@ describe('la reescritura de la playlist', () => {
 
         expect(respuesta.status).toBe(200)
         expect(texto).toContain(`${ticket}/seg/0.ts`)
+        expect(texto).toContain(`${ticket}/seg/0.ts?nativo=1`)
         expect(texto).toContain(`${ticket}/seg/1.ts`)
         expect(texto).not.toContain(`${ticket}/seg/0\n`)
 
@@ -719,6 +846,50 @@ describe('la reescritura de la playlist', () => {
         expect(upstream.llamadas).toBe(antes + 1)
       },
       { cuerpo: PLAYLIST },
+    )
+  })
+
+  test('con nativo=1 un segmento fMP4 sale partido e intercalado y pide el init una vez', async () => {
+    const { init, segmento, playlist } = fmp4DePrueba()
+
+    await conApp(
+      async ({ pedir, upstream }) => {
+        const ticket = await ticketDePlaylist(pedir)
+        const lista = await pedir(`${ticket}?nativo=1`, { headers: GOOD })
+        const texto = await lista.text()
+        expect(texto).toContain(`${ticket}/seg/0.ts?nativo=1`)
+        expect(texto).toContain(`${ticket}/seg/1.ts?nativo=1`)
+
+        const primero = await pedir(`${ticket}/seg/0.ts?nativo=1`, { headers: GOOD })
+        expect(primero.status).toBe(200)
+        expect(primero.headers.get('content-type')).toBe('video/mp4')
+        const bytes = new Uint8Array(await primero.arrayBuffer())
+        const tipos = tiposDeCajas(bytes)
+        // Dos segundos en trozos de uno: dos moof y dos mdat intercalados.
+        expect(tipos.filter((tipo) => tipo === 'moof')).toHaveLength(2)
+        expect(tipos.filter((tipo) => tipo === 'mdat')).toHaveLength(2)
+
+        const segundo = await pedir(`${ticket}/seg/1.ts?nativo=1`, { headers: GOOD })
+        expect(segundo.status).toBe(200)
+        expect((await segundo.arrayBuffer()).byteLength).toBe(bytes.byteLength)
+
+        // Las escalas del init se leen una vez por playlist, no una por segmento.
+        const initPedidos = upstream.peticiones.filter((peticion) =>
+          peticion.url.endsWith('/init.mp4'),
+        )
+        expect(initPedidos).toHaveLength(1)
+      },
+      {
+        respuestas: {
+          '/master.m3u8': () =>
+            new Response(playlist, {
+              headers: { 'content-type': 'application/vnd.apple.mpegurl' },
+            }),
+          '/init.mp4': () => new Response(init, { headers: { 'content-type': 'video/mp4' } }),
+          '/seg-0.mp4': () => new Response(segmento, { headers: { 'content-type': 'video/mp4' } }),
+          '/seg-1.mp4': () => new Response(segmento, { headers: { 'content-type': 'video/mp4' } }),
+        },
+      },
     )
   })
 

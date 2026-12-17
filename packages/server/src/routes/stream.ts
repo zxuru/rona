@@ -34,12 +34,16 @@ import {
 } from '@rona/core'
 import {
   contentTypeFor,
+  type EstadoFmp4,
+  escalasDeInit,
   type FetchLike,
   isPlaylist,
   MAX_PLAYLIST_BYTES,
+  type PlaylistEntry,
   playlistTooLarge,
   proxyBytes,
   type Resolver,
+  reempaquetarSegmentoFmp4,
   resourceKind,
   rewritePlaylist,
 } from '@rona/media-proxy'
@@ -206,7 +210,7 @@ async function servePlaylist(
       baseUrl: url,
       ...(extensiones
         ? {
-            segPath: (t, i) => `/stream/${t}/seg/${i}${esMaestro ? '.m3u8' : '.ts'}`,
+            segPath: (t, i) => `/stream/${t}/seg/${i}${esMaestro ? '.m3u8' : '.ts'}?nativo=1`,
           }
         : {}),
     })
@@ -291,6 +295,68 @@ function contentsOf(
 }
 
 /**
+ * Los metadatos que necesita el reempaquetado fMP4 de una playlist nativa.
+ *
+ * Las escalas de tiempo viven en el `moov` de `#EXT-X-MAP`; se piden una vez por
+ * entrada de playlist y se comparten entre todos sus segmentos. El contador de
+ * secuencia también es de la playlist entera: cada trozo de cada segmento lleva
+ * un `mfhd` con el siguiente número.
+ */
+interface Fmp4Nativo {
+  readonly escalas: Promise<ReadonlyMap<number, number> | undefined>
+  readonly estado: EstadoFmp4
+}
+
+const MAX_FMP4_NATIVOS = 500
+
+function metadatosFmp4Nativos(
+  options: StreamRouteOptions,
+  cache: Map<string, Fmp4Nativo>,
+  ticket: string,
+  entrada: PlaylistEntry,
+  contents: { readonly url: string; readonly headers: Readonly<Record<string, string>> },
+): Fmp4Nativo {
+  const cacheado = cache.get(ticket)
+  if (cacheado !== undefined) return cacheado
+
+  const estado: EstadoFmp4 = { secuencia: 1 }
+  const mapa = /#EXT-X-MAP:[^\n]*?URI="\/stream\/[^"/]+\/key\/(\d+)"/.exec(entrada.text)
+  const urlInit = mapa === null ? undefined : entrada.keys[Number(mapa[1])]
+  if (urlInit === undefined) {
+    const sinInit: Fmp4Nativo = { escalas: Promise.resolve(undefined), estado }
+    cache.set(ticket, sinInit)
+
+    return sinInit
+  }
+
+  const escalas = (async (): Promise<ReadonlyMap<number, number> | undefined> => {
+    try {
+      const respuesta = await proxyBytes({
+        url: urlInit,
+        headers: contents.headers,
+        ...(options.fetchImpl === undefined ? {} : { fetchImpl: options.fetchImpl }),
+        ...(options.resolver === undefined ? {} : { resolver: options.resolver }),
+        ...(options.allowLoopback === undefined ? {} : { allowLoopback: options.allowLoopback }),
+      })
+      if (!respuesta.ok) return undefined
+
+      return escalasDeInit(new Uint8Array(await respuesta.arrayBuffer()))
+    } catch {
+      return undefined
+    }
+  })()
+
+  const nuevo: Fmp4Nativo = { escalas, estado }
+  cache.set(ticket, nuevo)
+  if (cache.size > MAX_FMP4_NATIVOS) {
+    const primera = cache.keys().next().value
+    if (primera !== undefined) cache.delete(primera)
+  }
+
+  return nuevo
+}
+
+/**
  * Registra una ruta hija de una playlist: segmento, sub-playlist o clave.
  *
  * Las dos rutas son la misma cosa —un índice contra una lista ya parseada— así
@@ -305,6 +371,8 @@ function registerPlaylistChild(
     readonly uris: readonly string[]
     readonly keys: readonly string[]
   }) => readonly string[],
+  esSegmento: boolean,
+  fmp4Nativos: Map<string, Fmp4Nativo>,
 ): void {
   app.get(path, async (c) => {
     // La ruta llega como cadena, así que Hono no puede deducir el parámetro y lo
@@ -340,12 +408,18 @@ function registerPlaylistChild(
     const contents = contentsOf(options, ticket)
     if (!contents.ok) return contents.response
 
+    // Un segmento de un HLS fMP4 pedido por el cliente nativo se reempaqueta
+    // para que vídeo y audio lleguen intercalados; ver `fmp4.ts`. Los
+    // inicializadores y las claves no pasan por aquí (`esSegmento` es falso).
+    const reempaquetar =
+      esSegmento && c.req.query('nativo') === '1' && entrada.text.includes('#EXT-X-MAP:')
+
     const tipo = contentTypeFor(resourceKind(url))
     const inicio = performance.now()
     const respuesta = await proxyBytes({
       url,
       headers: contents.headers,
-      range: c.req.header('range'),
+      ...(reempaquetar ? {} : { range: c.req.header('range') }),
       signal: c.req.raw.signal,
       ...(tipo === undefined ? {} : { forceType: tipo }),
       ...(options.fetchImpl === undefined ? {} : { fetchImpl: options.fetchImpl }),
@@ -376,11 +450,40 @@ function registerPlaylistChild(
       )
     }
 
+    if (reempaquetar && respuesta.ok) {
+      const bytes = new Uint8Array(await respuesta.arrayBuffer())
+      const metadatos = metadatosFmp4Nativos(options, fmp4Nativos, ticket, entrada, contents)
+      const escalas = await metadatos.escalas
+      const salida =
+        escalas === undefined
+          ? undefined
+          : reempaquetarSegmentoFmp4(bytes, escalas, metadatos.estado)
+
+      if (salida !== undefined) {
+        return new Response(salida, {
+          status: 200,
+          headers: {
+            'content-type': 'video/mp4',
+            'content-length': String(salida.byteLength),
+            'x-content-type-options': 'nosniff',
+          },
+        })
+      }
+
+      // Si el segmento no es fMP4 (por ejemplo, un cifrado AES-128 de HLS) se
+      // reenvía tal cual: el reempaquetado no puede romper lo que ya funcionaba.
+      return new Response(bytes, { status: respuesta.status, headers: respuesta.headers })
+    }
+
     return respuesta
   })
 }
 
 export function registerStreamRoutes(app: Hono, options: StreamRouteOptions): void {
+  // Los metadatos de reempaquetado fMP4 viven en el cierre de esta aplicación:
+  // no se comparten entre servidores ni sobreviven a su cierre.
+  const fmp4Nativos = new Map<string, Fmp4Nativo>()
+
   app.post('/api/stream/resolve', async (c) => {
     let crudo: unknown
     try {
@@ -493,6 +596,20 @@ export function registerStreamRoutes(app: Hono, options: StreamRouteOptions): vo
     )
   })
 
-  registerPlaylistChild(app, options, '/stream/:ticket/seg/:index', (entrada) => entrada.uris)
-  registerPlaylistChild(app, options, '/stream/:ticket/key/:index', (entrada) => entrada.keys)
+  registerPlaylistChild(
+    app,
+    options,
+    '/stream/:ticket/seg/:index',
+    (entrada) => entrada.uris,
+    true,
+    fmp4Nativos,
+  )
+  registerPlaylistChild(
+    app,
+    options,
+    '/stream/:ticket/key/:index',
+    (entrada) => entrada.keys,
+    false,
+    fmp4Nativos,
+  )
 }
