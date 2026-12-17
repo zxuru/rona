@@ -100,7 +100,7 @@ describe('writeVersion y main', () => {
 
     expect(cmake).toContain('../package.json')
     expect(cmake).toContain('CMAKE_CONFIGURE_DEPENDS')
-    expect(cmake).toContain('RONA_VERSION="${RONA_VERSION}"')
+    expect(cmake).toMatch(/RONA_VERSION="\$\{RONA_VERSION\}"/)
     expect(main).toContain('QStringLiteral(RONA_VERSION)')
     expect(main).toContain('versionAplicacion')
     expect(main).not.toContain(`"${paquete.version}"`)
