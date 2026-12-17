@@ -28,12 +28,24 @@ Al cerrar la ventana pide el cierre ordenado del servidor.
 
 ## Qué hace hoy
 
-- **Inicio**: Continuar viendo, Novedades, Tendencias y Favoritos.
+- **Inicio**: Continuar viendo con «Quitar del historial» en cada tarjeta, Novedades,
+  Tendencias, Favoritos y Quiero ver.
 - **Buscar**: búsqueda incremental por SSE contra todos los proveedores activos.
-- **Ficha**: portada real, sinopsis, géneros, estado y lista de episodios.
+- **Ficha**: portada real, sinopsis, géneros, estado, lista de episodios y botones
+  para alternar Favoritos, «Quiero ver» y «Marcar como visto». Cada episodio enseña
+  «Visto» o el porcentaje avanzado que devuelve `/api/anime/:proveedor/:ref/watched`,
+  y tiene «Descargar». No existe una ruta para marcar un episodio suelto como visto:
+  el visto por episodio sale del progreso de reproducción guardado por el servidor;
+  «Marcar como visto» es la marca del título (`POST /api/watched-titles`).
 - **Portadas**: se piden a `/api/cover/:proveedor/:ref` con la cookie de sesión y se
   guardan en una caché en memoria; las tarjetas muestran sus iniciales mientras
   tanto o si la portada falla.
+- **Descargas**: página propia que lista `GET /api/downloads`, crea con
+  `POST /api/downloads` desde la ficha, pausa y reanuda con
+  `POST /api/downloads/:id/pause|resume`, quita con `DELETE /api/downloads/:id` y
+  muestra la carpeta, el espacio libre, el total y lo ocupado por descargas
+  completas (`GET /api/downloads/space`). Refresca mientras hay algo en cola o
+  bajando y se para cuando todo está quieto.
 - **Reproductor**: `MediaPlayer` + `VideoOutput` de Qt Multimedia, con selector de
   fuentes y calidades de la respuesta de `stream/resolve`, cambio de fuente
   conservando la posición, paso automático a la siguiente fuente si una falla y
@@ -46,7 +58,16 @@ Al cerrar la ventana pide el cierre ordenado del servidor.
 - **Saltos**: pide `/api/skip-times` tras resolver el id de AniList con
   `/enrichment` y muestra «Saltar opening/ending/resumen» cuando la reproducción
   entra en un intervalo.
-- **Ajustes**: proveedores activos y rutas de datos.
+- **Ajustes**: tema (sistema/oscuro/claro; «sistema» sigue el esquema que anuncia
+  Qt), idioma (español/inglés, con los textos de la interfaz en `textos.js`),
+  proveedores activos con su estado y motivo de rechazo, activar/desactivar
+  (`disabledProviders`), orden automático por velocidad o manual con subir/bajar
+  (`autoSpeedPriority` y `providerPriority`), contenido para adultos
+  (`adultContent`), aviso de modo restringido (`locked` viene fijado por el
+  servidor y el `PATCH` no lo acepta) y rutas de datos. Todo cambio va por
+  `PATCH /api/settings` y después se relee `GET /api/settings` para pintar lo que
+  confirmó el servidor. La presencia de Discord y el alta/instalación de plugins o
+  repositorios no se ofrecen aún en la interfaz nativa.
 
 ## Variables de entorno útiles
 
@@ -54,7 +75,7 @@ Al cerrar la ventana pide el cierre ordenado del servidor.
 |---|---|
 | `RONA_RAIZ` | Ruta del repositorio si el binario se mueve fuera de `nativo/build`. |
 | `RONA_NATIVA_URL` o `--url <url-de-arranque>` | Conectarse a un servidor ya arrancado (el token de arranque se canjea una sola vez). |
-| `RONA_GUION=ficha\|buscar\|ajustes\|reproducir` | Recorrido automático para desarrollo y capturas. Usa el título `fixture/aurora-nocturna`. |
+| `RONA_GUION=ficha\|buscar\|ajustes\|descargas\|reproducir` | Recorrido automático para desarrollo y capturas. Usa el título `fixture/aurora-nocturna`. |
 | `RONA_CAPTURA=/ruta.png` y `RONA_CAPTURA_MS=6000` | Guarda una captura de la ventana para revisar el render. |
 | `RONA_ALLOW_LOOPBACK=1` | Sólo pruebas: permite que el proxy reproduzca medios servidos en `127.0.0.1`. |
 
@@ -69,10 +90,13 @@ nativo/
   src/portadas.*           proveedor `image://portada/...` con caché y cookie
   src/subtitulos.*         análisis de WebVTT a señales de tiempo
   qml/Main.qml             ventana, navegación y estado
-  qml/paginas/             Inicio, Buscar, Ficha, Reproductor, Ajustes
+  qml/paginas/             Inicio, Buscar, Ficha, Reproductor, Descargas, Ajustes
   qml/componentes/         Pieza, Fila, Boton
-  qml/tema.js              colores y utilidades visuales
-  pruebas/                 integración contra el servidor Bun real
+  qml/qmldir               singletons Tema y Textos
+  qml/tema.js              tokens claros/oscuros reactivos y utilidades visuales
+  qml/textos.js            textos de la interfaz en español e inglés
+  pruebas/                 integración contra el servidor Bun real, sondas QML,
+                           prueba HTTP de la API y ciclo de vida del hijo
 ```
 
 La prueba de integración levanta un servidor HTTP local con una portada PNG, un
@@ -85,8 +109,14 @@ por su protección SSRF, así que el cuerpo de las pistas se comprueba contra un
 - El proxy HLS añade extensión `.ts`/`.m3u8` a las URIs **sólo** cuando la playlist se pide con
   `?nativo=1`, porque FFmpeg exige extensión en los segmentos. El cliente nativo añade ese
   parámetro a las fuentes `hls`; el navegador (en `main`) sigue recibiendo las rutas sin extensión.
-- Pendiente de esta porción: favoritos/«quiero ver», descargas, gestión de
-  proveedores y ajustes de tema/idioma, bandeja e instancia única. El detalle
-  completo y las fases para Windows y Android están en `docs/plan-sin-webview.md`.
+- La prueba de integración crea, pausa, reanuda, consulta espacio y elimina una
+  descarga contra la API real, pero el upstream de prueba está en loopback y el motor
+  de descargas aplica su guard SSRF sin la excepción `RONA_ALLOW_LOOPBACK` del proxy:
+  la fila acaba en `failed` con «destino no permitido: loopback». Por eso no se pudo
+  verificar en local una pausa a mitad de bajada ni una descarga completada con
+  bytes reales; queda pendiente probarlo con una fuente pública alcanzable.
+- Pendiente de esta porción: presencia de Discord, alta/instalación de plugins y
+  repositorios, bandeja e instancia única. El detalle completo y las fases para
+  Windows y Android están en `docs/plan-sin-webview.md`.
 - Los subtítulos ASS que algunos proveedores devuelven no se pintan en el
   reproductor nativo; solo se ofrecen VTT y SRT (el servidor convierte SRT a VTT).

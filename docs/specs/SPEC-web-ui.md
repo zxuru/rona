@@ -30,13 +30,14 @@ El motor sigue siendo el servidor Bun/TypeScript de `packages/`.
 
 | Pantalla | Qué hace | Qué falta |
 |---|---|---|
-| **Inicio** | Continuar viendo, Novedades, Tendencias y Favoritos en filas horizontales | Quitar del historial; el resto de tramos de la antigua web |
+| **Inicio** | Continuar viendo con «Quitar del historial», Novedades, Tendencias, Favoritos y Quiero ver en filas horizontales | El resto de tramos de la antigua web |
 | **Buscar** | Campo con 280 ms de espera y búsqueda incremental por SSE; rejilla de resultados | Ninguno declarado en esta pantalla |
-| **Ficha** | Portada, sinopsis, géneros, estado y lista de episodios; botón «Ver» por episodio | Favoritos y «Quiero ver», marcar visto y paginar más allá de la primera página |
+| **Ficha** | Portada, sinopsis, géneros, estado y lista de episodios; botones Favoritos, «Quiero ver» y «Marcar como visto»; «Visto» o porcentaje por episodio y «Descargar» | Paginar más allá de la primera página; marcar un episodio suelto como visto (la API no tiene esa ruta: se deriva del progreso de reproducción) |
 | **Reproductor** | Selector de fuentes y calidades, cambio de fuente conservando posición, siguiente fuente automática si falla, «Reintentar» con `refresh`, subtítulos VTT/SRT sobre el vídeo, saltos de opening/ending/resumen, pausa, avance y guardado cada 10 s | Pistas ASS; selector de pista de audio; lanzar mpv |
-| **Ajustes** | Proveedores activos, rutas de datos y botón «Actualizar» | Editar tema, idioma, proveedores, prioridad, contenido adulto o modo bloqueado |
+| **Descargas** | Lista las descargas, crea desde la ficha, pausa, reanuda, quita y enseña carpeta y espacio libre/ocupado; sondea mientras hay trabajo activo | Elegir carpeta, convertir a MP4, borrar completadas en bloque, reproducir el archivo bajado; verificar una bajada completa en local (el motor rechaza loopback) |
+| **Ajustes** | Tema sistema/oscuro/claro, idioma es/en, proveedores con estado y motivo de rechazo, activar/desactivar, orden automático por velocidad o manual, contenido para adultos, aviso de modo restringido y rutas de datos | Presencia de Discord, alta/instalación de plugins o repositorios; `locked` es de sólo lectura porque lo fija el servidor (`RONA_LOCKED`) |
 
-Fuera de esta rama y pendientes: recomendaciones en pantalla, descargas, watch party y cast,
+Fuera de esta rama y pendientes: recomendaciones en pantalla, watch party y cast,
 bandeja, instancia única, actualizador, Windows, Android y Android TV.
 
 ## Contrato
@@ -49,18 +50,36 @@ GET  /api/feed                        novedades de los proveedores
 GET  /api/trending                    tendencias
 GET  /api/watch/recent                «continuar viendo»
 GET  /api/favorites                   favoritos
+GET  /api/plan-to-watch               «quiero ver»
+GET  /api/watched-titles              títulos marcados como vistos
 GET  /api/search?q=                   SSE: resultados por proveedor según llegan
 GET  /api/anime/:providerId/:ref      ficha (detalle)
 GET  /api/anime/:providerId/:ref/episodes
-                                      primera página de episodios (hoy no se piden más páginas)
+                                      todas las páginas de episodios (hasMore)
+GET  /api/anime/:providerId/:ref/watched
+                                      episodios vistos y porcentaje del título
 GET  /api/anime/:providerId/:ref/enrichment
                                       id de AniList del título, si existe
+POST /api/favorites                   { ref, value } -> 204; alterna favorito
+POST /api/plan-to-watch               { ref, value } -> 204; alterna «quiero ver»
+POST /api/watched-titles              { ref, value } -> 204; marca o quita el título como visto
+DELETE /api/watch/episode?provider=&episode=
+                                      quita el episodio del historial -> 204
 POST /api/stream/resolve              body con episodio, modo y, si se reintenta, refresh y
                                       calidad preferida; devuelve fuentes y pistas de subtítulos
 GET  /stream/:ticket                  proxy de bytes; las URLs de las fuentes apuntan aquí
 GET  /api/subtitles/:ticket           proxy de subtítulos VTT/SRT
 GET  /api/skip-times/:id/:episode     intervalos de opening, ending y resumen
-GET  /api/settings                    proveedores activos y rutas de datos
+GET  /api/settings                    ajustes, proveedores, modo restringido y rutas de datos
+PATCH /api/settings                   parche parcial: theme, language, autoSpeedPriority,
+                                      providerPriority, disabledProviders, adultContent;
+                                      no acepta `locked`
+GET  /api/downloads                   lista de descargas
+POST /api/downloads                   { providerId, animeRef, episodeRef, mode } -> 201 { id }
+GET  /api/downloads/space             carpeta, libre, total y ocupado por completas
+POST /api/downloads/:id/pause         pausa -> 204
+POST /api/downloads/:id/resume        reanuda -> 204
+DELETE /api/downloads/:id             quita la descarga -> 204
 POST /api/watch                       crear una entrada de visionado
 PATCH /api/watch/:id                  guardar la posición
 GET  /api/cover/:providerId/:ref      portada real a través del servidor
@@ -98,8 +117,19 @@ GET  /api/cover/:providerId/:ref      portada real a través del servidor
 - **Saltos acotados.** Se piden tras resolver el id de AniList con `/enrichment` y tener duración;
   el botón sólo aparece si la posición cae dentro de un intervalo conocido y sólo para episodios
   con número entero.
-- **Ajustes de sólo lectura.** El cliente muestra lo que devuelve `GET /api/settings`; no escribe
-  ajustes todavía.
+- **Ajustes editables y confirmados.** La pantalla de Ajustes manda `PATCH /api/settings` con
+  sólo el campo que cambia y, tras el 204, relee `GET /api/settings` para pintar el estado real.
+  El tema y el idioma se aplican en toda la ventana con los singletons `Tema` y `Textos`. El modo
+  restringido (`locked`) sólo se lee y se explica: lo fija el servidor al arrancar y el `PATCH`
+  lo rechaza; no se inventa un interruptor.
+- **Biblioteca como la API.** Favoritos, «Quiero ver» y «Marcar como visto» se escriben con
+  `POST` y `value` booleano, y el estado de la ficha y de Inicio sale de releer las listas reales.
+  La baja del historial va por referencia del episodio (`DELETE /api/watch/episode`). No hay ruta
+  para marcar un episodio aislado como visto: los episodios vistos salen de
+  `GET /api/anime/:providerId/:ref/watched`, alimentado por el progreso de reproducción.
+- **Descargas sin simular.** Listar, crear, pausar, reanudar, quitar y espacio se piden a la API
+  real; la interfaz no crea estados de descarga locales. El sondeo sólo está activo mientras hay
+  filas en cola o bajando.
 
 ## Estructura del módulo
 
@@ -114,11 +144,13 @@ nativo/
 │  ├─ portadas.h/.cpp          QQuickImageProvider con caché en memoria
 │  └─ subtitulos.h/.cpp        análisis de WebVTT y conversión de SRT
 ├─ qml/
-│  ├─ Main.qml                 ventana, barra lateral, pila de pantallas, avisos
-│  ├─ tema.js                  tokens visuales y utilidades de portada y duración
-│  ├─ paginas/                 Inicio, Buscar, Ficha, Reproductor y Ajustes
+│  ├─ Main.qml                 ventana, barra lateral, pila de pantallas, tema, idioma y avisos
+│  ├─ qmldir                   singletons Tema y Textos
+│  ├─ tema.js                  tokens claros/oscuros reactivos y utilidades de portada, duración y bytes
+│  ├─ textos.js                textos de interfaz en español e inglés
+│  ├─ paginas/                 Inicio, Buscar, Ficha, Reproductor, Descargas y Ajustes
 │  └─ componentes/             Pieza, Fila y Boton
-├─ pruebas/                    integración contra el servidor Bun real y siembra de caché
+├─ pruebas/                    integración contra el servidor Bun real, sondas QML y siembra de caché
 └─ README.md                   requisitos, comandos y límites conocidos
 ```
 
@@ -141,10 +173,22 @@ nativo/
       ventana visible.
 - [x] Los saltos de opening y ending salen de `/enrichment` y `/api/skip-times` con datos
       sembrados en la caché real; **AniSkip no se consultó online** (`RONA_ANISKIP_OFFLINE=1`).
+- [x] Favoritos, «Quiero ver», marcar visto y quitar del historial desde el cliente. **Medido
+      contra el servidor real en `favoritosQuieroVerYVistoSeMarcanYDesmarcan` y
+      `marcarVistoOcultaDeContinuarYQuitarDelHistorialLoBorra`; los botones de Ficha e Inicio se
+      pulsan en la sonda QML `prueba-pantallas`.**
+- [x] Paginación de episodios más allá de la primera página. **Medido en
+      `cargaTodasLasPaginasDeEpisodios`.**
+- [ ] Descargas desde el cliente nativo. **Listar, crear, pausar, reanudar, quitar y espacio se
+      probaron contra la API real (`descargasSeCreanPausanReanudanResumenEspacioYEliminan`) y los
+      botones en `prueba-pantallas`. No se verificó una bajada completa ni la pausa a mitad de
+      transferencia: el motor de descargas rechaza destinos loopback y no hubo una fuente pública
+      de prueba. Watch party y cast siguen pendientes.**
+- [x] Ajustes de tema, idioma, proveedores, prioridad, contenido adulto y lectura del modo
+      restringido. **Medido contra el servidor real en `ajustesSeLeenYSeParcheanContraElContratoReal`
+      y `servidorBloqueadoExponeElModoYNoDejaCambiarlo`; tema claro y textos en inglés comprobados
+      en captura de la ventana.**
 - [ ] Recomendaciones visibles en Inicio o en otra pantalla nativa. **Pendiente.**
-- [ ] Favoritos, «Quiero ver», marcar visto y quitar del historial desde el cliente. **Pendiente.**
-- [ ] Paginación de episodios más allá de la primera página. **Pendiente.**
-- [ ] Descargas, watch party y cast desde el cliente nativo. **Pendiente.**
 - [ ] Navegación completa por teclado, nombres accesibles y contraste medido en el cliente nativo.
       **Pendiente.**
 - [ ] Compilación y ejecución en Windows y Android. **Pendiente: no hay toolchain aquí.**
