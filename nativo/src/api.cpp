@@ -27,13 +27,22 @@ QString Api::urlAbsoluta(const QString &ruta) const {
     return ruta;
 }
 
-QNetworkRequest Api::peticion(const QString &ruta, bool muta, int timeoutMs) const {
-    QNetworkRequest req(url(ruta));
+QNetworkRequest Api::peticionUrl(const QUrl &destino, bool muta, int timeoutMs) const {
+    QNetworkRequest req(destino);
     req.setRawHeader("Cookie", m_cookie.toUtf8());
     req.setRawHeader("Accept", "application/json");
     if (muta) req.setRawHeader("Origin", m_baseUrl.toUtf8());
     if (timeoutMs > 0) req.setTransferTimeout(timeoutMs);
     return req;
+}
+
+QNetworkRequest Api::peticion(const QString &ruta, bool muta, int timeoutMs) const {
+    return peticionUrl(url(ruta), muta, timeoutMs);
+}
+
+QString Api::claveDeRef(const QVariantMap &ref) {
+    return ref.value(QStringLiteral("providerId")).toString() + QChar(0x1f)
+           + ref.value(QStringLiteral("value")).toString();
 }
 
 QString Api::mensajeDeError(int status, const QByteArray &cuerpo) const {
@@ -48,31 +57,273 @@ QString Api::mensajeDeError(int status, const QByteArray &cuerpo) const {
     return QStringLiteral("El servidor respondió con error %1.").arg(status);
 }
 
+void Api::pedirLista(const QString &ruta, const QString &clave,
+                     void (Api::*senal)(const QVariantList &)) {
+    QNetworkReply *reply = m_red.get(peticion(ruta));
+    connect(reply, &QNetworkReply::finished, this, [this, reply, clave, senal]() {
+        const QByteArray cuerpo = reply->readAll();
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        reply->deleteLater();
+
+        if (status != 200) {
+            emit error(mensajeDeError(status, cuerpo));
+            return;
+        }
+
+        const QJsonDocument doc = QJsonDocument::fromJson(cuerpo);
+        QVariantList lista;
+        const QJsonValue valor = doc.object().value(clave);
+        if (valor.isArray()) lista = valor.toArray().toVariantList();
+        (this->*senal)(lista);
+    });
+}
+
 void Api::cargarInicio() {
-    auto pedir = [this](const QString &ruta, const QString &clave, void (Api::*senal)(const QVariantList &)) {
-        QNetworkReply *reply = m_red.get(peticion(ruta));
-        connect(reply, &QNetworkReply::finished, this, [this, reply, clave, senal]() {
-            const QByteArray cuerpo = reply->readAll();
-            const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-            reply->deleteLater();
+    pedirLista(QStringLiteral("/api/feed"), QStringLiteral("items"), &Api::feedListo);
+    pedirLista(QStringLiteral("/api/trending"), QStringLiteral("items"), &Api::tendenciasListas);
+    pedirLista(QStringLiteral("/api/watch/recent"), QStringLiteral("items"),
+               &Api::continuarListo);
+    pedirLista(QStringLiteral("/api/favorites"), QStringLiteral("favorites"),
+               &Api::favoritosListos);
+    pedirLista(QStringLiteral("/api/plan-to-watch"), QStringLiteral("items"),
+               &Api::quieroVerListos);
+}
 
-            if (status != 200) {
-                emit error(mensajeDeError(status, cuerpo));
-                return;
-            }
+void Api::cargarBiblioteca() {
+    pedirLista(QStringLiteral("/api/favorites"), QStringLiteral("favorites"),
+               &Api::favoritosListos);
+    pedirLista(QStringLiteral("/api/plan-to-watch"), QStringLiteral("items"),
+               &Api::quieroVerListos);
+    pedirLista(QStringLiteral("/api/watched-titles"), QStringLiteral("items"),
+               &Api::vistosListos);
+}
 
-            const QJsonDocument doc = QJsonDocument::fromJson(cuerpo);
-            QVariantList lista;
-            const QJsonValue valor = doc.object().value(clave);
-            if (valor.isArray()) lista = valor.toArray().toVariantList();
-            (this->*senal)(lista);
-        });
-    };
+void Api::enviarMarca(const QString &tipo, const QString &ruta, const QString &claveLista,
+                      void (Api::*senalLista)(const QVariantList &), const QVariantMap &animeRef,
+                      bool valor) {
+    const QString clave = claveDeRef(animeRef);
+    const QString proveedor = animeRef.value(QStringLiteral("providerId")).toString();
+    const QString referencia = animeRef.value(QStringLiteral("value")).toString();
+    if (proveedor.isEmpty() || referencia.isEmpty()) {
+        const QString mensaje = QStringLiteral("La referencia del título está incompleta.");
+        emit marcaFallida(tipo, clave, valor, mensaje);
+        emit error(mensaje);
+        return;
+    }
 
-    pedir(QStringLiteral("/api/feed"), QStringLiteral("items"), &Api::feedListo);
-    pedir(QStringLiteral("/api/trending"), QStringLiteral("items"), &Api::tendenciasListas);
-    pedir(QStringLiteral("/api/watch/recent"), QStringLiteral("items"), &Api::continuarListo);
-    pedir(QStringLiteral("/api/favorites"), QStringLiteral("favorites"), &Api::favoritosListos);
+    QJsonObject cuerpo;
+    cuerpo.insert(QStringLiteral("ref"), QJsonObject::fromVariantMap(animeRef));
+    cuerpo.insert(QStringLiteral("value"), valor);
+
+    QNetworkRequest req = peticion(QStringLiteral("/api/") + ruta, true, 10000);
+    req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
+    QNetworkReply *reply =
+        m_red.post(req, QJsonDocument(cuerpo).toJson(QJsonDocument::Compact));
+    connect(reply, &QNetworkReply::finished, this,
+            [this, reply, tipo, ruta, claveLista, senalLista, clave, valor]() {
+                const QByteArray respuesta = reply->readAll();
+                const int status =
+                    reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+                reply->deleteLater();
+
+                if (status != 204) {
+                    const QString mensaje = mensajeDeError(status, respuesta);
+                    emit marcaFallida(tipo, clave, valor, mensaje);
+                    emit error(mensaje);
+                    return;
+                }
+
+                // El estado confirmado se relee de la lista del servidor: lo que
+                // se pinta en la ficha y en Inicio sale de la misma fuente.
+                emit marcaAplicada(tipo, clave, valor);
+                pedirLista(QStringLiteral("/api/") + ruta, claveLista, senalLista);
+            });
+}
+
+void Api::marcarFavorito(const QVariantMap &animeRef, bool valor) {
+    enviarMarca(QStringLiteral("favorito"), QStringLiteral("favorites"),
+                QStringLiteral("favorites"), &Api::favoritosListos, animeRef, valor);
+}
+
+void Api::marcarQuieroVer(const QVariantMap &animeRef, bool valor) {
+    enviarMarca(QStringLiteral("quieroVer"), QStringLiteral("plan-to-watch"),
+                QStringLiteral("items"), &Api::quieroVerListos, animeRef, valor);
+}
+
+void Api::marcarVisto(const QVariantMap &animeRef, bool valor) {
+    enviarMarca(QStringLiteral("visto"), QStringLiteral("watched-titles"),
+                QStringLiteral("items"), &Api::vistosListos, animeRef, valor);
+}
+
+void Api::cargarEpisodiosVistos(const QString &proveedor, const QString &referencia) {
+    const QString base = QStringLiteral("/api/anime/")
+                         + QString::fromUtf8(QUrl::toPercentEncoding(proveedor)) + QLatin1Char('/')
+                         + QString::fromUtf8(QUrl::toPercentEncoding(referencia))
+                         + QStringLiteral("/watched");
+    QNetworkReply *reply = m_red.get(peticion(base));
+    connect(reply, &QNetworkReply::finished, this, [this, reply, proveedor, referencia]() {
+        const QByteArray cuerpo = reply->readAll();
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        reply->deleteLater();
+        if (status != 200) {
+            emit error(mensajeDeError(status, cuerpo));
+            return;
+        }
+        QVariantMap ref;
+        ref.insert(QStringLiteral("providerId"), proveedor);
+        ref.insert(QStringLiteral("value"), referencia);
+        const QJsonArray episodios =
+            QJsonDocument::fromJson(cuerpo).object().value(QStringLiteral("episodes")).toArray();
+        emit episodiosVistosListos(claveDeRef(ref), episodios.toVariantList());
+    });
+}
+
+void Api::quitarDelHistorial(const QVariantMap &episodeRef) {
+    const QString clave = claveDeRef(episodeRef);
+    const QString proveedor = episodeRef.value(QStringLiteral("providerId")).toString();
+    const QString referencia = episodeRef.value(QStringLiteral("value")).toString();
+    if (proveedor.isEmpty() || referencia.isEmpty()) {
+        const QString mensaje = QStringLiteral("La referencia del episodio está incompleta.");
+        emit historialFallido(clave, mensaje);
+        emit error(mensaje);
+        return;
+    }
+
+    QUrl destino = url(QStringLiteral("/api/watch/episode"));
+    QUrlQuery consulta;
+    consulta.addQueryItem(QStringLiteral("provider"), proveedor);
+    consulta.addQueryItem(QStringLiteral("episode"), referencia);
+    destino.setQuery(consulta);
+
+    QNetworkReply *reply = m_red.deleteResource(peticionUrl(destino, true, 10000));
+    connect(reply, &QNetworkReply::finished, this, [this, reply, clave]() {
+        const QByteArray cuerpo = reply->readAll();
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        reply->deleteLater();
+
+        if (status != 204) {
+            const QString mensaje = mensajeDeError(status, cuerpo);
+            emit historialFallido(clave, mensaje);
+            emit error(mensaje);
+            return;
+        }
+        emit historialQuitado(clave);
+        pedirLista(QStringLiteral("/api/watch/recent"), QStringLiteral("items"),
+                   &Api::continuarListo);
+    });
+}
+
+void Api::cargarDescargas() {
+    QNetworkReply *reply = m_red.get(peticion(QStringLiteral("/api/downloads")));
+    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+        const QByteArray cuerpo = reply->readAll();
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        reply->deleteLater();
+
+        if (status != 200) {
+            const QString mensaje = mensajeDeError(status, cuerpo);
+            emit descargasFallidas(mensaje);
+            emit error(mensaje);
+            return;
+        }
+        const QJsonArray items =
+            QJsonDocument::fromJson(cuerpo).object().value(QStringLiteral("items")).toArray();
+        emit descargasListas(items.toVariantList());
+    });
+}
+
+void Api::cargarEspacioDescargas() {
+    QNetworkReply *reply = m_red.get(peticion(QStringLiteral("/api/downloads/space")));
+    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+        const QByteArray cuerpo = reply->readAll();
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        reply->deleteLater();
+
+        if (status != 200) {
+            const QString mensaje = mensajeDeError(status, cuerpo);
+            emit descargasFallidas(mensaje);
+            emit error(mensaje);
+            return;
+        }
+        emit espacioDescargasListo(QJsonDocument::fromJson(cuerpo).object().toVariantMap());
+    });
+}
+
+void Api::crearDescarga(const QVariantMap &animeRef, const QVariantMap &episodeRef,
+                        const QString &modo) {
+    QJsonObject cuerpo;
+    cuerpo.insert(QStringLiteral("providerId"),
+                  animeRef.value(QStringLiteral("providerId")).toString());
+    cuerpo.insert(QStringLiteral("animeRef"), QJsonObject::fromVariantMap(animeRef));
+    cuerpo.insert(QStringLiteral("episodeRef"), QJsonObject::fromVariantMap(episodeRef));
+    cuerpo.insert(QStringLiteral("mode"), modo.isEmpty() ? QStringLiteral("sub") : modo);
+
+    QNetworkRequest req = peticion(QStringLiteral("/api/downloads"), true, 15000);
+    req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
+    QNetworkReply *reply =
+        m_red.post(req, QJsonDocument(cuerpo).toJson(QJsonDocument::Compact));
+    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+        const QByteArray cuerpoRespuesta = reply->readAll();
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        reply->deleteLater();
+
+        if (status != 201) {
+            const QString mensaje = mensajeDeError(status, cuerpoRespuesta);
+            emit descargaFallida(mensaje);
+            emit error(mensaje);
+            return;
+        }
+        const qint64 id = static_cast<qint64>(
+            QJsonDocument::fromJson(cuerpoRespuesta).object().value(QStringLiteral("id")).toDouble());
+        if (id <= 0) {
+            const QString mensaje = QStringLiteral("El servidor no devolvió el identificador de la descarga.");
+            emit descargaFallida(mensaje);
+            emit error(mensaje);
+            return;
+        }
+        emit descargaCreada(id);
+        emit descargasCambiadas();
+    });
+}
+
+void Api::accionDescarga(const QString &metodo, const QString &ruta, qint64 id) {
+    QNetworkRequest req = peticion(ruta, true, 15000);
+    QNetworkReply *reply = nullptr;
+    if (metodo == QLatin1String("DELETE")) {
+        reply = m_red.deleteResource(req);
+    } else {
+        reply = m_red.post(req, QByteArray());
+    }
+    connect(reply, &QNetworkReply::finished, this, [this, reply, metodo, id]() {
+        const QByteArray cuerpo = reply->readAll();
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        reply->deleteLater();
+
+        if (status != 204) {
+            const QString mensaje = mensajeDeError(status, cuerpo);
+            emit descargaFallida(mensaje);
+            emit error(mensaje);
+            return;
+        }
+        Q_UNUSED(metodo);
+        Q_UNUSED(id);
+        emit descargasCambiadas();
+    });
+}
+
+void Api::pausarDescarga(qint64 id) {
+    if (id <= 0) return;
+    accionDescarga(QStringLiteral("POST"), QStringLiteral("/api/downloads/%1/pause").arg(id), id);
+}
+
+void Api::reanudarDescarga(qint64 id) {
+    if (id <= 0) return;
+    accionDescarga(QStringLiteral("POST"), QStringLiteral("/api/downloads/%1/resume").arg(id), id);
+}
+
+void Api::eliminarDescarga(qint64 id) {
+    if (id <= 0) return;
+    accionDescarga(QStringLiteral("DELETE"), QStringLiteral("/api/downloads/%1").arg(id), id);
 }
 
 void Api::cancelarBusqueda() {
@@ -423,10 +674,45 @@ void Api::cargarAjustes() {
         reply->deleteLater();
 
         if (status != 200) {
-            emit error(mensajeDeError(status, cuerpo));
+            const QString mensaje = mensajeDeError(status, cuerpo);
+            emit ajustesFallidos(mensaje);
+            emit error(mensaje);
             return;
         }
         emit ajustesListos(QJsonDocument::fromJson(cuerpo).object().toVariantMap());
+    });
+}
+
+void Api::actualizarAjustes(const QVariantMap &cambios) {
+    if (cambios.isEmpty()) {
+        const QString mensaje = QStringLiteral("No hay ningún ajuste que guardar.");
+        emit ajustesFallidos(mensaje);
+        emit error(mensaje);
+        return;
+    }
+
+    // El servidor rechaza cualquier campo que no esté en su contrato: aquí no se
+    // filtra ni se inventa nada, sólo se manda el parche tal cual.
+    const QJsonObject cuerpo = QJsonObject::fromVariantMap(cambios);
+    QNetworkRequest req = peticion(QStringLiteral("/api/settings"), true, 10000);
+    req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
+    QNetworkReply *reply =
+        m_red.sendCustomRequest(req, "PATCH", QJsonDocument(cuerpo).toJson(QJsonDocument::Compact));
+    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+        const QByteArray respuesta = reply->readAll();
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        reply->deleteLater();
+
+        if (status != 204) {
+            const QString mensaje = mensajeDeError(status, respuesta);
+            emit ajustesFallidos(mensaje);
+            emit error(mensaje);
+            return;
+        }
+        emit ajustesActualizados();
+        // El estado que pinta la pantalla es siempre el que acaba de confirmar
+        // el servidor, no una copia optimista del cliente.
+        cargarAjustes();
     });
 }
 

@@ -41,11 +41,42 @@ public:
                                   const QString &modo, double startAtS);
     Q_INVOKABLE void actualizarWatch(qint64 id, double posicionS, double duracionS);
 
+    // Biblioteca del usuario: favoritos, «Quiero ver», vistos y episodios vistos.
+    Q_INVOKABLE void cargarBiblioteca();
+    Q_INVOKABLE void marcarFavorito(const QVariantMap &animeRef, bool valor);
+    Q_INVOKABLE void marcarQuieroVer(const QVariantMap &animeRef, bool valor);
+    Q_INVOKABLE void marcarVisto(const QVariantMap &animeRef, bool valor);
+    Q_INVOKABLE void quitarDelHistorial(const QVariantMap &episodeRef);
+    Q_INVOKABLE void cargarEpisodiosVistos(const QString &proveedor, const QString &referencia);
+
+    // Descargas: lista, espacio, alta y acciones sobre una descarga existente.
+    Q_INVOKABLE void cargarDescargas();
+    Q_INVOKABLE void cargarEspacioDescargas();
+    Q_INVOKABLE void crearDescarga(const QVariantMap &animeRef, const QVariantMap &episodeRef,
+                                   const QString &modo);
+    Q_INVOKABLE void pausarDescarga(qint64 id);
+    Q_INVOKABLE void reanudarDescarga(qint64 id);
+    Q_INVOKABLE void eliminarDescarga(qint64 id);
+
+    // Ajustes: `PATCH /api/settings` parcial; tras un 204 se relee la respuesta real.
+    Q_INVOKABLE void actualizarAjustes(const QVariantMap &cambios);
+
+    /** Clave estable de una referencia (proveedor + valor) para las marcas y el historial. */
+    static QString claveDeRef(const QVariantMap &ref);
+
 signals:
     void feedListo(const QVariantList &items);
     void tendenciasListas(const QVariantList &items);
     void continuarListo(const QVariantList &items);
     void favoritosListos(const QVariantList &items);
+    void quieroVerListos(const QVariantList &items);
+    void vistosListos(const QVariantList &items);
+    void marcaAplicada(const QString &tipo, const QString &clave, bool valor);
+    void marcaFallida(const QString &tipo, const QString &clave, bool valor,
+                      const QString &mensaje);
+    void historialQuitado(const QString &clave);
+    void historialFallido(const QString &clave, const QString &mensaje);
+    void episodiosVistosListos(const QString &clave, const QVariantList &episodios);
     void busquedaResultados(const QVariantList &items);
     void busquedaTerminada();
     void fichaLista(const QVariantMap &ficha);
@@ -55,17 +86,32 @@ signals:
     void subtituloFallido(const QString &url, const QString &mensaje);
     void saltosListos(const QVariantList &intervalos);
     void ajustesListos(const QVariantMap &ajustes);
+    void ajustesActualizados();
+    void ajustesFallidos(const QString &mensaje);
+    void descargasListas(const QVariantList &items);
+    void espacioDescargasListo(const QVariantMap &espacio);
+    void descargaCreada(qint64 id);
+    void descargaFallida(const QString &mensaje);
+    void descargasCambiadas();
+    void descargasFallidas(const QString &mensaje);
     void watchIniciado(qint64 id);
     void error(const QString &mensaje);
 
 private:
     QNetworkRequest peticion(const QString &ruta, bool muta = false, int timeoutMs = 15000) const;
+    QNetworkRequest peticionUrl(const QUrl &destino, bool muta, int timeoutMs) const;
     QUrl url(const QString &ruta) const;
     QString urlAbsoluta(const QString &ruta) const;
     QString mensajeDeError(int status, const QByteArray &cuerpo) const;
     void procesarEventosBusqueda(bool final);
     void pedirPaginaEpisodios(const QString &base, int pagina, int generacion,
                               QVariantList acumulado);
+    void pedirLista(const QString &ruta, const QString &clave,
+                    void (Api::*senal)(const QVariantList &));
+    void enviarMarca(const QString &tipo, const QString &ruta, const QString &claveLista,
+                     void (Api::*senalLista)(const QVariantList &), const QVariantMap &animeRef,
+                     bool valor);
+    void accionDescarga(const QString &metodo, const QString &ruta, qint64 id);
 
     QNetworkAccessManager m_red;
     QString m_baseUrl;
