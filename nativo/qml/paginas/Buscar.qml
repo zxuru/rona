@@ -12,7 +12,18 @@ Item {
 
     signal abierto(string proveedor, string referencia)
 
+    function cancelarBusquedaActiva() {
+        rebote.stop()
+        api.cancelarBusqueda()
+        buscando = false
+        resultados = []
+    }
+
     function lanzarBusqueda() {
+        if (consulta.length < 2) {
+            cancelarBusquedaActiva()
+            return
+        }
         buscando = true
         resultados = []
         api.buscar(consulta)
@@ -85,7 +96,8 @@ Item {
                 background: Item {}
                 onTextChanged: {
                     pagina.consulta = text
-                    if (text.length === 0 || text.length >= 2) rebote.restart()
+                    if (text.length < 2) pagina.cancelarBusquedaActiva()
+                    else rebote.restart()
                 }
                 onAccepted: {
                     rebote.stop()

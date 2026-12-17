@@ -27,6 +27,7 @@ public:
 
     Q_INVOKABLE void cargarInicio();
     Q_INVOKABLE void buscar(const QString &texto);
+    Q_INVOKABLE void cancelarBusqueda();
     Q_INVOKABLE void cargarFicha(const QString &proveedor, const QString &referencia);
     Q_INVOKABLE void reproducirEpisodio(const QString &proveedor, const QString &referencia,
                                         const QString &modo,

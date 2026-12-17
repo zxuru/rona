@@ -85,5 +85,18 @@ if(RONA_PRUEBAS_NATIVAS)
       Qt6::QuickControls2
     )
     add_test(NAME reproductor-nativo COMMAND prueba-reproductor)
+
+    qt_add_executable(prueba-buscar
+      pruebas/buscar.cpp
+    )
+    target_compile_definitions(prueba-buscar PRIVATE
+      RONA_RAIZ="${CMAKE_CURRENT_SOURCE_DIR}/.."
+    )
+    target_link_libraries(prueba-buscar PRIVATE
+      Qt6::Test
+      Qt6::Quick
+      Qt6::QuickControls2
+    )
+    add_test(NAME buscar-nativo COMMAND prueba-buscar)
   endif()
 endif()

@@ -75,15 +75,19 @@ void Api::cargarInicio() {
     pedir(QStringLiteral("/api/favorites"), QStringLiteral("favorites"), &Api::favoritosListos);
 }
 
-void Api::buscar(const QString &texto) {
+void Api::cancelarBusqueda() {
     if (m_busqueda) {
-        m_busqueda->disconnect();
-        m_busqueda->abort();
-        m_busqueda->deleteLater();
+        QNetworkReply *reply = m_busqueda;
         m_busqueda = nullptr;
+        reply->disconnect();
+        reply->abort();
+        reply->deleteLater();
     }
-
     m_bufferBusqueda.clear();
+}
+
+void Api::buscar(const QString &texto) {
+    cancelarBusqueda();
 
     QUrl destino = url(QStringLiteral("/api/search"));
     QUrlQuery consulta;
