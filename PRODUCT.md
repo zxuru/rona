@@ -159,7 +159,7 @@ del watch party sí está hecho** en el servidor: se publicó en la 0.8.0, está
   datos de terceros en el repositorio.
 - `README.md`, `SECURITY.md`, `docs/*.md`, `docs/specs/*` y `tasks/*`: comportamiento, riesgo
   residual, decisiones y verificación medida.
-- `docs/v1-report.md`: el informe de v1 con lo que se probó y los cinco fallos de medición que
+- `docs/historial/v1-report.md`: el informe de v1 con lo que se probó y los cinco fallos de medición que
   aparecieron por el camino.
 - **Ausencias que no se rellenan:** no hay testimonios, clientes, métricas de uso, prensa, precios
   ni certificaciones. No hay todavía instaladores firmados ni capturas del cliente nativo en la

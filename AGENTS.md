@@ -129,7 +129,7 @@ Cada criterio de aceptación se marca **con la medición que lo sostiene**, no c
 
 - Una prueba nueva se mide **mutando la implementación**: se rompe el comportamiento a propósito y
   la prueba tiene que fallar. Un test que pasa con el código roto no mide nada, y en este
-  repositorio ya ha pasado cinco veces (el registro está en `docs/v1-report.md`).
+  repositorio ya ha pasado cinco veces (el registro está en `docs/historial/v1-report.md`).
 - Sin `any` implícito, sin `@ts-ignore`, sin `as` para silenciar, sin tests saltados.
 - Los textos de `recsys` van en su propio i18n. En el cliente nativo los textos están todavía
   incrustados en QML: centralizarlos en un catálogo es trabajo pendiente si se añade i18n.

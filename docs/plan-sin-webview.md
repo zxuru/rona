@@ -140,10 +140,13 @@ Eliminado del árbol de la rama:
 
 - [x] Retirar `withStaticAssets`/`webRoot` del servidor y las pruebas que hablan de interfaz web.
       Hecho en `9a7ea67` y `377a90b`; `bun test`: 2905 pasan, 1 omitida, 0 fallan.
-- [ ] Reescribir `AGENTS.md`, `DESIGN.md`, `PRODUCT.md` y `docs/specs/SPEC-web-ui.md` para el
-      cliente nativo; archivar los documentos de Tauri/AppImage. Los cuatro están reescritos;
-      quedan documentos históricos (`docs/specs/SPEC-desktop.md`, `CAPABILITY-MAP.md`, etc.) por
-      archivar.
+- [x] Reescribir `AGENTS.md`, `DESIGN.md`, `PRODUCT.md` y `docs/specs/SPEC-web-ui.md` para el
+      cliente nativo; archivar los documentos de Tauri/AppImage. Los cuatro están reescritos
+      (`377a90b`). Los documentos históricos —análisis móvil/Tauri, plan móvil, especificaciones
+      `SPEC-desktop`, `CAPABILITY-MAP`, `SPEC-rona`, `SPEC-live-home`, propuestas de la etapa
+      anterior, guías de la SPA, diseño/revisión web, releases, persistencia y seguridad de la
+      etapa web— están en `docs/historial/`, con su índice en `docs/historial/README.md`; la guía
+      de Docker se reescribió para el servidor sin interfaz.
 - [ ] CI: añadir trabajo de compilación Qt para Linux (y Windows) cuando la imagen tenga Qt 6.8+.
       **Pendiente**; no se tocó CI.
 - [x] Empaquetado Linux: `.desktop`, iconos, AppImage sin WebKitGTK. Hecho con

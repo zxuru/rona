@@ -6,7 +6,8 @@ Cliente de escritorio **nativo** para RoNa sobre el mismo servidor y la misma ba
 - **Vídeo**: Qt Multimedia con backend FFmpeg (HLS y archivos progresivos).
 - **Motor**: Bun + TypeScript + Hono + SQLite en `packages/` (se conserva tal cual).
 - **Origen**: esta rama (`feat/sin-webview`) sale de `main`; el cliente React/Tauri anterior queda
-  allí como referencia hasta completar la paridad.
+  allí como referencia hasta completar la paridad. La documentación de aquella etapa está archivada
+  en [`docs/historial/`](docs/historial/README.md).
 
 El plan completo, los cambios ya hechos y las fases pendientes para Windows y Android están en
 [`docs/plan-sin-webview.md`](docs/plan-sin-webview.md).
@@ -49,7 +50,7 @@ packages/          motor y servidor Bun/TypeScript
   providers-fixture/ proveedor de prueba con datos inventados
   recsys/          recomendaciones
 scripts/           utilidades de versión, workspaces y ganchos
-docs/              plan sin WebView, especificaciones y documentos históricos
+docs/              plan sin WebView, contratos vivos; historial/ archiva la etapa web/Tauri
 ```
 
 ## Estado
