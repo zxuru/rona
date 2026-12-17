@@ -38,31 +38,41 @@ ApplicationWindow {
     }
 
     function irA(nombre) {
-        if (seccion === "reproductor") return
-        if (seccion === "inicio" || seccion === "buscar" || seccion === "ajustes"
-                || seccion === "descargas") {
+        if (seccion === nombre) return
+        api.cancelarReproduccion()
+        if (seccion !== "ficha" && seccion !== "reproductor") {
             seccionAnterior = seccion
         }
+        // Salir del reproductor por el menú también cierra su sesión: al
+        // ocultarse la pantalla, Reproductor detiene el MediaPlayer y guarda.
+        if (seccion === "reproductor") fuentesActuales = []
         seccion = nombre
     }
 
     function abrirFicha(proveedor, referencia) {
         if (!proveedor || !referencia) return
-        if (seccion === "reproductor") {
-            fuentesActuales = []
-            seccion = "inicio"
+        api.cancelarReproduccion()
+        if (seccion !== "ficha" && seccion !== "reproductor") {
+            seccionAnterior = seccion
         }
+        if (seccion === "reproductor") fuentesActuales = []
         fichaProveedor = proveedor
         fichaRef = referencia
-        seccionAnterior = seccion
         seccion = "ficha"
         api.cargarFicha(proveedor, referencia)
+    }
+
+    // Punto único de limpieza al terminar la aplicación: lo llama main.cpp
+    // antes de parar el servidor y salir (bandeja, cierre de ventana, señales).
+    function prepararSalida() {
+        reproductorPagina.prepararSalida()
     }
 
     // Enlace local recibido por instancia única o al arrancar con `--query`:
     // sólo navega a Buscar o a Ficha con las rutas reales que ya usa la ventana.
     function aplicarEnlace(enlace) {
         if (!enlace) return
+        api.cancelarReproduccion()
         var consulta = enlace.query ? String(enlace.query) : ""
         if (consulta.length > 0) {
             if (seccion === "reproductor") {
@@ -78,10 +88,17 @@ ApplicationWindow {
         }
     }
 
+    onVisibleChanged: {
+        if (!visible) api.cancelarReproduccion()
+    }
+
     onClosing: function(close) {
+        api.cancelarReproduccion()
         if (typeof bandeja !== "undefined" && bandeja && bandeja.disponible) {
             close.accepted = false
             bandeja.ocultar()
+        } else {
+            reproductorPagina.prepararSalida()
         }
     }
 
@@ -204,7 +221,10 @@ ApplicationWindow {
                     id: fichaPagina
                     proveedor: ventana.fichaProveedor
                     referencia: ventana.fichaRef
-                    onVolver: ventana.seccion = ventana.seccionAnterior
+                    onVolver: {
+                        api.cancelarReproduccion()
+                        ventana.seccion = ventana.seccionAnterior
+                    }
                     onReproducir: function(ep) {
                         ventana.pendiente = {
                             titulo: (ep.title || ("Episodio " + ep.number)) + (ventana.ficha && ventana.ficha.title ? " · " + ventana.ficha.title : ""),

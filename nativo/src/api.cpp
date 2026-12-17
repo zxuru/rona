@@ -2,6 +2,9 @@
 
 #include "subtitulos.h"
 
+#include <QCoreApplication>
+#include <QElapsedTimer>
+#include <QEventLoop>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -9,6 +12,7 @@
 #include <QNetworkRequest>
 #include <QUrl>
 #include <QUrlQuery>
+#include <QThread>
 
 Api::Api(QObject *parent) : QObject(parent) {}
 
@@ -495,10 +499,12 @@ void Api::reproducirEpisodio(const QString &proveedor, const QString &referencia
     req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
 
     QNetworkReply *reply = m_red.post(req, QJsonDocument(cuerpo).toJson(QJsonDocument::Compact));
+    m_resolucion = reply;
     connect(reply, &QNetworkReply::finished, this, [this, reply, generacion]() {
         const QByteArray respuesta = reply->readAll();
         const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         reply->deleteLater();
+        if (m_resolucion == reply) m_resolucion = nullptr;
         if (generacion != m_generacionResolucion) return;
 
         if (status != 200) {
@@ -551,6 +557,17 @@ void Api::reproducirEpisodio(const QString &proveedor, const QString &referencia
         }
         emit fuentesListas(salida);
     });
+}
+
+void Api::cancelarReproduccion() {
+    ++m_generacionResolucion;
+    if (m_resolucion) {
+        QNetworkReply *reply = m_resolucion;
+        m_resolucion = nullptr;
+        reply->disconnect(this);
+        reply->abort();
+        reply->deleteLater();
+    }
 }
 
 void Api::cargarSubtitulo(const QString &url) {
@@ -728,11 +745,13 @@ void Api::iniciarWatch(const QVariantMap &animeRef, const QVariantMap &episodeRe
     req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
 
     QNetworkReply *reply = m_red.post(req, QJsonDocument(cuerpo).toJson(QJsonDocument::Compact));
+    m_watchPendientes++;
     connect(reply, &QNetworkReply::finished, this, [this, reply]() {
         const QByteArray respuesta = reply->readAll();
         const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         reply->deleteLater();
 
+        m_watchPendientes = qMax(0, m_watchPendientes - 1);
         if (status != 201) {
             emit error(mensajeDeError(status, respuesta));
             return;
@@ -754,5 +773,20 @@ void Api::actualizarWatch(qint64 id, double posicionS, double duracionS) {
     req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
 
     QNetworkReply *reply = m_red.sendCustomRequest(req, "PATCH", QJsonDocument(cuerpo).toJson(QJsonDocument::Compact));
-    connect(reply, &QNetworkReply::finished, reply, &QNetworkReply::deleteLater);
+    m_watchPendientes++;
+    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+        reply->deleteLater();
+        m_watchPendientes = qMax(0, m_watchPendientes - 1);
+    });
+}
+
+bool Api::esperarWatchPendiente(int timeoutMs) {
+    if (m_watchPendientes <= 0) return true;
+    QElapsedTimer reloj;
+    reloj.start();
+    while (m_watchPendientes > 0 && reloj.elapsed() < timeoutMs) {
+        QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents, 20);
+        if (m_watchPendientes > 0) QThread::msleep(5);
+    }
+    return m_watchPendientes <= 0;
 }

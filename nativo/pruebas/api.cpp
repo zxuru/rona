@@ -52,6 +52,7 @@ private slots:
                 const QByteArray cabecera = m_buffers.value(socket).left(finCabecera);
                 const QList<QByteArray> lineas = cabecera.split('\n');
                 const QList<QByteArray> primera = lineas.value(0).trimmed().split(' ');
+                const QString metodo = QString::fromLatin1(primera.value(0));
                 const QString objetivo = QString::fromLatin1(primera.value(1));
                 rutas.append(objetivo);
                 m_respondidas.insert(socket);
@@ -59,6 +60,24 @@ private slots:
                 const QUrl url(QStringLiteral("http://local") + objetivo);
                 const QString ruta = url.path();
                 const QUrlQuery consulta(url);
+
+                if (ruta == QLatin1String("/api/watch") && metodo == QLatin1String("POST")) {
+                    responder(socket, 201, QByteArrayLiteral("application/json"),
+                              QByteArrayLiteral("{\"id\":77}"));
+                    return;
+                }
+                if (ruta == QLatin1String("/api/watch/77") && metodo == QLatin1String("PATCH")) {
+                    responder(socket, 204, QByteArrayLiteral("application/json"), QByteArray());
+                    return;
+                }
+                if (ruta == QLatin1String("/api/stream/resolve")
+                    && metodo == QLatin1String("POST")) {
+                    responder(socket, 200, QByteArrayLiteral("application/json"),
+                              QByteArrayLiteral("{\"sources\":[{\"url\":\"/stream/t/resolve\","
+                                                "\"kind\":\"hls\"}]}"),
+                              350);
+                    return;
+                }
 
                 if (ruta == QLatin1String("/api/search")) {
                     const QString q = consulta.queryItemValue(QStringLiteral("q"));
@@ -195,7 +214,9 @@ private:
         QPointer<QTcpSocket> guardia(socket);
         auto escribir = [guardia, estado, tipo, cuerpo]() {
             if (!guardia || guardia->state() != QAbstractSocket::ConnectedState) return;
-            const QByteArray razon = estado == 200 ? QByteArrayLiteral("OK")
+            const QByteArray razon = estado == 200   ? QByteArrayLiteral("OK")
+                                     : estado == 201 ? QByteArrayLiteral("Created")
+                                     : estado == 204 ? QByteArrayLiteral("No Content")
                                      : estado == 503 ? QByteArrayLiteral("Service Unavailable")
                                                      : QByteArrayLiteral("Not Found");
             const QByteArray respuesta =
@@ -310,6 +331,35 @@ private slots:
         const QVariantList lista = episodios.first().at(0).toList();
         QCOMPARE(lista.size(), 1);
         QCOMPARE(lista.first().toMap().value(QStringLiteral("number")).toInt(), 7);
+    }
+
+    void cancelarReproduccionDescartaLaResolucionEnCurso() {
+        m_servidor.limpiarRutas();
+        QSignalSpy fuentes(&m_api, &Api::fuentesListas);
+        QSignalSpy errores(&m_api, &Api::error);
+        m_api.reproducirEpisodio(QStringLiteral("p"), QStringLiteral("e#1"),
+                                 QStringLiteral("sub"));
+        QTRY_VERIFY_WITH_TIMEOUT(
+            m_servidor.rutas.contains(QStringLiteral("/api/stream/resolve")), 5000);
+        m_api.cancelarReproduccion();
+        QTest::qWait(450);
+        QCOMPARE(fuentes.count(), 0);
+        QCOMPARE(errores.count(), 0);
+    }
+
+    void esperarWatchPendienteProcesaElAltaYElAvance() {
+        QSignalSpy iniciados(&m_api, &Api::watchIniciado);
+        QVariantMap anime{{QStringLiteral("providerId"), QStringLiteral("p")},
+                          {QStringLiteral("value"), QStringLiteral("a")}};
+        QVariantMap episodio{{QStringLiteral("providerId"), QStringLiteral("p")},
+                             {QStringLiteral("value"), QStringLiteral("a#1")}};
+        m_api.iniciarWatch(anime, episodio, QStringLiteral("sub"), 0);
+        QVERIFY(m_api.esperarWatchPendiente(2000));
+        QTRY_COMPARE_WITH_TIMEOUT(iniciados.count(), 1, 3000);
+        QCOMPARE(iniciados.first().at(0).toLongLong(), qint64(77));
+
+        m_api.actualizarWatch(77, 12.5, 1440.0);
+        QVERIFY(m_api.esperarWatchPendiente(2000));
     }
 
     void cargaTodasLasPaginasDeEpisodios() {

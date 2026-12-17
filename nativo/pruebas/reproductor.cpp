@@ -2,9 +2,12 @@
 // simulado para comprobar el orden de guardado y parada al volver.
 
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
+#include <QFileInfo>
 #include <QGuiApplication>
+#include <QMediaPlayer>
 #include <QMetaObject>
 #include <QObject>
 #include <QPointer>
@@ -13,10 +16,14 @@
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickStyle>
+#include <QQuickWindow>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTimer>
+#include <QUrl>
 #include <QVariantList>
 #include <QVariantMap>
+#include <cmath>
 
 namespace {
 
@@ -67,7 +74,13 @@ class MediaPlayerFalso : public QObject {
     Q_PROPERTY(QObject *audioOutput READ audioOutput WRITE setAudioOutput)
 
 public:
-    enum Estado { NoError = 0, PlayingState = 1, LoadedMedia = 7 };
+    enum Estado {
+        NoError = 0,
+        StoppedState = 0,
+        PlayingState = 1,
+        PausedState = 2,
+        LoadedMedia = 7
+    };
     Q_ENUM(Estado)
 
     explicit MediaPlayerFalso(QObject *parent = nullptr) : QObject(parent) {}
@@ -146,8 +159,12 @@ public:
     };
 
     QList<Llamada> llamadas;
+    int inicios = 0;
 
-    Q_INVOKABLE void iniciarWatch(const QVariantMap &, const QVariantMap &, const QString &, double) {}
+    Q_INVOKABLE void iniciarWatch(const QVariantMap &, const QVariantMap &, const QString &, double) {
+        inicios++;
+        QTimer::singleShot(0, this, [this]() { emit watchIniciado(7); });
+    }
     Q_INVOKABLE void actualizarWatch(qint64 id, double posicion, double duracion) {
         llamadas.append({id, posicion, duracion});
     }
@@ -179,6 +196,52 @@ bool copiarArchivo(const QString &origen, const QString &destino) {
     QDir().mkpath(QFileInfo(destino).absolutePath());
     if (QFileInfo::exists(destino)) QFile::remove(destino);
     return QFile::copy(origen, destino);
+}
+
+
+bool copiarArbol(const QString &origen, const QString &destino) {
+    const QDir raiz(origen);
+    QDirIterator it(origen, QDir::Files, QDirIterator::Subdirectories);
+    bool ok = true;
+    while (it.hasNext()) {
+        const QString archivo = it.next();
+        ok = copiarArchivo(archivo, QDir(destino).filePath(raiz.relativeFilePath(archivo))) && ok;
+    }
+    return ok;
+}
+
+bool escribirTonoWav(const QString &ruta) {
+    const int hz = 44100;
+    const int muestras = hz * 4;
+    QByteArray datos;
+    datos.reserve(44 + muestras * 2);
+    auto u16 = [&datos](quint16 valor) {
+        datos.append(char(valor & 0xff));
+        datos.append(char((valor >> 8) & 0xff));
+    };
+    auto u32 = [&datos](quint32 valor) {
+        for (int i = 0; i < 4; i++) datos.append(char((valor >> (8 * i)) & 0xff));
+    };
+    datos.append("RIFF", 4);
+    u32(36 + static_cast<quint32>(muestras * 2));
+    datos.append("WAVEfmt ", 8);
+    u32(16);
+    u16(1);
+    u16(1);
+    u32(hz);
+    u32(hz * 2);
+    u16(2);
+    u16(16);
+    datos.append("data", 4);
+    u32(static_cast<quint32>(muestras * 2));
+    for (int i = 0; i < muestras; i++) {
+        const auto valor = static_cast<qint16>(
+            12000.0 * std::sin(2.0 * 3.14159265358979323846 * 440.0 * i / hz));
+        u16(static_cast<quint16>(valor));
+    }
+    QFile archivo(ruta);
+    if (!archivo.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
+    return archivo.write(datos) == datos.size();
 }
 
 }  // namespace
@@ -226,6 +289,12 @@ private slots:
         QCOMPARE(salida.write(fuente), fuente.size());
         salida.close();
         m_rutaQml = destino.filePath(QStringLiteral("paginas/Reproductor.qml"));
+
+        QVERIFY(m_temporalReal.isValid());
+        QVERIFY(copiarArbol(QStringLiteral(RONA_RAIZ "/nativo/qml"), m_temporalReal.path()));
+        m_rutaQmlReal = QDir(m_temporalReal.path()).filePath(QStringLiteral("paginas/Reproductor.qml"));
+        m_tono = QDir(m_temporal.path()).filePath(QStringLiteral("tono.wav"));
+        QVERIFY(escribirTonoWav(m_tono));
     }
 
     void volverGuardaLaPosicionRealUnaSolaVezYDespuesDetiene() {
@@ -263,9 +332,122 @@ private slots:
         QCOMPARE(reproductor->position(), qint64(0));
     }
 
+
+    void salirAntesDeQueLlegueElWatchCierraLaSesionSinDejarlaHuerfana() {
+        QQmlEngine motor;
+        ApiFalsa api;
+        motor.rootContext()->setContextProperty(QStringLiteral("api"), &api);
+
+        QQmlComponent componente(&motor, QUrl::fromLocalFile(m_rutaQml));
+        QVERIFY2(!componente.isError(), qPrintable(componente.errorString()));
+        QScopedPointer<QObject> raiz(componente.create());
+        QVERIFY(raiz);
+        QVERIFY(raiz->setProperty("sesionIniciada", true));
+        QCOMPARE(raiz->property("watchId").toDouble(), 0.0);
+
+        NavegacionFalsa navegacion;
+        navegacion.pagina = qobject_cast<QQuickItem *>(raiz.data());
+        QVERIFY(navegacion.pagina);
+        QVERIFY(QObject::connect(raiz.data(), SIGNAL(volver()), &navegacion, SLOT(ocultar())));
+
+        MediaPlayerFalso *reproductor = raiz->findChild<MediaPlayerFalso *>();
+        QVERIFY(reproductor);
+
+        QVERIFY(QMetaObject::invokeMethod(raiz.data(), "cerrarSesion"));
+        QCoreApplication::processEvents();
+        QCOMPARE(raiz->property("visible").toBool(), false);
+        QCOMPARE(reproductor->playbackState(), 0);
+        QCOMPARE(api.llamadas.size(), 0);
+
+        // La respuesta del POST /api/watch llega cuando ya se salió: tiene que
+        // cerrarse con la última posición conocida, una sola vez.
+        emit api.watchIniciado(9);
+        QCoreApplication::processEvents();
+        QCOMPARE(api.llamadas.size(), 1);
+        QCOMPARE(api.llamadas.first().id, qint64(9));
+        QCOMPARE(api.llamadas.first().posicion, 42.5);
+        QCOMPARE(api.llamadas.first().duracion, 1440.0);
+
+        // Una respuesta repetida del mismo id no vuelve a guardar la posición.
+        emit api.watchIniciado(9);
+        QCoreApplication::processEvents();
+        QCOMPARE(api.llamadas.size(), 1);
+    }
+
+    void ocultarVentanaConMediaPlayerRealDetieneYGuardaUnaSolaVez() {
+        QQmlEngine motor;
+        ApiFalsa api;
+        motor.rootContext()->setContextProperty(QStringLiteral("api"), &api);
+
+        QQmlComponent componente(&motor, QUrl::fromLocalFile(m_rutaQmlReal));
+        QVERIFY2(!componente.isError(), qPrintable(componente.errorString()));
+        QScopedPointer<QObject> raiz(componente.create());
+        QVERIFY(raiz);
+        auto *item = qobject_cast<QQuickItem *>(raiz.data());
+        QVERIFY(item);
+
+        QQuickWindow ventana;
+        ventana.resize(640, 360);
+        item->setParentItem(ventana.contentItem());
+        item->setWidth(640);
+        item->setHeight(360);
+
+        QVariantMap anime;
+        anime.insert(QStringLiteral("providerId"), QStringLiteral("fake"));
+        anime.insert(QStringLiteral("value"), QStringLiteral("serie"));
+        QVariantMap episodio;
+        episodio.insert(QStringLiteral("providerId"), QStringLiteral("fake"));
+        episodio.insert(QStringLiteral("value"), QStringLiteral("serie#1"));
+        QVERIFY(raiz->setProperty("animeRef", anime));
+        QVERIFY(raiz->setProperty("episodeRef", episodio));
+        QVERIFY(raiz->setProperty("inicioS", 0.0));
+        QVERIFY(raiz->setProperty("titulo", QStringLiteral("Serie")));
+
+        ventana.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&ventana));
+
+        QVariantList fuentes;
+        fuentes.append(QVariantMap{
+            {QStringLiteral("url"), QUrl::fromLocalFile(m_tono).toString()},
+            {QStringLiteral("kind"), QStringLiteral("file")},
+            {QStringLiteral("quality"), QStringLiteral("")},
+            {QStringLiteral("subtitles"), QVariantList{}}});
+        QVERIFY(raiz->setProperty("fuentes", fuentes));
+
+        QMediaPlayer *reproductor = raiz->findChild<QMediaPlayer *>();
+        QVERIFY2(reproductor, "no se encontró el MediaPlayer real");
+        QTRY_VERIFY_WITH_TIMEOUT(reproductor->playbackState() == QMediaPlayer::PlayingState, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(reproductor->position() > 100, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(raiz->property("watchId").toDouble(), 7.0, 3000);
+        QCOMPARE(api.inicios, 1);
+        QCOMPARE(api.llamadas.size(), 0);
+
+        ventana.hide();
+        QTRY_COMPARE_WITH_TIMEOUT(reproductor->playbackState(), QMediaPlayer::StoppedState, 2000);
+        QCoreApplication::processEvents();
+
+        QCOMPARE(raiz->property("watchId").toDouble(), 0.0);
+        QCOMPARE(raiz->property("sesionIniciada").toBool(), false);
+        QCOMPARE(api.llamadas.size(), 1);
+        QCOMPARE(api.llamadas.first().id, qint64(7));
+        QVERIFY2(api.llamadas.first().posicion > 0.0, "no se guardó la posición real");
+        QVERIFY(api.llamadas.first().duracion > 1.0);
+
+        // Volver a ocultar o enseñar la ventana no repite el guardado.
+        ventana.show();
+        QTest::qWait(120);
+        ventana.hide();
+        QCoreApplication::processEvents();
+        QCOMPARE(reproductor->playbackState(), QMediaPlayer::StoppedState);
+        QCOMPARE(api.llamadas.size(), 1);
+    }
+
 private:
     QTemporaryDir m_temporal;
+    QTemporaryDir m_temporalReal;
     QString m_rutaQml;
+    QString m_rutaQmlReal;
+    QString m_tono;
 };
 
 QTEST_MAIN(ReproductorNativo)

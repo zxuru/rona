@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import QtMultimedia
@@ -21,8 +22,15 @@ Item {
     property var fuentesFallidas: []
     property var etiquetasFuentes: []
     property bool sesionIniciada: false
+    property bool saliendo: false
     property double posicionARestaurar: 0
+    property double posicionAlCerrar: 0
+    property double duracionAlCerrar: 0
+    property double watchTardioCerrado: 0
     property int indiceCambioPendiente: -1
+
+    readonly property var ventana: Window.window
+    readonly property bool ventanaVisible: ventana ? ventana.visible : true
 
     property var pistasSubtitulo: []
     property int indiceSubtitulo: 0
@@ -186,14 +194,50 @@ Item {
         return Textos.t("repro.saltarResumen")
     }
 
-    function cerrarSesion() {
+    function detenerSesion() {
+        cambioFuenteTimer.stop()
+        indiceCambioPendiente = -1
+        // La posición y la duración se leen antes de parar: `stop()` las pone a cero.
+        var pos = posicionActual()
+        var dur = reproductor.duration > 0 ? reproductor.duration / 1000 : 0
+        // Idempotente: si ya no hay sesión ni reproducción, no se pisa la última
+        // posición guardada (la pantalla puede ocultarse dos veces seguidas).
+        if (!sesionIniciada && watchId <= 0
+                && reproductor.playbackState === MediaPlayer.StoppedState) {
+            return
+        }
+        posicionAlCerrar = pos
+        duracionAlCerrar = dur
         if (watchId > 0) {
-            api.actualizarWatch(watchId, reproductor.position / 1000, reproductor.duration / 1000)
+            api.actualizarWatch(watchId, pos, dur)
             watchId = 0
         }
-        reproductor.stop()
         sesionIniciada = false
+        reproductor.stop()
+        reproductor.source = ""
+        saltos = []
+        saltosPedidos = false
+    }
+
+    // Salida definitiva de la aplicación: parar sin navegar a la ficha.
+    function prepararSalida() {
+        saliendo = true
+        detenerSesion()
+    }
+
+    function cerrarSesion() {
+        detenerSesion()
         volver()
+    }
+
+    // La ventana se ocultó a la bandeja, se minimizó o se cerró: si el
+    // reproductor seguía siendo la pantalla actual, se sale de él como con Volver.
+    function alOcultarVentana() {
+        if (saliendo || !visible) {
+            detenerSesion()
+            return
+        }
+        cerrarSesion()
     }
 
     onFuentesChanged: {
@@ -202,6 +246,8 @@ Item {
         if (!sesionIniciada) {
             sesionIniciada = true
             watchId = 0
+            posicionAlCerrar = 0
+            duracionAlCerrar = 0
             fuentesFallidas = []
             indiceCambioPendiente = -1
             saltos = []
@@ -231,7 +277,16 @@ Item {
     Connections {
         target: api
         function onWatchIniciado(id) {
-            if (pagina.visible && pagina.sesionIniciada) pagina.watchId = id
+            if (id <= 0) return
+            if (pagina.visible && pagina.sesionIniciada && !pagina.saliendo) {
+                pagina.watchId = id
+                return
+            }
+            // El alta llegó cuando la sesión ya se había cerrado: se guarda una
+            // sola vez la última posición conocida para no dejar la fila huérfana.
+            if (pagina.watchTardioCerrado === id) return
+            pagina.watchTardioCerrado = id
+            api.actualizarWatch(id, pagina.posicionAlCerrar, pagina.duracionAlCerrar)
         }
         function onSubtituloListo(url, cues) {
             if (url === pagina.subtituloActual) {
@@ -258,7 +313,8 @@ Item {
             volume: 0.9
         }
         onMediaStatusChanged: {
-            if (mediaStatus === MediaPlayer.LoadedMedia) {
+            if (mediaStatus === MediaPlayer.LoadedMedia && pagina.sesionIniciada
+                    && pagina.visible && !pagina.saliendo) {
                 if (pagina.posicionARestaurar > 0) {
                     reproductor.setPosition(pagina.posicionARestaurar * 1000)
                     pagina.posicionARestaurar = 0
@@ -514,20 +570,25 @@ Item {
     Timer {
         interval: 10000
         repeat: true
-        running: reproductor.playbackState === MediaPlayer.PlayingState && pagina.watchId > 0
-        onTriggered: api.actualizarWatch(pagina.watchId, reproductor.position / 1000, reproductor.duration / 1000)
+        running: pagina.visible && pagina.ventanaVisible && !pagina.saliendo
+            && reproductor.playbackState === MediaPlayer.PlayingState && pagina.watchId > 0
+        onTriggered: {
+            if (!pagina.visible || pagina.saliendo || pagina.watchId <= 0) return
+            api.actualizarWatch(pagina.watchId, reproductor.position / 1000, reproductor.duration / 1000)
+        }
+    }
+
+    Connections {
+        target: pagina.ventana
+        function onVisibleChanged() {
+            if (!target.visible) pagina.alOcultarVentana()
+        }
+        function onVisibilityChanged() {
+            if (target.visibility === Window.Minimized) pagina.alOcultarVentana()
+        }
     }
 
     onVisibleChanged: {
-        if (!visible) {
-            cambioFuenteTimer.stop()
-            indiceCambioPendiente = -1
-            if (watchId > 0) {
-                api.actualizarWatch(watchId, reproductor.position / 1000, reproductor.duration / 1000)
-                watchId = 0
-            }
-            reproductor.stop()
-            sesionIniciada = false
-        }
+        if (!visible) detenerSesion()
     }
 }

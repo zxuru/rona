@@ -33,6 +33,8 @@ public:
                                         const QString &modo,
                                         const QString &calidadPreferida = QString(),
                                         bool refrescar = false);
+    /** Descarta una resolución de fuentes en curso (al salir de la ficha o de la ventana). */
+    Q_INVOKABLE void cancelarReproduccion();
     Q_INVOKABLE void cargarSubtitulo(const QString &url);
     Q_INVOKABLE void cargarSaltos(const QString &proveedor, const QString &referencia,
                                   int episodio, double duracionS);
@@ -63,6 +65,13 @@ public:
 
     /** Clave estable de una referencia (proveedor + valor) para las marcas y el historial. */
     static QString claveDeRef(const QVariantMap &ref);
+
+    /**
+     * Procesa eventos hasta que terminen las altas y avances de visionado en
+     * curso (o se agote el plazo). Se usa al cerrar la aplicación para que la
+     * última posición llegue al servidor antes de detenerlo.
+     */
+    bool esperarWatchPendiente(int timeoutMs = 1000);
 
 signals:
     void feedListo(const QVariantList &items);
@@ -117,10 +126,12 @@ private:
     QString m_baseUrl;
     QString m_cookie;
     QPointer<QNetworkReply> m_busqueda;
+    QPointer<QNetworkReply> m_resolucion;
     QByteArray m_bufferBusqueda;
     QByteArray m_cuerpoBusqueda;
     QHash<QString, QVariantList> m_subtitulos;
     int m_generacionResolucion = 0;
     int m_generacionSaltos = 0;
     int m_generacionFicha = 0;
+    int m_watchPendientes = 0;
 };
