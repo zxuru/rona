@@ -140,8 +140,6 @@ export interface ListenOptions {
   readonly session: Session
   readonly bootToken: string
   readonly version: string
-  /** Build de la interfaz, si existe. Sin él el server sólo expone la API. */
-  readonly webRoot?: string | undefined
   /** Ruta local a la que ir tras canjear el token. */
   readonly redirectTo?: string | undefined
   /**
@@ -291,8 +289,6 @@ export interface BootDeps {
    * cookie quede en el origen que hace las peticiones.
    */
   readonly publicOrigin?: string | undefined
-  /** Directorio del build de la interfaz que sirve el server. */
-  readonly webRoot?: string | undefined
   /**
    * Si el puerto pedido está ocupado, ¿se puede usar otro? Por defecto sí.
    *
@@ -476,7 +472,6 @@ export async function boot(rawOptions: CliOptions, deps: BootDeps): Promise<Boot
     bootToken,
     host: server.host,
     version: deps.version,
-    webRoot: deps.webRoot,
     redirectTo: redirectTarget(options.query, options.providers),
     // `publicOrigin` sólo lo pone el modo desarrollo, que es donde la misma
     // dirección tiene que servir para más de un navegador. Un despliegue detrás

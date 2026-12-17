@@ -61,9 +61,9 @@ const io: CliIO = {
  *
  * `Bun.embeddedFiles` está vacío fuera de un ejecutable compilado, y ese es el
  * dato que distingue los dos mundos: dentro del binario `import.meta.dir` es la
- * raíz de su sistema de archivos —donde `--asset` dejó la interfaz y las
- * migraciones—, y fuera es un directorio del árbol de fuentes. Preguntarlo en
- * vez de suponerlo deja el orden de `resolveResources` legible.
+ * raíz de su sistema de archivos —donde `--asset` dejó las migraciones—, y fuera
+ * es un directorio del árbol de fuentes. Preguntarlo en vez de suponerlo deja el
+ * orden de `resolveResources` legible.
  */
 const resources = resolveResources({
   env: process.env,
@@ -244,7 +244,6 @@ const code = await run(Bun.argv.slice(2), {
     env: configEnvironment(process.env),
     serverEnv,
     publicOrigin: process.env.RONA_DEV_ORIGIN,
-    webRoot: resources.webRoot,
     listen: listenOnFreePort,
     migrate,
     readSettings,

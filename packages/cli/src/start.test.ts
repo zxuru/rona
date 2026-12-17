@@ -46,7 +46,6 @@ function harness(
       env: { HOME: '/tmp/prueba' },
       serverEnv: { ok: true, value: DEFAULT_SERVER_ENV } satisfies ServerEnvResult,
       publicOrigin: undefined,
-      webRoot: undefined,
       listen: (() => ({ ok: false, kind: 'other', detail: 'no usado' })) as Listen,
       migrate: async () => ({ ok: true }),
       readSettings: async () => ({ ok: true, value: undefined }),

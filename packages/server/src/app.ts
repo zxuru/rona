@@ -6,13 +6,9 @@
  * protegida no pasa por ellos, así que añadir una ruta nueva sin protección
  * rompe el build en lugar de pasar desapercibido.
  *
- * **Aquí no se monta el servido de estáticos.** Es a propósito: ese middleware
- * devuelve el `index.html` a cualquier ruta que no encuentre archivo, así que
- * montarlo dentro deja inalcanzable toda ruta registrada después. Se monta en
- * `withStaticAssets`, en la composición final, cuando ya están todas las rutas.
- * La versión anterior lo montaba al final de esta función y sólo movía la
- * frontera del problema: una ruta añadida después de `createApp` seguía siendo
- * inalcanzable.
+ * Aquí no se sirve ninguna interfaz web: el cliente de escritorio es nativo
+ * (Qt, en `nativo/`) y consume la API por HTTP. El servidor sólo expone rutas,
+ * el proxy de medios y la salud.
  */
 
 import {
@@ -428,8 +424,8 @@ export function createApp(options: AppOptions): Hono {
     })
   }
 
-  // El modo servidor protege **todo**, estáticos incluidos; el modo local sigue
-  // protegiendo sólo la API y el stream. Ver `token-guard.ts`.
+  // El modo servidor protege **todo**; el modo local sigue protegiendo sólo la
+  // API y el stream. Ver `token-guard.ts`.
   if (options.auth !== undefined) {
     app.use(
       '*',
@@ -466,7 +462,8 @@ export function createApp(options: AppOptions): Hono {
   }
 
   // El canje de un solo uso es del modo local. En modo token el token no viaja
-  // en la URL: `/` lo sirve la interfaz y el guard de token ya pidió la cookie.
+  // en la URL: el cliente canjea su credencial por la cookie y el guard de token
+  // ya la pidió.
   if (options.auth === undefined) {
     app.use(
       '/',
