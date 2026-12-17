@@ -818,6 +818,41 @@ describe('con caché de resultados', () => {
     })
   })
 
+  test('con el interruptor apagado una obra marcada no sale en la búsqueda', async () => {
+    await conCache(async ({ db, servidor }) => {
+      db.query(
+        "INSERT INTO adult_ref (provider_id, provider_ref) VALUES ('fixture', 'aurora-nocturna')",
+      ).run()
+
+      const titulosDeBusqueda = async (): Promise<readonly string[]> => {
+        const eventos = await readSse(
+          await servidor.request(`${BASE}/api/search?q=aurora`, { headers: GOOD }),
+        )
+        return eventos
+          .filter((evento) => evento.event === 'results')
+          .flatMap(
+            (evento) =>
+              (
+                JSON.parse(evento.data) as {
+                  results: readonly { title: string }[]
+                }
+              ).results,
+          )
+          .map((resultado) => resultado.title)
+      }
+
+      expect(await titulosDeBusqueda()).not.toContain('Aurora Nocturna')
+
+      const encender = await servidor.request(`${BASE}/api/settings`, {
+        method: 'PATCH',
+        headers: { ...GOOD, 'content-type': 'application/json' },
+        body: JSON.stringify({ adultContent: true }),
+      })
+      expect(encender.status).toBe(204)
+      expect(await titulosDeBusqueda()).toContain('Aurora Nocturna')
+    })
+  })
+
   test('sin nada cacheado no hay evento de catálogo: lo dice el proveedor', async () => {
     await conCache(async ({ pedir }) => {
       expect(await pedir('acción')).toEqual(['fixture'])
