@@ -19,6 +19,7 @@
 #include "api.h"
 #include "argumentos.h"
 #include "bandeja.h"
+#include "iconos.h"
 #include "instancia.h"
 #include "portadas.h"
 #include "servidor.h"
@@ -75,6 +76,7 @@ int main(int argc, char **argv) {
 
     QQmlApplicationEngine motor;
     motor.addImageProvider(QStringLiteral("portada"), portadas);
+    motor.addImageProvider(QStringLiteral("icono"), new IconoProvider);
     motor.rootContext()->setContextProperty(QStringLiteral("servidor"), &servidor);
     motor.rootContext()->setContextProperty(QStringLiteral("api"), &api);
     motor.rootContext()->setContextProperty(QStringLiteral("portadas"), portadas);

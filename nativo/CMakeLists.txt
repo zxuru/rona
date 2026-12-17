@@ -16,8 +16,9 @@ project(rona-nativa VERSION ${RONA_VERSION_NUMERICA} LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
+set(CMAKE_AUTORCC ON)
 
-find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2 Multimedia Network Widgets)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2 Multimedia Network Widgets Svg)
 
 qt_standard_project_setup(REQUIRES 6.8)
 
@@ -33,10 +34,13 @@ qt_add_executable(rona-nativa
   src/servidor.h
   src/api.cpp
   src/api.h
+  src/iconos.cpp
+  src/iconos.h
   src/portadas.cpp
   src/portadas.h
   src/subtitulos.cpp
   src/subtitulos.h
+  qml/iconos/iconos.qrc
 )
 
 target_compile_definitions(rona-nativa PRIVATE
@@ -52,6 +56,8 @@ qt_add_resources(rona-nativa "qml"
     qml/tema.js
     qml/textos.js
     qml/componentes/Boton.qml
+    qml/componentes/Icono.qml
+    qml/componentes/Esqueleto.qml
     qml/componentes/Pieza.qml
     qml/componentes/Fila.qml
     qml/paginas/Inicio.qml
@@ -67,7 +73,7 @@ set(RONA_ICONOS
   "${CMAKE_CURRENT_SOURCE_DIR}/../packaging/icons/icon-128.png"
   "${CMAKE_CURRENT_SOURCE_DIR}/../packaging/icons/icon-256.png"
 )
-qt_add_resources(rona-nativa "iconos"
+qt_add_resources(rona-nativa "iconos_marca"
   PREFIX "/"
   BASE "${CMAKE_CURRENT_SOURCE_DIR}/.."
   FILES ${RONA_ICONOS}
@@ -79,6 +85,7 @@ target_link_libraries(rona-nativa PRIVATE
   Qt6::Multimedia
   Qt6::Network
   Qt6::Widgets
+  Qt6::Svg
 )
 
 install(TARGETS rona-nativa RUNTIME DESTINATION bin)
@@ -116,7 +123,10 @@ if(RONA_PRUEBAS_NATIVAS)
 
     qt_add_executable(prueba-reproductor
       pruebas/reproductor.cpp
+      src/iconos.cpp
+      src/iconos.h
     )
+    target_include_directories(prueba-reproductor PRIVATE src)
     target_compile_definitions(prueba-reproductor PRIVATE
       RONA_RAIZ="${CMAKE_CURRENT_SOURCE_DIR}/.."
     )
@@ -125,12 +135,16 @@ if(RONA_PRUEBAS_NATIVAS)
       Qt6::Quick
       Qt6::QuickControls2
       Qt6::Multimedia
+      Qt6::Svg
     )
     add_test(NAME reproductor-nativo COMMAND prueba-reproductor)
 
     qt_add_executable(prueba-inicio
       pruebas/inicio.cpp
+      src/iconos.cpp
+      src/iconos.h
     )
+    target_include_directories(prueba-inicio PRIVATE src)
     target_compile_definitions(prueba-inicio PRIVATE
       RONA_RAIZ="${CMAKE_CURRENT_SOURCE_DIR}/.."
     )
@@ -138,12 +152,16 @@ if(RONA_PRUEBAS_NATIVAS)
       Qt6::Test
       Qt6::Quick
       Qt6::QuickControls2
+      Qt6::Svg
     )
     add_test(NAME inicio-nativo COMMAND prueba-inicio)
 
     qt_add_executable(prueba-buscar
       pruebas/buscar.cpp
+      src/iconos.cpp
+      src/iconos.h
     )
+    target_include_directories(prueba-buscar PRIVATE src)
     target_compile_definitions(prueba-buscar PRIVATE
       RONA_RAIZ="${CMAKE_CURRENT_SOURCE_DIR}/.."
     )
@@ -151,12 +169,16 @@ if(RONA_PRUEBAS_NATIVAS)
       Qt6::Test
       Qt6::Quick
       Qt6::QuickControls2
+      Qt6::Svg
     )
     add_test(NAME buscar-nativo COMMAND prueba-buscar)
 
     qt_add_executable(prueba-pantallas
       pruebas/pantallas.cpp
+      src/iconos.cpp
+      src/iconos.h
     )
+    target_include_directories(prueba-pantallas PRIVATE src)
     target_compile_definitions(prueba-pantallas PRIVATE
       RONA_RAIZ="${CMAKE_CURRENT_SOURCE_DIR}/.."
     )
@@ -164,6 +186,7 @@ if(RONA_PRUEBAS_NATIVAS)
       Qt6::Test
       Qt6::Quick
       Qt6::QuickControls2
+      Qt6::Svg
     )
     add_test(NAME pantallas-nativa COMMAND prueba-pantallas)
 
