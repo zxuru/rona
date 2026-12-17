@@ -124,8 +124,22 @@ if(RONA_PRUEBAS_NATIVAS)
       Qt6::Test
       Qt6::Quick
       Qt6::QuickControls2
+      Qt6::Multimedia
     )
     add_test(NAME reproductor-nativo COMMAND prueba-reproductor)
+
+    qt_add_executable(prueba-inicio
+      pruebas/inicio.cpp
+    )
+    target_compile_definitions(prueba-inicio PRIVATE
+      RONA_RAIZ="${CMAKE_CURRENT_SOURCE_DIR}/.."
+    )
+    target_link_libraries(prueba-inicio PRIVATE
+      Qt6::Test
+      Qt6::Quick
+      Qt6::QuickControls2
+    )
+    add_test(NAME inicio-nativo COMMAND prueba-inicio)
 
     qt_add_executable(prueba-buscar
       pruebas/buscar.cpp

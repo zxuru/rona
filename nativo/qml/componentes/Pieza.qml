@@ -17,15 +17,15 @@ Item {
     readonly property int episodio: (item && item.episodeNumber !== undefined) ? Number(item.episodeNumber) : 0
     readonly property string idPortada: proveedor.length > 0 && referencia.length > 0
         ? portadas.idPara(proveedor, referencia) : ""
+    property string portadaSolicitada: ""
 
     function solicitarPortada() {
-        if (proveedor.length > 0 && referencia.length > 0) {
-            portadas.solicitar(proveedor, referencia)
-        }
+        if (idPortada.length === 0 || portadaSolicitada === idPortada) return
+        portadaSolicitada = idPortada
+        portadas.solicitar(proveedor, referencia)
     }
 
-    onProveedorChanged: solicitarPortada()
-    onReferenciaChanged: solicitarPortada()
+    onIdPortadaChanged: solicitarPortada()
     Component.onCompleted: solicitarPortada()
 
     width: ancho
@@ -69,9 +69,12 @@ Item {
             cache: false
             sourceSize.width: Math.max(1, Math.round(portada.width * 2))
             sourceSize.height: Math.max(1, Math.round(portada.height * 2))
+            // `revision` sólo sirve como aviso para reevaluar `cargada`: la URL
+            // no lleva la revisión global, así que otra portada que llegue no
+            // recarga ni parpadea las tarjetas ya pintadas.
             source: raiz.idPortada.length > 0 && portadas.revision >= 0
                 && portadas.cargada(raiz.idPortada)
-                ? "image://portada/" + raiz.idPortada + "?v=" + portadas.revision
+                ? "image://portada/" + raiz.idPortada
                 : ""
         }
 

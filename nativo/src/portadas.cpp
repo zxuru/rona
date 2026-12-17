@@ -106,8 +106,8 @@ void Portadas::solicitar(const QString &proveedor, const QString &referencia) {
 }
 
 QImage Portadas::requestImage(const QString &id, QSize *size, const QSize &requestedSize) {
-    // QML añade `?v=<revisión>` a la URL para forzar la recarga; el id del
-    // proveedor llega con esa consulta y la caché indexa sólo por el hash.
+    // Por compatibilidad se acepta una consulta `?v=…` en la URL; la caché
+    // indexa siempre sólo por el hash del id del proveedor.
     QString clave = id;
     const int interrogacion = clave.indexOf(QLatin1Char('?'));
     if (interrogacion >= 0) clave.truncate(interrogacion);

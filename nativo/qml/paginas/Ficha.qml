@@ -273,7 +273,7 @@ Item {
                         sourceSize.height: Math.round(portadaFicha.height * 2)
                         source: pagina.idPortada.length > 0 && portadas.revision >= 0
                             && portadas.cargada(pagina.idPortada)
-                            ? "image://portada/" + pagina.idPortada + "?v=" + portadas.revision
+                            ? "image://portada/" + pagina.idPortada
                             : ""
                     }
                 }

@@ -12,8 +12,17 @@ Item {
     property var favoritos: []
     property var quieroVer: []
     property bool cargando: true
+    property bool cargaInicialPedida: false
+
+    readonly property bool activaParaCargar: visible && ventana.servidorListo
 
     signal abierto(string proveedor, string referencia)
+
+    function pedirCargaInicial() {
+        if (!activaParaCargar || cargaInicialPedida) return
+        cargaInicialPedida = true
+        api.cargarInicio()
+    }
 
     Connections {
         target: api
@@ -24,9 +33,13 @@ Item {
         function onQuieroVerListos(items) { pagina.quieroVer = items }
     }
 
-    onVisibleChanged: {
-        if (visible && ventana.servidorListo) api.cargarInicio()
+    // Una sola carga inicial por visita: al entrar en Inicio (o al pasar el
+    // servidor a listo si ya estábamos aquí). Al salir se rearma para la próxima.
+    onActivaParaCargarChanged: {
+        if (activaParaCargar) pedirCargaInicial()
+        else if (!visible) cargaInicialPedida = false
     }
+    Component.onCompleted: pedirCargaInicial()
 
     ScrollView {
         anchors.fill: parent

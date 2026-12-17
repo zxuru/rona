@@ -335,13 +335,14 @@ ApplicationWindow {
     Connections {
         target: servidor
         function onListo() {
-            ventana.servidorListo = true
+            // La API y las portadas tienen que estar configuradas antes de que
+            // Inicio vea `servidorListo` y pida su única carga inicial de visita.
             api.configurar(servidor.baseUrl, servidor.cookie)
             portadas.configurar(servidor.baseUrl, servidor.cookie)
+            ventana.servidorListo = true
             // Los ajustes se leen al arrancar para aplicar tema e idioma guardados
             // antes de que el usuario entre en Ajustes.
             api.cargarAjustes()
-            api.cargarInicio()
 
             // Recorridos de desarrollo: RONA_GUION=ficha|buscar|ajustes|descargas|reproducir
             if (guion === "ficha" || guion === "reproducir") ventana.abrirFicha("fixture", "aurora-nocturna")
