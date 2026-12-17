@@ -1,11 +1,13 @@
 import QtQuick
-import "../tema.js" as Tema
+import ".."
 
 Item {
     id: raiz
     property var item: ({})
     property int ancho: 158
+    property bool mostrarQuitar: false
     signal abierto(string proveedor, string referencia)
+    signal quitar()
 
     readonly property string titulo: (item && item.title) ? String(item.title) : ""
     readonly property var ref: (item && item.ref) ? item.ref : ({})
@@ -27,7 +29,7 @@ Item {
     Component.onCompleted: solicitarPortada()
 
     width: ancho
-    height: 252
+    height: mostrarQuitar ? 292 : 252
 
     Rectangle {
         id: portada
@@ -81,12 +83,12 @@ Item {
             width: textoAno.implicitWidth + 14
             height: 22
             radius: 3
-            color: "#cc08080a"
+            color: Tema.insigniaFondo
             Text {
                 id: textoAno
                 anchors.centerIn: parent
                 text: raiz.anyo > 0 ? String(raiz.anyo) : ""
-                color: Tema.texto
+                color: Tema.insigniaTexto
                 font.family: Tema.mono
                 font.pixelSize: 11
             }
@@ -100,12 +102,12 @@ Item {
             width: textoEpisodio.implicitWidth + 14
             height: 22
             radius: 3
-            color: "#cc08080a"
+            color: Tema.insigniaFondo
             Text {
                 id: textoEpisodio
                 anchors.centerIn: parent
                 text: raiz.episodio > 0 ? ("E" + raiz.episodio) : ""
-                color: Tema.acento
+                color: Tema.insigniaAcento
                 font.family: Tema.mono
                 font.pixelSize: 11
                 font.bold: true
@@ -144,5 +146,16 @@ Item {
         font.pixelSize: 10
         elide: Text.ElideRight
         maximumLineCount: 1
+    }
+
+    Boton {
+        objectName: "botonQuitarHistorial"
+        visible: raiz.mostrarQuitar
+        anchors.top: parent.top
+        anchors.topMargin: 252
+        width: parent.width
+        pequeno: true
+        texto: Textos.t("inicio.quitarHistorial")
+        onPulsado: raiz.quitar()
     }
 }

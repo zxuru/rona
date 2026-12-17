@@ -1,5 +1,5 @@
 import QtQuick
-import "../tema.js" as Tema
+import ".."
 
 Rectangle {
     id: raiz
@@ -12,9 +12,9 @@ Rectangle {
     implicitHeight: pequeno ? 32 : 42
     radius: 6
     color: raton.pressed
-        ? (destacado ? Tema.acentoFuerte : "#22222c")
+        ? (destacado ? Tema.acentoFuerte : Tema.presionado)
         : (destacado ? Tema.acento : Tema.elevada)
-    border.color: destacado ? "transparent" : "#3a3a44"
+    border.color: destacado ? "transparent" : Tema.bordeFuerte
     border.width: 1
     opacity: raton.enabled ? 1 : 0.45
 
@@ -22,7 +22,7 @@ Rectangle {
         id: etiqueta
         anchors.centerIn: parent
         text: raiz.texto
-        color: raiz.destacado ? Tema.fondo : Tema.texto
+        color: raiz.destacado ? Tema.textoSobreAcento : Tema.texto
         font.family: Tema.fuente
         font.pixelSize: raiz.pequeno ? 12 : 14
         font.bold: true

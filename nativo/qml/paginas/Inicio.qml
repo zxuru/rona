@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
-import "../tema.js" as Tema
+import ".."
 import "../componentes" as Comp
 
 Item {
@@ -10,6 +10,7 @@ Item {
     property var tendencias: []
     property var continuar: []
     property var favoritos: []
+    property var quieroVer: []
     property bool cargando: true
 
     signal abierto(string proveedor, string referencia)
@@ -20,6 +21,7 @@ Item {
         function onTendenciasListas(items) { pagina.tendencias = items }
         function onContinuarListo(items) { pagina.continuar = items }
         function onFavoritosListos(items) { pagina.favoritos = items }
+        function onQuieroVerListos(items) { pagina.quieroVer = items }
     }
 
     onVisibleChanged: {
@@ -42,14 +44,14 @@ Item {
             Column {
                 spacing: 6
                 Text {
-                    text: "Esta noche en RoNa"
+                    text: Textos.t("inicio.titulo")
                     color: Tema.texto
                     font.family: Tema.fuente
                     font.pixelSize: 34
                     font.bold: true
                 }
                 Text {
-                    text: "Tus pendientes y lo que acaba de llegar, en una ventana nativa."
+                    text: Textos.t("inicio.subtitulo")
                     color: Tema.textoDim
                     font.family: Tema.fuente
                     font.pixelSize: 14
@@ -57,19 +59,26 @@ Item {
             }
 
             Comp.Fila {
+                id: filaContinuar
                 width: parent.width
-                titulo: "Continuar viendo"
+                titulo: Textos.t("inicio.continuar")
+                permitirQuitar: true
                 items: pagina.continuar.map(function(i) {
                     return Object.assign({}, i, { ref: i.animeRef })
                 })
                 onAbierto: function(proveedor, referencia) {
                     pagina.abierto(proveedor, referencia)
                 }
+                onQuitar: function(item) {
+                    // La baja es por referencia del episodio: el servidor borra
+                    // todas las filas de ese episodio y devuelve la fila nueva.
+                    if (item && item.episodeRef) api.quitarDelHistorial(item.episodeRef)
+                }
             }
 
             Comp.Fila {
                 width: parent.width
-                titulo: "Novedades"
+                titulo: Textos.t("inicio.novedades")
                 items: pagina.feed
                 onAbierto: function(proveedor, referencia) {
                     pagina.abierto(proveedor, referencia)
@@ -78,7 +87,7 @@ Item {
 
             Comp.Fila {
                 width: parent.width
-                titulo: "Tendencias"
+                titulo: Textos.t("inicio.tendencias")
                 items: pagina.tendencias
                 onAbierto: function(proveedor, referencia) {
                     pagina.abierto(proveedor, referencia)
@@ -87,8 +96,17 @@ Item {
 
             Comp.Fila {
                 width: parent.width
-                titulo: "Favoritos"
+                titulo: Textos.t("inicio.favoritos")
                 items: pagina.favoritos
+                onAbierto: function(proveedor, referencia) {
+                    pagina.abierto(proveedor, referencia)
+                }
+            }
+
+            Comp.Fila {
+                width: parent.width
+                titulo: Textos.t("inicio.quieroVer")
+                items: pagina.quieroVer
                 onAbierto: function(proveedor, referencia) {
                     pagina.abierto(proveedor, referencia)
                 }
@@ -99,9 +117,10 @@ Item {
                     && pagina.feed.length === 0
                     && pagina.tendencias.length === 0
                     && pagina.favoritos.length === 0
+                    && pagina.quieroVer.length === 0
                     && pagina.continuar.length === 0
                 width: parent.width
-                text: "No hay nada que enseñar todavía. Busca un título o añade un proveedor en Ajustes."
+                text: Textos.t("inicio.vacio")
                 color: Tema.textoDim
                 font.family: Tema.fuente
                 font.pixelSize: 14

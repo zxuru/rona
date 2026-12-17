@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import QtMultimedia
-import "../tema.js" as Tema
+import ".."
 import "../componentes" as Comp
 
 Item {
@@ -57,8 +57,8 @@ Item {
     signal volver()
 
     function etiquetaFuente(fuente) {
-        if (!fuente) return "Fuente"
-        var tipo = fuente.kind === "hls" ? "HLS" : "Archivo"
+        if (!fuente) return Textos.t("repro.fuente")
+        var tipo = fuente.kind === "hls" ? Textos.t("repro.hls") : Textos.t("repro.archivo")
         return tipo + (fuente.quality ? " · " + fuente.quality : "")
     }
 
@@ -70,10 +70,10 @@ Item {
 
     function prepararSubtitulos(fuente) {
         var lista = (fuente && fuente.subtitles) ? fuente.subtitles : []
-        var etiquetas = ["Sin subtítulos"]
+        var etiquetas = [Textos.t("repro.sinSubtitulos")]
         for (var i = 0; i < lista.length; i++) {
             var pista = lista[i]
-            etiquetas.push(pista.label || pista.lang || ("Subtítulos " + (i + 1)))
+            etiquetas.push(pista.label || pista.lang || Textos.t("repro.subtitulosN", { n: i + 1 }))
         }
         pistasSubtitulo = lista
         etiquetasSubtitulo = etiquetas
@@ -158,14 +158,17 @@ Item {
                 break
             }
         }
-        var detalle = mensaje && String(mensaje).length > 0 ? String(mensaje) : "la fuente no respondió"
+        var detalle = mensaje && String(mensaje).length > 0 ? String(mensaje) : Textos.t("repro.fuenteNoResponde")
         if (siguiente >= 0) {
             indiceCambioPendiente = siguiente
-            errorRepro = "Falló " + etiquetaFuente(fuentes[actual]) + ": " + detalle
-                + ". Probando " + etiquetaFuente(fuentes[siguiente]) + "…"
+            errorRepro = Textos.t("repro.falloProbando", {
+                fuente: etiquetaFuente(fuentes[actual]),
+                detalle: detalle,
+                siguiente: etiquetaFuente(fuentes[siguiente])
+            })
             cambioFuenteTimer.restart()
         } else {
-            errorRepro = "No se pudo reproducir ninguna fuente: " + detalle
+            errorRepro = Textos.t("repro.ningunaFuente", { detalle: detalle })
         }
     }
 
@@ -178,9 +181,9 @@ Item {
 
     function textoSalto(salto) {
         if (!salto) return ""
-        if (salto.type === "op") return "Saltar opening"
-        if (salto.type === "ed") return "Saltar ending"
-        return "Saltar resumen"
+        if (salto.type === "op") return Textos.t("repro.saltarOpening")
+        if (salto.type === "ed") return Textos.t("repro.saltarEnding")
+        return Textos.t("repro.saltarResumen")
     }
 
     function cerrarSesion() {
@@ -239,7 +242,7 @@ Item {
         function onSubtituloFallido(url, mensaje) {
             if (url === pagina.subtituloActual) {
                 pagina.cuesSubtitulo = []
-                pagina.errorSubtitulo = "No se pudieron cargar los subtítulos: " + mensaje
+                pagina.errorSubtitulo = Textos.t("repro.subtitulosFallidos", { mensaje: mensaje })
             }
         }
         function onSaltosListos(intervalos) {
@@ -297,7 +300,7 @@ Item {
             spacing: 12
 
             Comp.Boton {
-                texto: "← Volver"
+                texto: Textos.t("repro.volver")
                 pequeno: true
                 onPulsado: pagina.cerrarSesion()
             }
@@ -418,7 +421,7 @@ Item {
                 spacing: 12
 
                 Comp.Boton {
-                    texto: reproductor.playbackState === MediaPlayer.PlayingState ? "Pausa" : "Reproducir"
+                    texto: reproductor.playbackState === MediaPlayer.PlayingState ? Textos.t("repro.pausa") : Textos.t("repro.reproducir")
                     pequeno: true
                     destacado: true
                     onPulsado: {
@@ -476,7 +479,7 @@ Item {
                 Comp.Boton {
                     visible: pagina.errorRepro !== "" && pagina.fuentes.length > 0
                         && pagina.fuentesFallidas.length >= pagina.fuentes.length
-                    texto: "Reintentar"
+                    texto: Textos.t("repro.reintentar")
                     pequeno: true
                     onPulsado: pagina.reintentar()
                 }

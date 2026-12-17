@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
-import "tema.js" as Tema
 import "componentes" as Comp
 import "paginas" as Paginas
 
@@ -24,10 +23,26 @@ ApplicationWindow {
     property var pendiente: ({})
     property string aviso: ""
     property bool reproIniciada: false
+    property string temaPreferido: "system"
+
+    readonly property string temaResuelto: resolverTema(temaPreferido)
+
+    function resolverTema(preferido) {
+        if (preferido === "light" || preferido === "dark") return preferido
+        // «Sistema» sigue al esquema claro/oscuro que anuncia el escritorio.
+        if (typeof Qt.styleHints !== "undefined" && Qt.styleHints
+                && Qt.styleHints.colorScheme === Qt.ColorScheme.Light) {
+            return "light"
+        }
+        return "dark"
+    }
 
     function irA(nombre) {
         if (seccion === "reproductor") return
-        if (seccion === "inicio" || seccion === "buscar" || seccion === "ajustes") seccionAnterior = seccion
+        if (seccion === "inicio" || seccion === "buscar" || seccion === "ajustes"
+                || seccion === "descargas") {
+            seccionAnterior = seccion
+        }
         seccion = nombre
     }
 
@@ -45,6 +60,9 @@ ApplicationWindow {
         avisoTimer.restart()
     }
 
+    onTemaResueltoChanged: Tema.aplicar(temaResuelto)
+    Component.onCompleted: Tema.aplicar(temaResuelto)
+
     Row {
         anchors.fill: parent
 
@@ -52,7 +70,7 @@ ApplicationWindow {
             width: 208
             height: parent.height
             color: Tema.superficie
-            border.color: "#191920"
+            border.color: Tema.sidebarBorde
             border.width: 1
 
             Column {
@@ -70,7 +88,7 @@ ApplicationWindow {
                     font.bold: true
                 }
                 Text {
-                    text: "cliente nativo"
+                    text: Textos.t("app.clienteNativo")
                     color: Tema.acento
                     font.family: Tema.mono
                     font.pixelSize: 10
@@ -79,9 +97,10 @@ ApplicationWindow {
 
                 Repeater {
                     model: [
-                        { clave: "inicio", etiqueta: "Inicio" },
-                        { clave: "buscar", etiqueta: "Buscar" },
-                        { clave: "ajustes", etiqueta: "Ajustes" }
+                        { clave: "inicio", etiqueta: Textos.t("nav.inicio") },
+                        { clave: "buscar", etiqueta: Textos.t("nav.buscar") },
+                        { clave: "descargas", etiqueta: Textos.t("nav.descargas") },
+                        { clave: "ajustes", etiqueta: Textos.t("nav.ajustes") }
                     ]
                     delegate: Rectangle {
                         width: parent.width
@@ -134,7 +153,8 @@ ApplicationWindow {
                     : ventana.seccion === "buscar" ? 1
                     : ventana.seccion === "ficha" ? 2
                     : ventana.seccion === "ajustes" ? 3
-                    : 4
+                    : ventana.seccion === "reproductor" ? 4
+                    : 5
 
                 Paginas.Inicio {
                     id: inicioPagina
@@ -190,6 +210,10 @@ ApplicationWindow {
                         }
                     }
                 }
+
+                Paginas.Descargas {
+                    id: descargasPagina
+                }
             }
 
             Rectangle {
@@ -210,7 +234,7 @@ ApplicationWindow {
                     }
 
                     Text {
-                        text: servidor.estado === "error" ? "No se pudo abrir el servidor" : "Abriendo RoNa…"
+                        text: servidor.estado === "error" ? Textos.t("app.noServidor") : Textos.t("app.abriendo")
                         color: Tema.texto
                         font.family: Tema.fuente
                         font.pixelSize: 22
@@ -231,7 +255,7 @@ ApplicationWindow {
 
                     Comp.Boton {
                         visible: servidor.estado === "error"
-                        texto: "Reintentar"
+                        texto: Textos.t("app.reintentar")
                         destacado: true
                         Layout.alignment: Qt.AlignHCenter
                         onPulsado: servidor.iniciar("")
@@ -247,7 +271,7 @@ ApplicationWindow {
                 width: Math.min(640, parent.width - 60)
                 height: avisoTexto.implicitHeight + 24
                 radius: 8
-                color: "#cc2a1512"
+                color: Tema.avisoFondo
                 border.color: Tema.acento
                 border.width: 1
                 z: 20
@@ -284,12 +308,16 @@ ApplicationWindow {
             ventana.servidorListo = true
             api.configurar(servidor.baseUrl, servidor.cookie)
             portadas.configurar(servidor.baseUrl, servidor.cookie)
+            // Los ajustes se leen al arrancar para aplicar tema e idioma guardados
+            // antes de que el usuario entre en Ajustes.
+            api.cargarAjustes()
             api.cargarInicio()
 
-            // Recorridos de desarrollo: RONA_GUION=ficha|buscar|ajustes|reproducir
+            // Recorridos de desarrollo: RONA_GUION=ficha|buscar|ajustes|descargas|reproducir
             if (guion === "ficha" || guion === "reproducir") ventana.abrirFicha("fixture", "aurora-nocturna")
             else if (guion === "buscar") ventana.irA("buscar")
             else if (guion === "ajustes") ventana.irA("ajustes")
+            else if (guion === "descargas") ventana.irA("descargas")
         }
     }
 
@@ -304,6 +332,13 @@ ApplicationWindow {
                 ventana.reproIniciada = true
                 fichaPagina.reproducir(lista[0])
             }
+        }
+        function onAjustesListos(datos) {
+            ventana.temaPreferido = datos.theme || "system"
+            Textos.idioma = datos.language === "en" ? "en" : "es"
+        }
+        function onDescargaCreada(id) {
+            ventana.mostrarError(Textos.t("app.descargaEncolada"))
         }
         function onError(mensaje) {
             ventana.mostrarError(mensaje)

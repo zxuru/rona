@@ -197,8 +197,14 @@ private slots:
         const QDir origen(QStringLiteral(RONA_RAIZ "/nativo/qml"));
         const QDir destino(m_temporal.path());
         QVERIFY(destino.mkpath(QStringLiteral("paginas")));
+        // Las pantallas importan el directorio padre: Tema y Textos son singletons
+        // declarados en su qmldir, así que la copia temporal también los necesita.
+        QVERIFY(copiarArchivo(origen.filePath(QStringLiteral("qmldir")),
+                              destino.filePath(QStringLiteral("qmldir"))));
         QVERIFY(copiarArchivo(origen.filePath(QStringLiteral("tema.js")),
                               destino.filePath(QStringLiteral("tema.js"))));
+        QVERIFY(copiarArchivo(origen.filePath(QStringLiteral("textos.js")),
+                              destino.filePath(QStringLiteral("textos.js"))));
 
         const QDir componentesOrigen(origen.filePath(QStringLiteral("componentes")));
         const QDir componentesDestino(destino.filePath(QStringLiteral("componentes")));

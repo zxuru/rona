@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
-import "../tema.js" as Tema
+import ".."
 import "../componentes" as Comp
 
 Item {
@@ -66,7 +66,7 @@ Item {
         spacing: 16
 
         Text {
-            text: "Buscar"
+            text: Textos.t("buscar.titulo")
             color: Tema.texto
             font.family: Tema.fuente
             font.pixelSize: 34
@@ -78,7 +78,7 @@ Item {
             height: 50
             radius: 8
             color: Tema.elevada
-            border.color: campo.activeFocus ? Tema.acento : "#33333d"
+            border.color: campo.activeFocus ? Tema.acento : Tema.bordeControl
             border.width: 1
 
             TextField {
@@ -86,11 +86,11 @@ Item {
                 anchors.fill: parent
                 anchors.leftMargin: 16
                 anchors.rightMargin: 16
-                placeholderText: "Título, estudio o género…"
+                placeholderText: Textos.t("buscar.placeholder")
                 color: Tema.texto
                 placeholderTextColor: Tema.textoDim
                 selectionColor: Tema.acento
-                selectedTextColor: Tema.fondo
+                selectedTextColor: Tema.textoSobreAcento
                 font.family: Tema.fuente
                 font.pixelSize: 16
                 background: Item {}
@@ -108,10 +108,10 @@ Item {
 
         Text {
             text: pagina.buscando
-                ? "Buscando en los proveedores…"
+                ? Textos.t("buscar.buscando")
                 : (pagina.consulta.length === 0
-                    ? "Escribe al menos dos letras para buscar en tus proveedores."
-                    : (pagina.resultados.length + (pagina.resultados.length === 1 ? " resultado" : " resultados")))
+                    ? Textos.t("buscar.ayuda")
+                    : Textos.t(pagina.resultados.length === 1 ? "buscar.resultado" : "buscar.resultados", { n: pagina.resultados.length }))
             color: Tema.textoDim
             font.family: Tema.fuente
             font.pixelSize: 13

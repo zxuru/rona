@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
-import "../tema.js" as Tema
+import ".."
 import "../componentes" as Comp
 
 Item {
@@ -11,6 +11,28 @@ Item {
     property var ficha: ({})
     property var episodios: []
     property bool cargando: true
+
+    // Marcas del usuario: las listas que devuelve el servidor y el estado del
+    // título abierto. Se pinta el cambio al pulsar y se confirma con la lista real.
+    property var favoritos: []
+    property var quieroVer: []
+    property var vistos: []
+    property bool esFavorito: false
+    property bool enQuieroVer: false
+    property bool marcadoVisto: false
+    property bool ocupadoFavorito: false
+    property bool ocupadoQuieroVer: false
+    property bool ocupadoVisto: false
+    property bool esperandoFavorito: false
+    property bool esperandoQuieroVer: false
+    property bool esperandoVisto: false
+
+    // Episodios vistos del título: número (como texto) -> { finished, ratio, ... }.
+    property var episodiosVistos: ({})
+    property string descargandoClave: ""
+
+    readonly property string claveActual: proveedor.length > 0 && referencia.length > 0
+        ? proveedor + String.fromCharCode(31) + referencia : ""
     readonly property string idPortada: proveedor.length > 0 && referencia.length > 0
         ? portadas.idPara(proveedor, referencia) : ""
 
@@ -20,6 +42,77 @@ Item {
         }
     }
 
+    function contiene(lista, proveedorBuscado, referenciaBuscada) {
+        if (!lista) return false
+        for (var i = 0; i < lista.length; i++) {
+            var r = lista[i] && lista[i].ref ? lista[i].ref : null
+            if (r && r.providerId === proveedorBuscado && r.value === referenciaBuscada) return true
+        }
+        return false
+    }
+
+    function vistoDe(numero) {
+        var fila = pagina.episodiosVistos[String(numero)]
+        return fila ? fila : null
+    }
+
+    function claveDe(ref) {
+        return ref.providerId + String.fromCharCode(31) + ref.value
+    }
+
+    function alternarFavorito() {
+        if (pagina.ocupadoFavorito || pagina.proveedor.length === 0 || pagina.referencia.length === 0) return
+        var nuevo = !pagina.esFavorito
+        pagina.esFavorito = nuevo
+        pagina.ocupadoFavorito = true
+        pagina.esperandoFavorito = false
+        api.marcarFavorito({ providerId: pagina.proveedor, value: pagina.referencia }, nuevo)
+    }
+
+    function alternarQuieroVer() {
+        if (pagina.ocupadoQuieroVer || pagina.proveedor.length === 0 || pagina.referencia.length === 0) return
+        var nuevo = !pagina.enQuieroVer
+        pagina.enQuieroVer = nuevo
+        pagina.ocupadoQuieroVer = true
+        pagina.esperandoQuieroVer = false
+        api.marcarQuieroVer({ providerId: pagina.proveedor, value: pagina.referencia }, nuevo)
+    }
+
+    function alternarVisto() {
+        if (pagina.ocupadoVisto || pagina.proveedor.length === 0 || pagina.referencia.length === 0) return
+        var nuevo = !pagina.marcadoVisto
+        pagina.marcadoVisto = nuevo
+        pagina.ocupadoVisto = true
+        pagina.esperandoVisto = false
+        api.marcarVisto({ providerId: pagina.proveedor, value: pagina.referencia }, nuevo)
+    }
+
+    function descargar(ep) {
+        if (!ep || !ep.ref || !ep.animeRef) return
+        var clave = pagina.claveDe(ep.ref)
+        if (pagina.descargandoClave === clave) return
+        pagina.descargandoClave = clave
+        api.crearDescarga(ep.animeRef, ep.ref, ep.mode || "sub")
+    }
+
+    function olvidarMarcas() {
+        pagina.esFavorito = false
+        pagina.enQuieroVer = false
+        pagina.marcadoVisto = false
+        pagina.ocupadoFavorito = false
+        pagina.ocupadoQuieroVer = false
+        pagina.ocupadoVisto = false
+        pagina.esperandoFavorito = false
+        pagina.esperandoQuieroVer = false
+        pagina.esperandoVisto = false
+    }
+
+    function recargarBiblioteca() {
+        if (pagina.proveedor.length === 0 || pagina.referencia.length === 0) return
+        api.cargarBiblioteca()
+        api.cargarEpisodiosVistos(pagina.proveedor, pagina.referencia)
+    }
+
     signal volver()
     signal reproducir(var episodio)
 
@@ -27,19 +120,94 @@ Item {
         target: api
         function onFichaLista(datos) { pagina.ficha = datos; pagina.cargando = false }
         function onEpisodiosListos(lista) { pagina.episodios = lista }
+        function onFavoritosListos(items) {
+            pagina.favoritos = items
+            if (pagina.esperandoFavorito || !pagina.ocupadoFavorito) {
+                pagina.esFavorito = pagina.contiene(items, pagina.proveedor, pagina.referencia)
+                pagina.esperandoFavorito = false
+                pagina.ocupadoFavorito = false
+            }
+        }
+        function onQuieroVerListos(items) {
+            pagina.quieroVer = items
+            if (pagina.esperandoQuieroVer || !pagina.ocupadoQuieroVer) {
+                pagina.enQuieroVer = pagina.contiene(items, pagina.proveedor, pagina.referencia)
+                pagina.esperandoQuieroVer = false
+                pagina.ocupadoQuieroVer = false
+            }
+        }
+        function onVistosListos(items) {
+            pagina.vistos = items
+            if (pagina.esperandoVisto || !pagina.ocupadoVisto) {
+                pagina.marcadoVisto = pagina.contiene(items, pagina.proveedor, pagina.referencia)
+                pagina.esperandoVisto = false
+                pagina.ocupadoVisto = false
+            }
+        }
+        function onMarcaAplicada(tipo, clave, valor) {
+            if (clave !== pagina.claveActual) return
+            // El servidor confirma el alta/baja y enseguida llega la lista real.
+            if (tipo === "favorito") pagina.esperandoFavorito = true
+            else if (tipo === "quieroVer") pagina.esperandoQuieroVer = true
+            else if (tipo === "visto") pagina.esperandoVisto = true
+        }
+        function onMarcaFallida(tipo, clave, valor, mensaje) {
+            if (clave !== pagina.claveActual) return
+            if (tipo === "favorito") {
+                pagina.ocupadoFavorito = false
+                pagina.esperandoFavorito = false
+                pagina.esFavorito = !valor
+            } else if (tipo === "quieroVer") {
+                pagina.ocupadoQuieroVer = false
+                pagina.esperandoQuieroVer = false
+                pagina.enQuieroVer = !valor
+            } else if (tipo === "visto") {
+                pagina.ocupadoVisto = false
+                pagina.esperandoVisto = false
+                pagina.marcadoVisto = !valor
+            }
+        }
+        function onEpisodiosVistosListos(clave, episodios) {
+            if (clave !== pagina.claveActual) return
+            var mapa = {}
+            for (var i = 0; i < episodios.length; i++) {
+                var fila = episodios[i]
+                if (fila && fila.number !== undefined) mapa[String(fila.number)] = fila
+            }
+            pagina.episodiosVistos = mapa
+        }
+        function onDescargaCreada(id) { pagina.descargandoClave = "" }
+        function onDescargaFallida(mensaje) { pagina.descargandoClave = "" }
+        function onError(mensaje) {
+            // Si la lista confirmada no llega, los botones no se quedan bloqueados.
+            if (pagina.esperandoFavorito) { pagina.esperandoFavorito = false; pagina.ocupadoFavorito = false }
+            if (pagina.esperandoQuieroVer) { pagina.esperandoQuieroVer = false; pagina.ocupadoQuieroVer = false }
+            if (pagina.esperandoVisto) { pagina.esperandoVisto = false; pagina.ocupadoVisto = false }
+        }
     }
 
     onProveedorChanged: {
         ficha = ({})
         episodios = []
+        episodiosVistos = ({})
         cargando = true
+        descargandoClave = ""
+        olvidarMarcas()
         solicitarPortada()
+        if (visible) recargarBiblioteca()
     }
     onReferenciaChanged: {
         ficha = ({})
         episodios = []
+        episodiosVistos = ({})
         cargando = true
+        descargandoClave = ""
+        olvidarMarcas()
         solicitarPortada()
+        if (visible) recargarBiblioteca()
+    }
+    onVisibleChanged: {
+        if (visible && ventana.servidorListo) recargarBiblioteca()
     }
     Component.onCompleted: solicitarPortada()
 
@@ -57,7 +225,7 @@ Item {
             spacing: 22
 
             Comp.Boton {
-                texto: "← Volver"
+                texto: Textos.t("ficha.volver")
                 pequeno: true
                 onPulsado: pagina.volver()
             }
@@ -80,8 +248,8 @@ Item {
                         anchors.fill: parent
                         radius: parent.radius
                         gradient: Gradient {
-                            GradientStop { position: 0.0; color: Qt.lighter(parent.parent.color, 1.45) }
-                            GradientStop { position: 1.0; color: Qt.darker(parent.parent.color, 1.5) }
+                            GradientStop { position: 0.0; color: Qt.lighter(portadaFicha.color, 1.45) }
+                            GradientStop { position: 1.0; color: Qt.darker(portadaFicha.color, 1.5) }
                         }
                     }
 
@@ -116,7 +284,7 @@ Item {
 
                     Text {
                         Layout.fillWidth: true
-                        text: pagina.ficha.title || (pagina.cargando ? "Cargando ficha…" : "Sin título")
+                        text: pagina.ficha.title || (pagina.cargando ? Textos.t("ficha.cargando") : Textos.t("ficha.sinTitulo"))
                         color: Tema.texto
                         font.family: Tema.fuente
                         font.pixelSize: 32
@@ -158,13 +326,44 @@ Item {
                         lineHeight: 1.35
                         wrapMode: Text.WordWrap
                     }
+
+                    Flow {
+                        Layout.fillWidth: true
+                        spacing: 10
+                        topPadding: 4
+
+                        Comp.Boton {
+                            objectName: "botonFavorito"
+                            texto: pagina.esFavorito ? Textos.t("ficha.quitarFavorito") : Textos.t("ficha.anadirFavorito")
+                            destacado: pagina.esFavorito
+                            pequeno: true
+                            enabled: !pagina.ocupadoFavorito && pagina.proveedor.length > 0 && pagina.referencia.length > 0
+                            onPulsado: pagina.alternarFavorito()
+                        }
+                        Comp.Boton {
+                            objectName: "botonQuieroVer"
+                            texto: pagina.enQuieroVer ? Textos.t("ficha.quitarQuieroVer") : Textos.t("ficha.anadirQuieroVer")
+                            destacado: pagina.enQuieroVer
+                            pequeno: true
+                            enabled: !pagina.ocupadoQuieroVer && pagina.proveedor.length > 0 && pagina.referencia.length > 0
+                            onPulsado: pagina.alternarQuieroVer()
+                        }
+                        Comp.Boton {
+                            objectName: "botonVisto"
+                            texto: pagina.marcadoVisto ? Textos.t("ficha.quitarVisto") : Textos.t("ficha.marcarVisto")
+                            destacado: pagina.marcadoVisto
+                            pequeno: true
+                            enabled: !pagina.ocupadoVisto && pagina.proveedor.length > 0 && pagina.referencia.length > 0
+                            onPulsado: pagina.alternarVisto()
+                        }
+                    }
                 }
             }
 
             Text {
                 text: pagina.episodios.length > 0
-                    ? ("Episodios (" + pagina.episodios.length + ")")
-                    : (pagina.cargando ? "Cargando episodios…" : "Sin episodios disponibles")
+                    ? Textos.t("ficha.episodios", { n: pagina.episodios.length })
+                    : (pagina.cargando ? Textos.t("ficha.cargandoEpisodios") : Textos.t("ficha.sinEpisodios"))
                 color: Tema.texto
                 font.family: Tema.fuente
                 font.pixelSize: 20
@@ -180,6 +379,9 @@ Item {
                     delegate: Rectangle {
                         id: fila
                         property var ep: modelData
+                        readonly property string claveEp: (ep && ep.ref)
+                            ? ep.ref.providerId + String.fromCharCode(31) + ep.ref.value : ""
+                        readonly property var visto: pagina.vistoDe(ep.number)
                         width: parent.width
                         height: 58
                         radius: 8
@@ -212,6 +414,25 @@ Item {
                             }
 
                             Text {
+                                visible: fila.visto !== null && fila.visto.finished === true
+                                text: Textos.t("ficha.visto")
+                                color: Tema.exito
+                                font.family: Tema.mono
+                                font.pixelSize: 11
+                                font.bold: true
+                            }
+
+                            Text {
+                                visible: fila.visto !== null && fila.visto.finished !== true
+                                    && Number(fila.visto.ratio) > 0.02
+                                text: fila.visto !== null
+                                    ? Math.round(Number(fila.visto.ratio) * 100) + " %" : ""
+                                color: Tema.acento
+                                font.family: Tema.mono
+                                font.pixelSize: 11
+                            }
+
+                            Text {
                                 visible: fila.ep.durationS !== undefined && fila.ep.durationS > 0
                                 text: fila.ep.durationS !== undefined ? Tema.duracion(fila.ep.durationS) : ""
                                 color: Tema.textoDim
@@ -220,7 +441,16 @@ Item {
                             }
 
                             Comp.Boton {
-                                texto: "Ver"
+                                objectName: "botonDescargar_" + index
+                                texto: pagina.descargandoClave === fila.claveEp
+                                    ? Textos.t("descargas.enviando") : Textos.t("descargas.descargar")
+                                pequeno: true
+                                enabled: pagina.descargandoClave !== fila.claveEp
+                                onPulsado: pagina.descargar(fila.ep)
+                            }
+
+                            Comp.Boton {
+                                texto: Textos.t("ficha.ver")
                                 pequeno: true
                                 destacado: true
                                 onPulsado: pagina.reproducir(fila.ep)

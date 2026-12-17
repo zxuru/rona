@@ -1,11 +1,13 @@
 import QtQuick
-import "../tema.js" as Tema
+import ".."
 
 Column {
     id: raiz
     property string titulo: ""
     property var items: []
+    property bool permitirQuitar: false
     signal abierto(string proveedor, string referencia)
+    signal quitar(var item)
 
     spacing: 12
     visible: items && items.length > 0
@@ -21,7 +23,7 @@ Column {
     ListView {
         id: lista
         width: parent.width
-        height: 260
+        height: raiz.permitirQuitar ? 302 : 260
         orientation: ListView.Horizontal
         spacing: 14
         clip: true
@@ -30,9 +32,11 @@ Column {
 
         delegate: Pieza {
             item: modelData
+            mostrarQuitar: raiz.permitirQuitar
             onAbierto: function(proveedor, referencia) {
                 raiz.abierto(proveedor, referencia)
             }
+            onQuitar: raiz.quitar(modelData)
         }
 
         WheelHandler {

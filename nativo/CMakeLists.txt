@@ -42,7 +42,9 @@ qt_add_resources(rona-nativa "qml"
   PREFIX "/"
   FILES
     qml/Main.qml
+    qml/qmldir
     qml/tema.js
+    qml/textos.js
     qml/componentes/Boton.qml
     qml/componentes/Pieza.qml
     qml/componentes/Fila.qml
@@ -51,6 +53,7 @@ qt_add_resources(rona-nativa "qml"
     qml/paginas/Ficha.qml
     qml/paginas/Reproductor.qml
     qml/paginas/Ajustes.qml
+    qml/paginas/Descargas.qml
 )
 
 target_link_libraries(rona-nativa PRIVATE
@@ -110,6 +113,19 @@ if(RONA_PRUEBAS_NATIVAS)
       Qt6::QuickControls2
     )
     add_test(NAME buscar-nativo COMMAND prueba-buscar)
+
+    qt_add_executable(prueba-pantallas
+      pruebas/pantallas.cpp
+    )
+    target_compile_definitions(prueba-pantallas PRIVATE
+      RONA_RAIZ="${CMAKE_CURRENT_SOURCE_DIR}/.."
+    )
+    target_link_libraries(prueba-pantallas PRIVATE
+      Qt6::Test
+      Qt6::Quick
+      Qt6::QuickControls2
+    )
+    add_test(NAME pantallas-nativa COMMAND prueba-pantallas)
 
     qt_add_executable(prueba-api
       pruebas/api.cpp
