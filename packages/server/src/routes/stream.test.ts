@@ -414,8 +414,8 @@ describe('refresco forzado del stream', () => {
         const respuesta = await pedir(ticket, { headers: GOOD })
 
         // El cliente distingue caducidad de fallo nuestro por el estado: si el
-        // proxy lo convirtiera en 200 o en 502, hls.js no sabría que la fuente
-        // que tiene que renovar es ésa.
+        // proxy lo convirtiera en 200 o en 502, el reproductor no sabría que la
+        // fuente que tiene que renovar es ésa.
         expect(respuesta.status).toBe(403)
         expect(upstream.llamadas).toBe(antes + 1)
       },
@@ -853,9 +853,8 @@ describe('la reescritura de la playlist', () => {
    * pistas de audio en `#EXT-X-MEDIA:…,URI="…"` y ese URI no lleva extensión.
    *
    * Antes de reescribirlo, la lista que llegaba al reproductor traía la
-   * dirección absoluta del upstream, hls.js salía a pedir el audio por su
-   * cuenta y el navegador lo bloqueaba con `connect-src 'self'`: el episodio se
-   * quedaba mudo y la consola llena de avisos de CSP.
+   * dirección absoluta del upstream y un cliente HLS salía a pedir el audio por
+   * su cuenta: el episodio se quedaba mudo.
    */
   test('una variante de audio del master también pasa por el proxy', async () => {
     const master = [

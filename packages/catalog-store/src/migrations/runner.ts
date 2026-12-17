@@ -2,8 +2,8 @@
  * Runner de migraciones de escritorio.
  *
  * Lee los `.sql` del directorio del paquete y delega en `apply.ts`, que es la
- * mitad pura que también usa el móvil. La lectura de archivos se queda aquí:
- * `packages/core` y el WebView no deben saber que existe un disco.
+ * mitad pura que también usan otros adaptadores. La lectura de archivos se queda
+ * aquí: `packages/core` y el cliente no deben saber que existe un disco.
  */
 
 import { readdirSync, readFileSync } from 'node:fs'

@@ -133,10 +133,9 @@ const KEY_URI_TAGS: readonly string[] = ['#EXT-X-KEY:', '#EXT-X-MAP:', '#EXT-X-S
  *
  * `#EXT-X-MEDIA` es la que importa: por ahí viajan las pistas de audio y de
  * subtítulos, y es donde VixSrc publica su *rendition* de audio
- * (`?type=audio&rendition=eng`). Dejarla sin reescribir es lo que hacía que
- * hls.js saliera a pedir el audio al sitio de terceros y el navegador lo
- * bloqueara por `connect-src 'self'`: un error de CSP en la consola y una
- * reproducción muda. Las demás —la del truco de avance y las de baja latencia—
+ * (`?type=audio&rendition=eng`). Dejarla sin reescribir hacía que un cliente
+ * HLS saliera a pedir el audio al sitio de terceros en vez de al proxy. Las
+ * demás —la del truco de avance y las de baja latencia—
  * no salen en una lista bajo demanda, porque este proxy no sirve directos, pero
  * una URI de atributo sin reescribir filtra la dirección del upstream igual que
  * cualquier otra: la regla es del atributo, no de la etiqueta.
