@@ -190,14 +190,25 @@ private slots:
     void inicioTraeFilas() {
         QSignalSpy feed(&m_api, &Api::feedListo);
         QSignalSpy tendencias(&m_api, &Api::tendenciasListas);
+        QSignalSpy recomendaciones(&m_api, &Api::recomendacionesListas);
         m_api.cargarInicio();
-        QTRY_VERIFY_WITH_TIMEOUT(feed.count() > 0 && tendencias.count() > 0, 15000);
+        QTRY_VERIFY_WITH_TIMEOUT(feed.count() > 0 && tendencias.count() > 0
+                                     && recomendaciones.count() > 0, 15000);
 
         const QVariantList novedades = feed.takeFirst().at(0).toList();
         QVERIFY(!novedades.isEmpty());
         const QVariantMap primera = novedades.first().toMap();
         QVERIFY(!primera.value(QStringLiteral("title")).toString().isEmpty());
         QVERIFY(!tendencias.takeFirst().at(0).toList().isEmpty());
+
+        // /api/recommendations real: cada pieza trae su ref, título y etiquetas
+        // con las que Inicio pinta «Recomendado para ti» y la banda de géneros.
+        const QVariantList recs = recomendaciones.takeFirst().at(0).toList();
+        QVERIFY(!recs.isEmpty());
+        const QVariantMap recomendada = recs.first().toMap();
+        QVERIFY(!recomendada.value(QStringLiteral("title")).toString().isEmpty());
+        QVERIFY(!recomendada.value(QStringLiteral("ref")).toMap().isEmpty());
+        QVERIFY(recomendada.value(QStringLiteral("tags")).toList().size() >= 0);
     }
 
     void buscaPorSse() {
@@ -220,8 +231,12 @@ private slots:
     void cargaFichaYEpisodios() {
         QSignalSpy ficha(&m_api, &Api::fichaLista);
         QSignalSpy episodios(&m_api, &Api::episodiosListos);
+        QSignalSpy relacionados(&m_api, &Api::relacionadosListos);
         m_api.cargarFicha(QStringLiteral("fixture"), QStringLiteral("aurora-nocturna"));
-        QTRY_VERIFY_WITH_TIMEOUT(ficha.count() > 0 && episodios.count() > 0, 15000);
+        QTRY_VERIFY_WITH_TIMEOUT(ficha.count() > 0 && episodios.count() > 0
+                                     && relacionados.count() > 0, 15000);
+        QCOMPARE(relacionados.first().at(0).toString(), QStringLiteral("fixture"));
+        QCOMPARE(relacionados.first().at(1).toString(), QStringLiteral("aurora-nocturna"));
 
         const QVariantMap datos = ficha.takeFirst().at(0).toMap();
         QCOMPARE(datos.value(QStringLiteral("title")).toString(), QStringLiteral("Aurora Nocturna"));

@@ -85,6 +85,15 @@ void Bandeja::salir() {
     QCoreApplication::quit();
 }
 
+void Bandeja::avisarOculto(const QString &texto) {
+    if (!m_disponible || m_avisoMostrado || texto.isEmpty()) return;
+    m_avisoMostrado = true;
+    emit avisoCambiado();
+    if (m_icono != nullptr && QSystemTrayIcon::supportsMessages()) {
+        m_icono->showMessage(QStringLiteral("RoNa"), texto, QSystemTrayIcon::Information, 5000);
+    }
+}
+
 void Bandeja::actualizarMenu() {
     if (!m_disponible || m_accionAlternar == nullptr) return;
     const bool visible = m_ventana != nullptr && m_ventana->isVisible()

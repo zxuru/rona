@@ -91,6 +91,24 @@ void Api::cargarInicio() {
                &Api::favoritosListos);
     pedirLista(QStringLiteral("/api/plan-to-watch"), QStringLiteral("items"),
                &Api::quieroVerListos);
+
+    // Motor de recomendaciones: la fila «Recomendado para ti» y, con sus
+    // etiquetas reales, la banda de géneros. Si falla, el resto de Inicio sigue.
+    QNetworkReply *reply =
+        m_red.get(peticion(QStringLiteral("/api/recommendations?limit=10")));
+    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+        const QByteArray cuerpo = reply->readAll();
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        reply->deleteLater();
+        if (status != 200) {
+            emit recomendacionesFallidas(mensajeDeError(status, cuerpo));
+            return;
+        }
+        const QJsonObject objeto = QJsonDocument::fromJson(cuerpo).object();
+        emit recomendacionesListas(
+            objeto.value(QStringLiteral("items")).toArray().toVariantList(),
+            objeto.value(QStringLiteral("coldStart")).toBool());
+    });
 }
 
 void Api::cargarBiblioteca() {
@@ -430,18 +448,21 @@ void Api::cargarFicha(const QString &proveedor, const QString &referencia) {
                          + QString::fromUtf8(QUrl::toPercentEncoding(referencia));
 
     QNetworkReply *detalle = m_red.get(peticion(base));
-    connect(detalle, &QNetworkReply::finished, this, [this, detalle, generacion]() {
-        const QByteArray cuerpo = detalle->readAll();
-        const int status = detalle->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-        detalle->deleteLater();
-        if (generacion != m_generacionFicha) return;
+    connect(detalle, &QNetworkReply::finished, this,
+            [this, detalle, generacion, proveedor, referencia]() {
+                const QByteArray cuerpo = detalle->readAll();
+                const int status =
+                    detalle->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+                detalle->deleteLater();
+                if (generacion != m_generacionFicha) return;
 
-        if (status != 200) {
-            emit error(mensajeDeError(status, cuerpo));
-            return;
-        }
-        emit fichaLista(QJsonDocument::fromJson(cuerpo).object().toVariantMap());
-    });
+                if (status != 200) {
+                    emit error(mensajeDeError(status, cuerpo));
+                    return;
+                }
+                emit fichaLista(QJsonDocument::fromJson(cuerpo).object().toVariantMap());
+                cargarRelacionados(proveedor, referencia);
+            });
 
     pedirPaginaEpisodios(base, 1, generacion, {});
 }
@@ -681,6 +702,28 @@ void Api::cargarSaltos(const QString &proveedor, const QString &referencia, int 
                             emit saltosListos(intervalos);
                         });
             });
+}
+
+void Api::cargarRelacionados(const QString &proveedor, const QString &referencia) {
+    const QString ruta = QStringLiteral("/api/anime/")
+                         + QString::fromUtf8(QUrl::toPercentEncoding(proveedor)) + QLatin1Char('/')
+                         + QString::fromUtf8(QUrl::toPercentEncoding(referencia))
+                         + QStringLiteral("/related");
+    QNetworkReply *reply = m_red.get(peticion(ruta));
+    connect(reply, &QNetworkReply::finished, this, [this, reply, proveedor, referencia]() {
+        const QByteArray cuerpo = reply->readAll();
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        reply->deleteLater();
+        if (status != 200) {
+            // Los relacionados son opcionales: si el servidor no los da, la
+            // ficha sigue sin esa fila y sin un aviso de error encima.
+            emit relacionadosListos(proveedor, referencia, {});
+            return;
+        }
+        const QJsonArray items =
+            QJsonDocument::fromJson(cuerpo).object().value(QStringLiteral("items")).toArray();
+        emit relacionadosListos(proveedor, referencia, items.toVariantList());
+    });
 }
 
 void Api::cargarAjustes() {

@@ -29,6 +29,7 @@ public:
     Q_INVOKABLE void buscar(const QString &texto);
     Q_INVOKABLE void cancelarBusqueda();
     Q_INVOKABLE void cargarFicha(const QString &proveedor, const QString &referencia);
+    Q_INVOKABLE void cargarRelacionados(const QString &proveedor, const QString &referencia);
     Q_INVOKABLE void reproducirEpisodio(const QString &proveedor, const QString &referencia,
                                         const QString &modo,
                                         const QString &calidadPreferida = QString(),
@@ -75,6 +76,8 @@ public:
 
 signals:
     void feedListo(const QVariantList &items);
+    void recomendacionesListas(const QVariantList &items, bool coldStart);
+    void recomendacionesFallidas(const QString &mensaje);
     void tendenciasListas(const QVariantList &items);
     void continuarListo(const QVariantList &items);
     void favoritosListos(const QVariantList &items);
@@ -89,6 +92,8 @@ signals:
     void busquedaResultados(const QVariantList &items);
     void busquedaTerminada();
     void fichaLista(const QVariantMap &ficha);
+    void relacionadosListos(const QString &proveedor, const QString &referencia,
+                            const QVariantList &items);
     void episodiosListos(const QVariantList &episodios);
     void fuentesListas(const QVariantList &fuentes);
     void subtituloListo(const QString &url, const QVariantList &cues);

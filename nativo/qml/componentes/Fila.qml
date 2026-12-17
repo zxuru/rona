@@ -23,7 +23,7 @@ Column {
     ListView {
         id: lista
         width: parent.width
-        height: raiz.permitirQuitar ? 302 : 260
+        height: 260
         orientation: ListView.Horizontal
         spacing: 14
         clip: true

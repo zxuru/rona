@@ -21,12 +21,14 @@ class QWindow;
 class Bandeja : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool disponible READ disponible CONSTANT)
+    Q_PROPERTY(bool avisoMostrado READ avisoMostrado NOTIFY avisoCambiado)
 
 public:
     explicit Bandeja(bool deshabilitada = false, QObject *parent = nullptr);
     ~Bandeja() override;
 
     bool disponible() const { return m_disponible; }
+    bool avisoMostrado() const { return m_avisoMostrado; }
 
     /** Asocia la ventana principal; a partir de aquí se muestra y oculta. */
     void vincular(QWindow *ventana);
@@ -36,13 +38,17 @@ public:
     Q_INVOKABLE void alternar();
     Q_INVOKABLE void salir();
     Q_INVOKABLE void actualizarMenu();
+    /** Aviso de «sigue en segundo plano»: se muestra una sola vez por ejecución. */
+    Q_INVOKABLE void avisarOculto(const QString &texto);
 
 signals:
     void salidaSolicitada();
     void visibilidadCambiada();
+    void avisoCambiado();
 
 private:
     bool m_disponible = false;
+    bool m_avisoMostrado = false;
     QSystemTrayIcon *m_icono = nullptr;
     QMenu *m_menu = nullptr;
     QAction *m_accionAlternar = nullptr;

@@ -236,6 +236,18 @@ private slots:
         // Qt dice que sí y el icono tiene que construirse con el PNG incrustado.
         Bandeja normal;
         QCOMPARE(normal.disponible(), QSystemTrayIcon::isSystemTrayAvailable());
+        // El aviso de «sigue en segundo plano» sale una sola vez por ejecución.
+        if (normal.disponible()) {
+            QSignalSpy aviso(&normal, &Bandeja::avisoCambiado);
+            normal.avisarOculto(QStringLiteral("RoNa sigue en segundo plano"));
+            QCOMPARE(aviso.count(), 1);
+            QVERIFY(normal.avisoMostrado());
+            normal.avisarOculto(QStringLiteral("otra vez"));
+            QCOMPARE(aviso.count(), 1);
+        }
+        Bandeja sinBandeja(true);
+        sinBandeja.avisarOculto(QStringLiteral("no debe salir"));
+        QVERIFY(!sinBandeja.avisoMostrado());
 
         QWindow ventana;
         ventana.resize(320, 200);

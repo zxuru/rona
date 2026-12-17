@@ -23,6 +23,9 @@
 #include <QTest>
 #include <QVariantList>
 #include <QVariantMap>
+#include <QSignalSpy>
+
+#include "iconos.h"
 
 namespace {
 
@@ -107,6 +110,7 @@ public:
     Q_INVOKABLE void buscar(const QString &) {}
     Q_INVOKABLE void cancelarBusqueda() {}
     Q_INVOKABLE void cargarFicha(const QString &, const QString &) {}
+    Q_INVOKABLE void cargarRelacionados(const QString &, const QString &) {}
     Q_INVOKABLE void reproducirEpisodio(const QString &, const QString &, const QString &,
                                         const QString & = QString(), bool = false) {}
     Q_INVOKABLE void cancelarReproduccion() {}
@@ -127,6 +131,8 @@ public:
 
 signals:
     void feedListo(const QVariantList &items);
+    void recomendacionesListas(const QVariantList &items, bool coldStart);
+    void recomendacionesFallidas(const QString &mensaje);
     void tendenciasListas(const QVariantList &items);
     void continuarListo(const QVariantList &items);
     void favoritosListos(const QVariantList &items);
@@ -140,6 +146,8 @@ signals:
     void busquedaResultados(const QVariantList &items);
     void busquedaTerminada();
     void fichaLista(const QVariantMap &ficha);
+    void relacionadosListos(const QString &proveedor, const QString &referencia,
+                            const QVariantList &items);
     void episodiosListos(const QVariantList &episodios);
     void fuentesListas(const QVariantList &fuentes);
     void subtituloListo(const QString &url, const QVariantList &cues);
@@ -196,6 +204,7 @@ public:
     Q_INVOKABLE void ocultar() {}
     Q_INVOKABLE void alternar() {}
     Q_INVOKABLE void salir() {}
+    Q_INVOKABLE void avisarOculto(const QString &) {}
 };
 
 bool copiarArchivo(const QString &origen, const QString &destino) {
@@ -236,6 +245,39 @@ QObject *imagenDePortada(QObject *raiz) {
     return nullptr;
 }
 
+QObject *hijo(QObject *raiz, const QString &nombre) {
+    QList<QObject *> todos;
+    recorrer(raiz, &todos);
+    for (QObject *objeto : todos) {
+        if (objeto->objectName() == nombre) return objeto;
+    }
+    return nullptr;
+}
+
+int contarPorNombre(QObject *raiz, const QString &nombre, bool visibles) {
+    QList<QObject *> todos;
+    recorrer(raiz, &todos);
+    int cuenta = 0;
+    for (QObject *objeto : todos) {
+        if (objeto->objectName() != nombre) continue;
+        if (visibles && !objeto->property("visible").toBool()) continue;
+        cuenta++;
+    }
+    return cuenta;
+}
+
+bool hayTextoVisible(QObject *raiz, const QString &texto) {
+    QList<QObject *> todos;
+    recorrer(raiz, &todos);
+    for (QObject *objeto : todos) {
+        const QVariant valor = objeto->property("text");
+        if (valor.isValid() && valor.toString() == texto && objeto->property("visible").toBool()) {
+            return true;
+        }
+    }
+    return false;
+}
+
 }  // namespace
 
 class InicioNativo : public QObject {
@@ -251,6 +293,8 @@ private slots:
 
     void inicioCargaUnaSolaVezPorVisita() {
         QQmlEngine motor;
+        motor.addImageProvider(QStringLiteral("icono"),
+            new IconoProvider(QDir(m_temporal.path()).filePath(QStringLiteral("iconos"))));
         ApiInicio api;
         PortadasInicio portadas;
         VentanaInicio ventana;
@@ -285,6 +329,14 @@ private slots:
         QTest::qWait(120);
         QCOMPARE(api.inicios, 1);
 
+        // Mientras la primera carga no termina hay 2 filas de 5 tarjetas de
+        // esqueleto de 158×204; al llegar el feed desaparecen.
+        QCOMPARE(contarPorNombre(raiz.data(), QStringLiteral("esqueletoInicio"), true), 10);
+        QObject *primerEsqueleto = hijo(raiz.data(), QStringLiteral("esqueletoInicio"));
+        QVERIFY(primerEsqueleto != nullptr);
+        QCOMPARE(primerEsqueleto->property("width").toReal(), 158.0);
+        QCOMPARE(primerEsqueleto->property("height").toReal(), 204.0);
+
         QVariantMap item;
         item.insert(QStringLiteral("ref"),
                     QVariantMap{{QStringLiteral("providerId"), QStringLiteral("p")},
@@ -304,6 +356,7 @@ private slots:
         emit api.quieroVerListos(QVariantList{item});
         QCoreApplication::processEvents();
         QCOMPARE(api.inicios, 1);
+        QCOMPARE(contarPorNombre(raiz.data(), QStringLiteral("esqueletoInicio"), true), 0);
         QCOMPARE(raiz->property("favoritos").toList().size(), 1);
         QCOMPARE(raiz->property("continuar").toList().size(), 1);
 
@@ -341,6 +394,8 @@ private slots:
 
     void portadaPintadaNoCambiaDeUrlNiSeVuelveAPedir() {
         QQmlEngine motor;
+        motor.addImageProvider(QStringLiteral("icono"),
+            new IconoProvider(QDir(m_temporal.path()).filePath(QStringLiteral("iconos"))));
         motor.addImageProvider(QStringLiteral("portada"), new ImagenVacia());
         PortadasInicio portadas;
         motor.rootContext()->setContextProperty(QStringLiteral("portadas"), &portadas);
@@ -390,6 +445,8 @@ private slots:
 
     void mainCargaInicioUnaSolaVezAlPasarElServidorAListo() {
         QQmlEngine motor;
+        motor.addImageProvider(QStringLiteral("icono"),
+            new IconoProvider(QDir(m_temporal.path()).filePath(QStringLiteral("iconos"))));
         ApiInicio api;
         PortadasInicio portadas;
         ServidorInicio servidor;
@@ -417,6 +474,153 @@ private slots:
         QCOMPARE(api.ajustes, 1);
         QTest::qWait(120);
         QCOMPARE(api.inicios, 1);
+    }
+
+    void errorDeCargaCambiaEsqueletoPorAvisoYReintento() {
+        QQmlEngine motor;
+        motor.addImageProvider(QStringLiteral("icono"),
+            new IconoProvider(QDir(m_temporal.path()).filePath(QStringLiteral("iconos"))));
+        ApiInicio api;
+        PortadasInicio portadas;
+        VentanaInicio ventana;
+        motor.rootContext()->setContextProperty(QStringLiteral("api"), &api);
+        motor.rootContext()->setContextProperty(QStringLiteral("portadas"), &portadas);
+        motor.rootContext()->setContextProperty(QStringLiteral("ventana"), &ventana);
+        motor.rootContext()->setContextProperty(QStringLiteral("guion"), QString());
+
+        QQmlComponent componente(
+            &motor, QUrl::fromLocalFile(m_temporal.filePath(QStringLiteral("paginas/Inicio.qml"))));
+        QVERIFY2(!componente.isError(), qPrintable(componente.errorString()));
+        QScopedPointer<QObject> raiz(componente.create());
+        QVERIFY(raiz);
+        ventana.setServidorListo(true);
+        QCoreApplication::processEvents();
+        QCOMPARE(api.inicios, 1);
+        QCOMPARE(contarPorNombre(raiz.data(), QStringLiteral("esqueletoInicio"), true), 10);
+
+        emit api.error(QStringLiteral("sin red"));
+        QCoreApplication::processEvents();
+        QCOMPARE(raiz->property("cargando").toBool(), false);
+        QCOMPARE(raiz->property("errorCarga").toString(), QStringLiteral("sin red"));
+        QVERIFY(hayTextoVisible(raiz.data(), QStringLiteral("No se pudo cargar el inicio: sin red")));
+        // El esqueleto ya no late: su columna está oculta.
+        QCOMPARE(contarPorNombre(raiz.data(), QStringLiteral("esqueletoInicio"), true), 0);
+        QObject *reintentar = hijo(raiz.data(), QStringLiteral("botonReintentarInicio"));
+        QVERIFY(reintentar != nullptr && reintentar->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(reintentar, "pulsado"));
+        QCoreApplication::processEvents();
+        QCOMPARE(api.inicios, 2);
+        QCOMPARE(raiz->property("cargando").toBool(), true);
+        QVERIFY(raiz->property("errorCarga").toString().isEmpty());
+
+        emit api.feedListo(QVariantList{});
+        emit api.recomendacionesListas(QVariantList{}, true);
+        QCoreApplication::processEvents();
+        QCOMPARE(raiz->property("cargando").toBool(), false);
+        QCOMPARE(contarPorNombre(raiz.data(), QStringLiteral("esqueletoInicio"), true), 0);
+    }
+
+    void recomendacionesYGenerosSalenDeDatosReales() {
+        QQmlEngine motor;
+        motor.addImageProvider(QStringLiteral("icono"),
+            new IconoProvider(QDir(m_temporal.path()).filePath(QStringLiteral("iconos"))));
+        ApiInicio api;
+        PortadasInicio portadas;
+        VentanaInicio ventana;
+        motor.rootContext()->setContextProperty(QStringLiteral("api"), &api);
+        motor.rootContext()->setContextProperty(QStringLiteral("portadas"), &portadas);
+        motor.rootContext()->setContextProperty(QStringLiteral("ventana"), &ventana);
+        motor.rootContext()->setContextProperty(QStringLiteral("guion"), QString());
+
+        QQmlComponent componente(
+            &motor, QUrl::fromLocalFile(m_temporal.filePath(QStringLiteral("paginas/Inicio.qml"))));
+        QVERIFY2(!componente.isError(), qPrintable(componente.errorString()));
+        QScopedPointer<QObject> raiz(componente.create());
+        QVERIFY(raiz);
+        ventana.setServidorListo(true);
+        QCoreApplication::processEvents();
+        emit api.feedListo(QVariantList{});
+        QCoreApplication::processEvents();
+
+        auto recomendacion = [](const QString &titulo, const QStringList &tags) {
+            QVariantMap item;
+            item.insert(QStringLiteral("ref"),
+                        QVariantMap{{QStringLiteral("providerId"), QStringLiteral("p")},
+                                    {QStringLiteral("value"), titulo}});
+            item.insert(QStringLiteral("title"), titulo);
+            item.insert(QStringLiteral("year"), 2024);
+            item.insert(QStringLiteral("kind"), QStringLiteral("tv"));
+            item.insert(QStringLiteral("format"), QStringLiteral("series"));
+            item.insert(QStringLiteral("tags"), tags);
+            return item;
+        };
+        emit api.recomendacionesListas(QVariantList{
+            recomendacion(QStringLiteral("Uno"), {QStringLiteral("Acción"), QStringLiteral("Drama")}),
+            recomendacion(QStringLiteral("Dos"), {QStringLiteral("Acción")})}, false);
+        QCoreApplication::processEvents();
+
+        QCOMPARE(raiz->property("recomendaciones").toList().size(), 2);
+        const QVariantList generos = raiz->property("generos").toList();
+        QCOMPARE(generos.size(), 2);
+        QCOMPARE(generos.first().toMap().value(QStringLiteral("name")).toString(), QStringLiteral("Acción"));
+        QCOMPARE(generos.first().toMap().value(QStringLiteral("count")).toInt(), 2);
+        QVERIFY(hayTextoVisible(raiz.data(), QStringLiteral("Recomendado para ti")));
+        QVERIFY(hayTextoVisible(raiz.data(), QStringLiteral("Géneros")));
+
+        QSignalSpy espia(raiz.data(), SIGNAL(buscarTexto(QString)));
+        QObject *chip = hijo(raiz.data(), QStringLiteral("genero_0"));
+        QVERIFY(chip != nullptr && chip->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(chip, "pulsado"));
+        QCoreApplication::processEvents();
+        QCOMPARE(espia.count(), 1);
+        QCOMPARE(espia.first().first().toString(), QStringLiteral("Acción"));
+    }
+
+    void piezaMuestraMetaProgresoYQuitarSinCambiarAlto() {
+        QQmlEngine motor;
+        motor.addImageProvider(QStringLiteral("portada"), new ImagenVacia());
+        PortadasInicio portadas;
+        motor.rootContext()->setContextProperty(QStringLiteral("portadas"), &portadas);
+        QQmlComponent componente(
+            &motor, QUrl::fromLocalFile(m_temporal.filePath(QStringLiteral("componentes/Pieza.qml"))));
+        QVERIFY2(!componente.isError(), qPrintable(componente.errorString()));
+        QScopedPointer<QObject> raiz(componente.create());
+        QVERIFY(raiz);
+
+        QVariantMap item;
+        item.insert(QStringLiteral("ref"), QVariantMap{{QStringLiteral("providerId"), QStringLiteral("p")},
+                                                       {QStringLiteral("value"), QStringLiteral("r")}});
+        item.insert(QStringLiteral("title"), QStringLiteral("Aurora"));
+        item.insert(QStringLiteral("year"), 2024);
+        item.insert(QStringLiteral("kind"), QStringLiteral("tv"));
+        item.insert(QStringLiteral("format"), QStringLiteral("series"));
+        QVERIFY(raiz->setProperty("item", item));
+        QCoreApplication::processEvents();
+        QCOMPARE(raiz->property("metaLinea").toString(), QStringLiteral("2024 · Serie"));
+        QCOMPARE(raiz->property("height").toReal(), 252.0);
+        QVERIFY(!hayTextoVisible(raiz.data(), QStringLiteral("p")));
+
+        QVariantMap continuar = item;
+        continuar.insert(QStringLiteral("episodeNumber"), 3);
+        continuar.insert(QStringLiteral("positionS"), 300);
+        continuar.insert(QStringLiteral("durationS"), 1440);
+        continuar.insert(QStringLiteral("ratio"), 0.2);
+        continuar.insert(QStringLiteral("episodeRef"),
+                         QVariantMap{{QStringLiteral("providerId"), QStringLiteral("p")},
+                                     {QStringLiteral("value"), QStringLiteral("r#3")}});
+        QVERIFY(raiz->setProperty("item", continuar));
+        QVERIFY(raiz->setProperty("mostrarQuitar", true));
+        QCoreApplication::processEvents();
+        QCOMPARE(raiz->property("metaLinea").toString(), QStringLiteral("Ep. 3 · 19 min restantes"));
+        QCOMPARE(raiz->property("height").toReal(), 252.0);
+        QVERIFY(hayTextoVisible(raiz.data(), QStringLiteral("Ep. 3 · 19 min restantes")));
+        QObject *quitar = hijo(raiz.data(), QStringLiteral("botonQuitarHistorial"));
+        QVERIFY(quitar != nullptr && quitar->property("visible").toBool());
+        // Sin hover el icono está atenuado a opacidad 0, pero sigue en su sitio.
+        QCOMPARE(quitar->property("opacity").toReal(), 0.0);
+        QSignalSpy espia(raiz.data(), SIGNAL(quitar()));
+        QVERIFY(QMetaObject::invokeMethod(quitar, "pulsado"));
+        QCOMPARE(espia.count(), 1);
     }
 
 private:

@@ -16,12 +16,15 @@
 #include <QQuickItem>
 #include <QQuickStyle>
 #include <QScopedPointer>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QVariantList>
 #include <QVariantMap>
 
 #include <memory>
+
+#include "iconos.h"
 
 namespace {
 
@@ -40,10 +43,23 @@ public:
 class VentanaFalsa : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool servidorListo READ servidorListo CONSTANT)
+    Q_PROPERTY(bool adultosActivo READ adultosActivo WRITE setAdultosActivo NOTIFY adultosActivoChanged)
 
 public:
     explicit VentanaFalsa(QObject *parent = nullptr) : QObject(parent) {}
     bool servidorListo() const { return false; }
+    bool adultosActivo() const { return m_adultosActivo; }
+    void setAdultosActivo(bool valor) {
+        if (m_adultosActivo == valor) return;
+        m_adultosActivo = valor;
+        emit adultosActivoChanged();
+    }
+
+signals:
+    void adultosActivoChanged();
+
+private:
+    bool m_adultosActivo = false;
 };
 
 class ApiPantallasFalsa : public QObject {
@@ -73,10 +89,13 @@ public:
     int vecesAjustes = 0;
     int vecesDescargas = 0;
     int vecesEspacio = 0;
+    int vecesFicha = 0;
 
     Q_INVOKABLE void cargarAjustes() { vecesAjustes++; }
     Q_INVOKABLE void actualizarAjustes(const QVariantMap &cambios) { parches.append(cambios); }
     Q_INVOKABLE void cargarBiblioteca() { vecesBiblioteca++; }
+    Q_INVOKABLE void cargarFicha(const QString &, const QString &) { vecesFicha++; }
+    Q_INVOKABLE void cargarRelacionados(const QString &, const QString &) {}
     Q_INVOKABLE void cargarEpisodiosVistos(const QString &, const QString &) {
         vecesEpisodiosVistos++;
     }
@@ -102,6 +121,8 @@ public:
 
 signals:
     void feedListo(const QVariantList &items);
+    void recomendacionesListas(const QVariantList &items, bool coldStart);
+    void recomendacionesFallidas(const QString &mensaje);
     void tendenciasListas(const QVariantList &items);
     void continuarListo(const QVariantList &items);
     void busquedaResultados(const QVariantList &items);
@@ -129,6 +150,8 @@ signals:
     void historialFallido(const QString &clave, const QString &mensaje);
     void episodiosVistosListos(const QString &clave, const QVariantList &episodios);
     void fichaLista(const QVariantMap &ficha);
+    void relacionadosListos(const QString &proveedor, const QString &referencia,
+                            const QVariantList &items);
     void episodiosListos(const QVariantList &episodios);
     void error(const QString &mensaje);
 };
@@ -159,6 +182,8 @@ struct Pagina {
     QScopedPointer<QObject> raiz;
 
     bool cargar(const QString &directorio, const QString &archivo, QString *error) {
+        motor.addImageProvider(QStringLiteral("icono"),
+            new IconoProvider(QDir(directorio).filePath(QStringLiteral("iconos"))));
         motor.rootContext()->setContextProperty(QStringLiteral("api"), &api);
         motor.rootContext()->setContextProperty(QStringLiteral("portadas"), &portadas);
         motor.rootContext()->setContextProperty(QStringLiteral("ventana"), &ventana);
@@ -220,6 +245,18 @@ bool hayTextoQueContenga(QObject *raiz, const QString &texto) {
         if (valor.isValid() && valor.toString().contains(texto) && visible(h)) return true;
     }
     return false;
+}
+
+int contarPorNombre(QObject *raiz, const QString &nombre, bool visibles) {
+    QList<QObject *> todos;
+    recorrer(raiz, &todos);
+    int cuenta = 0;
+    for (QObject *objeto : todos) {
+        if (objeto->objectName() != nombre) continue;
+        if (visibles && !objeto->property("visible").toBool()) continue;
+        cuenta++;
+    }
+    return cuenta;
 }
 
 QString textoDe(QObject *raiz, const QString &nombre) {
@@ -484,13 +521,34 @@ private slots:
         QVERIFY(pagina.api.vecesBiblioteca >= 1);
         QVERIFY(pagina.api.vecesEpisodiosVistos >= 1);
 
+        // Mientras la ficha no llega, el esqueleto está visible: portada 190×270,
+        // barras de título/sinopsis y seis filas de 58 px.
+        QCOMPARE(pagina.raiz->property("cargando").toBool(), true);
+        QVERIFY(contarPorNombre(pagina.raiz.data(), QStringLiteral("esqueletoFicha"), true) >= 11);
+        QObject *esqueletoPortada = hijo(pagina.raiz.data(), QStringLiteral("esqueletoFicha"));
+        QVERIFY(esqueletoPortada != nullptr);
+        QCOMPARE(esqueletoPortada->property("width").toReal(), 190.0);
+        QCOMPARE(esqueletoPortada->property("height").toReal(), 270.0);
+
+        QVariantMap fichaDatos;
+        fichaDatos.insert(QStringLiteral("title"), QStringLiteral("Aurora Nocturna"));
+        fichaDatos.insert(QStringLiteral("year"), 2019);
+        fichaDatos.insert(QStringLiteral("format"), QStringLiteral("series"));
+        fichaDatos.insert(QStringLiteral("status"), QStringLiteral("finished"));
+        fichaDatos.insert(QStringLiteral("synopsis"), QStringLiteral("Sinopsis de prueba."));
+        fichaDatos.insert(QStringLiteral("genres"), QStringList{QStringLiteral("Drama")});
+        emit pagina.api.fichaLista(fichaDatos);
+        QCoreApplication::processEvents();
+        QCOMPARE(pagina.raiz->property("cargando").toBool(), false);
+        QCOMPARE(contarPorNombre(pagina.raiz.data(), QStringLiteral("esqueletoFicha"), true), 0);
+
         emit pagina.api.favoritosListos(QVariantList{});
         emit pagina.api.quieroVerListos(QVariantList{});
         emit pagina.api.vistosListos(QVariantList{});
         QCoreApplication::processEvents();
 
         QCOMPARE(pagina.raiz->property("esFavorito").toBool(), false);
-        QVERIFY(hayTextoVisible(pagina.raiz.data(), QStringLiteral("☆ Añadir a favoritos")));
+        QVERIFY(hayTextoVisible(pagina.raiz.data(), QStringLiteral("Añadir a favoritos")));
 
         // Favorito: se pinta al instante, se bloquea el botón mientras tanto y
         // la lista real del servidor confirma el estado.
@@ -507,7 +565,7 @@ private slots:
         QCoreApplication::processEvents();
         QCOMPARE(pagina.raiz->property("esFavorito").toBool(), true);
         QVERIFY(habilitado(pagina.raiz.data(), QStringLiteral("botonFavorito")));
-        QVERIFY(hayTextoVisible(pagina.raiz.data(), QStringLiteral("★ Quitar de favoritos")));
+        QVERIFY(hayTextoVisible(pagina.raiz.data(), QStringLiteral("Quitar de favoritos")));
 
         // Quitarlo vuelve a enviar value=false y la lista vacía lo confirma.
         QVERIFY(pulsar(pagina.raiz.data(), QStringLiteral("botonFavorito")));
@@ -585,6 +643,61 @@ private slots:
         QCoreApplication::processEvents();
         QVERIFY(pagina.raiz->property("descargandoClave").toString().isEmpty());
         QVERIFY(habilitado(pagina.raiz.data(), QStringLiteral("botonDescargar_0")));
+
+        // Cada fila tiene un único botón primario «Ver» y la fila entera abre
+        // el episodio (el MouseArea de la fila existe y el botón emite reproducir).
+        QObject *botonVer = hijo(pagina.raiz.data(), QStringLiteral("botonVer_0"));
+        QVERIFY(botonVer != nullptr && botonVer->property("visible").toBool());
+        QObject *filaEpisodio = hijo(pagina.raiz.data(), QStringLiteral("filaEpisodio_0"));
+        QVERIFY(filaEpisodio != nullptr);
+        QSignalSpy espiaReproducir(pagina.raiz.data(), SIGNAL(reproducir(QVariant)));
+        QVERIFY(QMetaObject::invokeMethod(botonVer, "pulsado"));
+        QCoreApplication::processEvents();
+        QCOMPARE(espiaReproducir.count(), 1);
+        QCOMPARE(espiaReproducir.first().first().toMap().value(QStringLiteral("number")).toInt(), 1);
+
+        // Relacionados reales de la saga: la fila aparece sólo con datos y se
+        // ignoran respuestas de otra ficha.
+        QVERIFY(!hayTextoVisible(pagina.raiz.data(), QStringLiteral("Relacionados")));
+        QVariantMap relacionado;
+        relacionado.insert(QStringLiteral("ref"), refMapa(QStringLiteral("fixture"), QStringLiteral("otra-saga")));
+        relacionado.insert(QStringLiteral("title"), QStringLiteral("Otra saga"));
+        relacionado.insert(QStringLiteral("year"), 2020);
+        relacionado.insert(QStringLiteral("kind"), QStringLiteral("tv"));
+        emit pagina.api.relacionadosListos(QStringLiteral("otra"), QStringLiteral("x"), QVariantList{relacionado});
+        QCoreApplication::processEvents();
+        QVERIFY(!hayTextoVisible(pagina.raiz.data(), QStringLiteral("Relacionados")));
+        emit pagina.api.relacionadosListos(QStringLiteral("fixture"), QStringLiteral("aurora-nocturna"),
+                                           QVariantList{relacionado});
+        QCoreApplication::processEvents();
+        QVERIFY(hayTextoVisible(pagina.raiz.data(), QStringLiteral("Relacionados")));
+        QVERIFY(hayTextoVisible(pagina.raiz.data(), QStringLiteral("Otra saga")));
+    }
+
+    void fichaErrorMuestraAvisoYReintento() {
+        Pagina pagina;
+        QString error;
+        QVERIFY2(pagina.cargar(m_temporal.path(), QStringLiteral("Ficha.qml"), &error),
+                 qPrintable(error));
+        pagina.raiz->setProperty("proveedor", QStringLiteral("fixture"));
+        pagina.raiz->setProperty("referencia", QStringLiteral("rota"));
+        QCoreApplication::processEvents();
+        QVERIFY(pagina.raiz->property("cargando").toBool());
+        QVERIFY(contarPorNombre(pagina.raiz.data(), QStringLiteral("esqueletoFicha"), true) >= 11);
+
+        emit pagina.api.error(QStringLiteral("ficha no encontrada"));
+        QCoreApplication::processEvents();
+        QCOMPARE(pagina.raiz->property("cargando").toBool(), false);
+        QCOMPARE(pagina.raiz->property("errorCarga").toString(), QStringLiteral("ficha no encontrada"));
+        QVERIFY(hayTextoVisible(pagina.raiz.data(),
+                                QStringLiteral("No se pudo cargar la ficha: ficha no encontrada")));
+        QCOMPARE(contarPorNombre(pagina.raiz.data(), QStringLiteral("esqueletoFicha"), true), 0);
+        const int antes = pagina.api.vecesFicha;
+        QVERIFY(pulsar(pagina.raiz.data(), QStringLiteral("botonReintentarFicha")));
+        QCOMPARE(pagina.api.vecesFicha, antes + 1);
+        QCOMPARE(pagina.raiz->property("cargando").toBool(), true);
+        QVERIFY(pagina.raiz->property("errorCarga").toString().isEmpty());
+        QVERIFY(contarPorNombre(pagina.raiz.data(), QStringLiteral("esqueletoFicha"), true) >= 11);
     }
 
     void inicioQuitaDelHistorialYEnseniaQuieroVer() {
@@ -602,13 +715,21 @@ private slots:
         item.insert(QStringLiteral("durationS"), 1440);
         item.insert(QStringLiteral("ratio"), 0.2);
         item.insert(QStringLiteral("mode"), QStringLiteral("sub"));
+        // Antes de que llegue el feed se ve el esqueleto de dos filas de cinco.
+        QCOMPARE(contarPorNombre(pagina.raiz.data(), QStringLiteral("esqueletoInicio"), true), 10);
+        emit pagina.api.feedListo(QVariantList{item});
         emit pagina.api.continuarListo(QVariantList{item});
         QCoreApplication::processEvents();
+        QCOMPARE(contarPorNombre(pagina.raiz.data(), QStringLiteral("esqueletoInicio"), true), 0);
 
+        // La tarjeta de continuar enseña progreso y minutos restantes reales, y
+        // el botón de quitar es un icono que no cambia el alto de la tarjeta.
+        QVERIFY(hayTextoVisible(pagina.raiz.data(), QStringLiteral("Ep. 3 · 19 min restantes")));
         QObject *quitar = hijo(pagina.raiz.data(), QStringLiteral("botonQuitarHistorial"));
         QVERIFY2(quitar != nullptr, "la tarjeta de Continuar viendo no trae «Quitar del historial»");
         QVERIFY(visible(quitar));
         QCOMPARE(quitar->property("texto").toString(), QStringLiteral("Quitar del historial"));
+        QCOMPARE(quitar->property("opacity").toReal(), 0.0);
         QVERIFY(QMetaObject::invokeMethod(quitar, "pulsado"));
         QCoreApplication::processEvents();
         QCOMPARE(pagina.api.quitados.size(), 1);

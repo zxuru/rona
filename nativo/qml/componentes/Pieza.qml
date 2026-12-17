@@ -15,9 +15,52 @@ Item {
     readonly property string referencia: (ref && ref.value) ? String(ref.value) : ""
     readonly property int anyo: (item && item.year !== undefined) ? Number(item.year) : 0
     readonly property int episodio: (item && item.episodeNumber !== undefined) ? Number(item.episodeNumber) : 0
+    readonly property bool esContinuar: !!item && (item.episodeRef !== undefined || item.ratio !== undefined)
+    readonly property real progreso: {
+        if (!item) return 0
+        if (item.ratio !== undefined) return Math.max(0, Math.min(1, Number(item.ratio) || 0))
+        if (Number(item.durationS) > 0) {
+            return Math.max(0, Math.min(1, (Number(item.positionS) || 0) / Number(item.durationS)))
+        }
+        return 0
+    }
+    readonly property int minutosRestantes: {
+        if (!item || Number(item.durationS) <= 0) return 0
+        var restante = Math.max(0, Number(item.durationS) - (Number(item.positionS) || 0))
+        return restante > 0 ? Math.max(1, Math.ceil(restante / 60)) : 0
+    }
     readonly property string idPortada: proveedor.length > 0 && referencia.length > 0
         ? portadas.idPara(proveedor, referencia) : ""
     property string portadaSolicitada: ""
+
+    function tipoDe(datos) {
+        if (!datos) return ""
+        var formato = String(datos.format || "")
+        var clase = String(datos.kind || "")
+        if (formato === "movie" || clase === "movie") return Textos.t("tipo.pelicula")
+        if (formato === "series" || clase === "tv") return Textos.t("tipo.serie")
+        if (clase === "ova" || clase === "ona" || clase === "special") {
+            return Textos.t("tipo." + clase)
+        }
+        return ""
+    }
+
+    readonly property string metaLinea: {
+        if (esContinuar) {
+            var resto = minutosRestantes > 0
+                ? Textos.t("inicio.minRestantes", { min: minutosRestantes }) : ""
+            if (episodio > 0) return resto.length > 0 ? "Ep. " + episodio + " · " + resto : "Ep. " + episodio
+            return resto
+        }
+        var partes = []
+        if (anyo > 0) partes.push(String(anyo))
+        var tipo = tipoDe(item)
+        if (tipo.length > 0) partes.push(tipo)
+        if (item && Number(item.episodeCount) > 0) {
+            partes.push(Textos.t("inicio.episodios", { n: Number(item.episodeCount) }))
+        }
+        return partes.join(" · ")
+    }
 
     function solicitarPortada() {
         if (idPortada.length === 0 || portadaSolicitada === idPortada) return
@@ -29,7 +72,7 @@ Item {
     Component.onCompleted: solicitarPortada()
 
     width: ancho
-    height: mostrarQuitar ? 292 : 252
+    height: 252
 
     Rectangle {
         id: portada
@@ -98,7 +141,7 @@ Item {
         }
 
         Rectangle {
-            visible: raiz.episodio > 0
+            visible: raiz.episodio > 0 && !raiz.esContinuar
             anchors.left: parent.left
             anchors.bottom: parent.bottom
             anchors.margins: 10
@@ -117,6 +160,25 @@ Item {
             }
         }
 
+        // Barra de progreso de 4 px en la base de la portada: sale del ratio real
+        // que guarda «continuar viendo».
+        Rectangle {
+            visible: raiz.esContinuar && raiz.progreso > 0
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            height: 4
+            color: Tema.insigniaFondo
+
+            Rectangle {
+                anchors.left: parent.left
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                width: parent.width * raiz.progreso
+                color: Tema.acento
+            }
+        }
+
         MouseArea {
             id: raton
             anchors.fill: parent
@@ -124,6 +186,25 @@ Item {
             cursorShape: Qt.PointingHandCursor
             onClicked: raiz.abierto(raiz.proveedor, raiz.referencia)
         }
+    }
+
+    // Quitar del historial: icono sobre la portada, visible al pasar el ratón o
+    // al enfocarlo con teclado. No cambia el alto ni el ancho de la tarjeta.
+    Boton {
+        id: botonQuitar
+        objectName: "botonQuitarHistorial"
+        variante: "icono"
+        icono: "basura"
+        texto: Textos.t("inicio.quitarHistorial")
+        visible: raiz.mostrarQuitar
+        opacity: visible && (raton.containsMouse || botonQuitar.hovered
+            || botonQuitar.activeFocus) ? 1 : 0
+        anchors.top: parent.top
+        anchors.topMargin: 8
+        anchors.right: parent.right
+        anchors.rightMargin: 8
+        z: 4
+        onPulsado: raiz.quitar()
     }
 
     Text {
@@ -143,22 +224,12 @@ Item {
         anchors.top: portada.bottom
         anchors.topMargin: 27
         width: parent.width
-        text: raiz.proveedor
+        visible: raiz.metaLinea.length > 0
+        text: raiz.metaLinea
         color: Tema.textoDim
-        font.family: Tema.mono
-        font.pixelSize: 10
+        font.family: raiz.esContinuar ? Tema.fuente : Tema.mono
+        font.pixelSize: raiz.esContinuar ? 11 : 10
         elide: Text.ElideRight
         maximumLineCount: 1
-    }
-
-    Boton {
-        objectName: "botonQuitarHistorial"
-        visible: raiz.mostrarQuitar
-        anchors.top: parent.top
-        anchors.topMargin: 252
-        width: parent.width
-        pequeno: true
-        texto: Textos.t("inicio.quitarHistorial")
-        onPulsado: raiz.quitar()
     }
 }
