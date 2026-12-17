@@ -30,9 +30,22 @@ Al cerrar la ventana pide el cierre ordenado del servidor.
 
 - **Inicio**: Continuar viendo, Novedades, Tendencias y Favoritos.
 - **Buscar**: búsqueda incremental por SSE contra todos los proveedores activos.
-- **Ficha**: sinopsis, géneros, estado y lista de episodios.
-- **Reproductor**: `MediaPlayer` + `VideoOutput` de Qt Multimedia, con pausa, barra de avance y
-  registro del visionado (`POST /api/watch` y `PATCH /api/watch/:id` cada 10 s).
+- **Ficha**: portada real, sinopsis, géneros, estado y lista de episodios.
+- **Portadas**: se piden a `/api/cover/:proveedor/:ref` con la cookie de sesión y se
+  guardan en una caché en memoria; las tarjetas muestran sus iniciales mientras
+  tanto o si la portada falla.
+- **Reproductor**: `MediaPlayer` + `VideoOutput` de Qt Multimedia, con selector de
+  fuentes y calidades de la respuesta de `stream/resolve`, cambio de fuente
+  conservando la posición, paso automático a la siguiente fuente si una falla y
+  botón «Reintentar» que vuelve a resolver con `refresh`. También pausa, barra de
+  avance y registro del visionado (`POST /api/watch` y `PATCH /api/watch/:id`
+  cada 10 s).
+- **Subtítulos externos**: selector de pistas VTT/SRT devueltas por
+  `stream/resolve`. El cliente pide el texto al proxy con su cookie, lo analiza y
+  lo pinta sobre el vídeo; las pistas ASS no se ofrecen.
+- **Saltos**: pide `/api/skip-times` tras resolver el id de AniList con
+  `/enrichment` y muestra «Saltar opening/ending/resumen» cuando la reproducción
+  entra en un intervalo.
 - **Ajustes**: proveedores activos y rutas de datos.
 
 ## Variables de entorno útiles
@@ -53,6 +66,8 @@ nativo/
   src/main.cpp             arranque de Qt Quick y contexto QML
   src/servidor.*           lanza el CLI, lee RONA_BOOT y canjea la cookie
   src/api.*                cliente HTTP de la API local
+  src/portadas.*           proveedor `image://portada/...` con caché y cookie
+  src/subtitulos.*         análisis de WebVTT a señales de tiempo
   qml/Main.qml             ventana, navegación y estado
   qml/paginas/             Inicio, Buscar, Ficha, Reproductor, Ajustes
   qml/componentes/         Pieza, Fila, Boton
@@ -60,12 +75,18 @@ nativo/
   pruebas/                 integración contra el servidor Bun real
 ```
 
+La prueba de integración levanta un servidor HTTP local con una portada PNG, un
+VTT, un SRT y una fuente rota; el proxy de subtítulos rechaza destinos loopback
+por su protección SSRF, así que el cuerpo de las pistas se comprueba contra un
+`Api` apuntado a ese servidor local, no a través del servidor real.
+
 ## Decisiones y pendientes
 
 - El proxy HLS añade extensión `.ts`/`.m3u8` a las URIs **sólo** cuando la playlist se pide con
   `?nativo=1`, porque FFmpeg exige extensión en los segmentos. El cliente nativo añade ese
   parámetro a las fuentes `hls`; el navegador (en `main`) sigue recibiendo las rutas sin extensión.
-- Pendiente de esta primera porción: portadas reales en las tarjetas, selector de fuentes y
-  calidades, subtítulos, favoritos/«quiero ver», descargas, gestión de proveedores y ajustes de
-  tema/idioma. El detalle completo y las fases para Windows y Android están en
-  `docs/plan-sin-webview.md`.
+- Pendiente de esta porción: favoritos/«quiero ver», descargas, gestión de
+  proveedores y ajustes de tema/idioma, bandeja e instancia única. El detalle
+  completo y las fases para Windows y Android están en `docs/plan-sin-webview.md`.
+- Los subtítulos ASS que algunos proveedores devuelven no se pintan en el
+  reproductor nativo; solo se ofrecen VTT y SRT (el servidor convierte SRT a VTT).
