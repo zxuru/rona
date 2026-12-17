@@ -64,13 +64,17 @@ private:
     QString urlAbsoluta(const QString &ruta) const;
     QString mensajeDeError(int status, const QByteArray &cuerpo) const;
     void procesarEventosBusqueda(bool final);
+    void pedirPaginaEpisodios(const QString &base, int pagina, int generacion,
+                              QVariantList acumulado);
 
     QNetworkAccessManager m_red;
     QString m_baseUrl;
     QString m_cookie;
     QPointer<QNetworkReply> m_busqueda;
     QByteArray m_bufferBusqueda;
+    QByteArray m_cuerpoBusqueda;
     QHash<QString, QVariantList> m_subtitulos;
     int m_generacionResolucion = 0;
     int m_generacionSaltos = 0;
+    int m_generacionFicha = 0;
 };

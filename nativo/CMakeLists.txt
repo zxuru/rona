@@ -98,5 +98,16 @@ if(RONA_PRUEBAS_NATIVAS)
       Qt6::QuickControls2
     )
     add_test(NAME buscar-nativo COMMAND prueba-buscar)
+
+    qt_add_executable(prueba-api
+      pruebas/api.cpp
+      src/api.cpp
+      src/api.h
+      src/subtitulos.cpp
+      src/subtitulos.h
+    )
+    target_include_directories(prueba-api PRIVATE src)
+    target_link_libraries(prueba-api PRIVATE Qt6::Test Qt6::Network)
+    add_test(NAME api-nativa COMMAND prueba-api)
   endif()
 endif()

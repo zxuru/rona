@@ -84,6 +84,7 @@ void Api::cancelarBusqueda() {
         reply->deleteLater();
     }
     m_bufferBusqueda.clear();
+    m_cuerpoBusqueda.clear();
 }
 
 void Api::buscar(const QString &texto) {
@@ -104,8 +105,12 @@ void Api::buscar(const QString &texto) {
 
     connect(reply, &QNetworkReply::readyRead, this, [this, reply]() {
         if (!reply || m_busqueda != reply) return;
-        m_bufferBusqueda += reply->readAll();
-        procesarEventosBusqueda(false);
+        const QByteArray datos = reply->readAll();
+        m_cuerpoBusqueda += datos;
+        if (reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 200) {
+            m_bufferBusqueda += datos;
+            procesarEventosBusqueda(false);
+        }
     });
 
     connect(reply, &QNetworkReply::finished, this, [this, reply]() {
@@ -115,15 +120,19 @@ void Api::buscar(const QString &texto) {
             return;
         }
 
-        m_bufferBusqueda += reply->readAll();
-        procesarEventosBusqueda(true);
-
+        const QByteArray resto = reply->readAll();
+        m_cuerpoBusqueda += resto;
         const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-        const QByteArray cuerpo = reply->readAll();
+        if (status == 200) {
+            m_bufferBusqueda += resto;
+            procesarEventosBusqueda(true);
+        }
+
+        const QByteArray cuerpo = m_cuerpoBusqueda;
         m_busqueda = nullptr;
         reply->deleteLater();
 
-        if (status != 200 && status != 0) emit error(mensajeDeError(status, cuerpo));
+        if (status != 200) emit error(mensajeDeError(status, cuerpo));
         emit busquedaTerminada();
     });
 }
@@ -160,15 +169,17 @@ void Api::procesarEventosBusqueda(bool final) {
 }
 
 void Api::cargarFicha(const QString &proveedor, const QString &referencia) {
+    const int generacion = ++m_generacionFicha;
     const QString base = QStringLiteral("/api/anime/")
                          + QString::fromUtf8(QUrl::toPercentEncoding(proveedor)) + QLatin1Char('/')
                          + QString::fromUtf8(QUrl::toPercentEncoding(referencia));
 
     QNetworkReply *detalle = m_red.get(peticion(base));
-    connect(detalle, &QNetworkReply::finished, this, [this, detalle]() {
+    connect(detalle, &QNetworkReply::finished, this, [this, detalle, generacion]() {
         const QByteArray cuerpo = detalle->readAll();
         const int status = detalle->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         detalle->deleteLater();
+        if (generacion != m_generacionFicha) return;
 
         if (status != 200) {
             emit error(mensajeDeError(status, cuerpo));
@@ -177,19 +188,40 @@ void Api::cargarFicha(const QString &proveedor, const QString &referencia) {
         emit fichaLista(QJsonDocument::fromJson(cuerpo).object().toVariantMap());
     });
 
-    QNetworkReply *episodios = m_red.get(peticion(base + QStringLiteral("/episodes")));
-    connect(episodios, &QNetworkReply::finished, this, [this, episodios]() {
-        const QByteArray cuerpo = episodios->readAll();
-        const int status = episodios->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-        episodios->deleteLater();
+    pedirPaginaEpisodios(base, 1, generacion, {});
+}
 
-        if (status != 200) {
-            emit error(mensajeDeError(status, cuerpo));
-            return;
-        }
-        const QJsonObject objeto = QJsonDocument::fromJson(cuerpo).object();
-        emit episodiosListos(objeto.value(QStringLiteral("episodes")).toArray().toVariantList());
-    });
+void Api::pedirPaginaEpisodios(const QString &base, int pagina, int generacion,
+                               QVariantList acumulado) {
+    const QString ruta = base + QStringLiteral("/episodes")
+                         + (pagina > 1 ? QStringLiteral("?page=%1").arg(pagina) : QString());
+    QNetworkReply *reply = m_red.get(peticion(ruta));
+    connect(reply, &QNetworkReply::finished, this,
+            [this, reply, base, pagina, generacion, acumulado]() mutable {
+                const QByteArray cuerpo = reply->readAll();
+                const int status =
+                    reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+                reply->deleteLater();
+                if (generacion != m_generacionFicha) return;
+
+                if (status != 200) {
+                    emit error(mensajeDeError(status, cuerpo));
+                    return;
+                }
+
+                const QJsonObject objeto = QJsonDocument::fromJson(cuerpo).object();
+                const QJsonArray episodios =
+                    objeto.value(QStringLiteral("episodes")).toArray();
+                for (const QJsonValue &episodio : episodios) {
+                    acumulado.append(episodio.toVariant());
+                }
+                const bool hayMas = objeto.value(QStringLiteral("hasMore")).toBool();
+                if (hayMas && !episodios.isEmpty()) {
+                    pedirPaginaEpisodios(base, pagina + 1, generacion, acumulado);
+                    return;
+                }
+                emit episodiosListos(acumulado);
+            });
 }
 
 void Api::reproducirEpisodio(const QString &proveedor, const QString &referencia,
