@@ -35,6 +35,7 @@ ApplicationWindow {
         if (!proveedor || !referencia) return
         fichaProveedor = proveedor
         fichaRef = referencia
+        seccionAnterior = seccion
         seccion = "ficha"
         api.cargarFicha(proveedor, referencia)
     }
