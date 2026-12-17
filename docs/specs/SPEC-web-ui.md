@@ -30,15 +30,19 @@ El motor sigue siendo el servidor Bun/TypeScript de `packages/`.
 
 | Pantalla | Qué hace | Qué falta |
 |---|---|---|
-| **Inicio** | Continuar viendo con «Quitar del historial», Novedades, Tendencias, Favoritos y Quiero ver en filas horizontales | El resto de tramos de la antigua web |
-| **Buscar** | Campo con 280 ms de espera y búsqueda incremental por SSE; rejilla de resultados | Ninguno declarado en esta pantalla |
-| **Ficha** | Portada, sinopsis, géneros, estado y lista de episodios; botones Favoritos, «Quiero ver» y «Marcar como visto»; «Visto» o porcentaje por episodio y «Descargar» | Paginar más allá de la primera página; marcar un episodio suelto como visto (la API no tiene esa ruta: se deriva del progreso de reproducción) |
-| **Reproductor** | Selector de fuentes y calidades, cambio de fuente conservando posición, siguiente fuente automática si falla, «Reintentar» con `refresh`, subtítulos VTT/SRT sobre el vídeo, saltos de opening/ending/resumen, pausa, avance y guardado cada 10 s | Pistas ASS; selector de pista de audio; lanzar mpv |
+| **Inicio** | Continuar viendo con barra de progreso, «Ep. N · X min restantes» y «Quitar del historial» como icono al pasar el ratón; «Recomendado para ti» (`/api/recommendations`) y banda de géneros derivada de sus etiquetas reales; Novedades, Tendencias, Favoritos y Quiero ver; esqueleto de 2×5 tarjetas durante la carga y error con «Reintentar»; meta «año · tipo · n.º de episodios» sólo con datos reales | El resto de tramos de la antigua web (destacado, parrilla de emisión, filas de gusto) |
+| **Buscar** | Campo con 280 ms de espera y búsqueda incremental por SSE; rejilla de resultados; 8 tarjetas de esqueleto mientras busca; estados de vacío inicial («¿Qué quieres ver?»), cero resultados con «Borrar búsqueda» y error con «Reintentar»; chip «Filtro +18 activo · Cambiar en Ajustes» cuando `adultContent` está activo (sin cifra inventada: el servidor no informa cuántos ocultó) | Búsqueda dentro de resultados o filtros avanzados |
+| **Ficha** | Portada 190×270, sinopsis, géneros, estado y episodios; botones Favoritos, «Quiero ver» y «Marcar como visto»; «Visto»/porcentaje por episodio; fila completa clicable con un único botón primario «Ver» y «Descargar» como icono secundario; fila «Relacionados» con `/api/anime/:p/:r/related`; esqueleto (portada, 2 barras de título, 3 de sinopsis, 6 filas de 58 px) y error con «Reintentar» | Marcar un episodio suelto como visto (la API no tiene esa ruta: se deriva del progreso); relaciones de AniList (`/anilist-related`) |
+| **Reproductor** | Selector de fuentes/calidades y subtítulos en panel lateral; cambio de fuente conservando posición, siguiente fuente automática si falla y «Reintentar» con `refresh`; subtítulos VTT/SRT con fondo negro al 70 %, 22 px, máximo 2 líneas; saltos opening/ending/resumen; clic en el vídeo pausa/reproduce e icono central de 64 px durante 600 ms; doble clic y `F` alternan pantalla completa; teclado Espacio/K, ←/→ ±10 s (Shift ±30 s), ↑/↓ volumen ±5 %, M silencio, Escape con prioridad panel → pantalla completa → salir; controles inferiores que se ocultan a los 3 s sin ratón mientras reproduce y siempre visibles en pausa/error; «Cargando episodio…», «Almacenando en búfer…» a los 2 s y «La reproducción se detuvo» a los 4 s con «Reintentar»/«Elegir otra fuente»; «Siguiente episodio» al terminar; barra lateral oculta; guardado cada 10 s y parada/guardado al salir por cualquier ruta | Pistas ASS; selector de pista de audio; lanzar mpv; autoavance de episodio y cuenta atrás |
 | **Descargas** | Lista las descargas, crea desde la ficha, pausa, reanuda, quita y enseña carpeta y espacio libre/ocupado; sondea mientras hay trabajo activo | Elegir carpeta, convertir a MP4, borrar completadas en bloque, reproducir el archivo bajado; verificar una bajada completa en local (el motor rechaza loopback) |
 | **Ajustes** | Tema sistema/oscuro/claro, idioma es/en, proveedores con estado y motivo de rechazo, activar/desactivar, orden automático por velocidad o manual, contenido para adultos, aviso de modo restringido y rutas de datos | Presencia de Discord, alta/instalación de plugins o repositorios; `locked` es de sólo lectura porque lo fija el servidor (`RONA_LOCKED`) |
 
-Fuera de esta rama y pendientes: recomendaciones en pantalla, watch party y cast,
-bandeja, instancia única, actualizador, Windows, Android y Android TV.
+La interfaz usa iconos SVG monocromos propios (`nativo/qml/iconos/*.svg`, trazo 1,75 sobre
+lienzo de 24) a través de `Icono.qml` y del proveedor `image://icono`; `Boton.qml` ofrece variantes
+primaria, secundaria e icono (36×36 mínimo), hover, pressed, disabled, anillo de foco de teclado de
+2 px y tooltip con el atajo cuando existe.
+
+Fuera de esta rama y pendientes: watch party y cast, actualizador, Windows, Android y Android TV.
 
 ## Contrato
 
@@ -58,8 +62,12 @@ GET  /api/anime/:providerId/:ref/episodes
                                       todas las páginas de episodios (hasMore)
 GET  /api/anime/:providerId/:ref/watched
                                       episodios vistos y porcentaje del título
+GET  /api/anime/:providerId/:ref/related
+                                      hermanos de saga locales (item de tarjeta)
 GET  /api/anime/:providerId/:ref/enrichment
                                       id de AniList del título, si existe
+GET  /api/recommendations?limit=10    motor de recomendaciones: items con ref, tags y motivo,
+                                      y coldStart
 POST /api/favorites                   { ref, value } -> 204; alterna favorito
 POST /api/plan-to-watch               { ref, value } -> 204; alterna «quiero ver»
 POST /api/watched-titles              { ref, value } -> 204; marca o quita el título como visto
@@ -130,6 +138,20 @@ GET  /api/cover/:providerId/:ref      portada real a través del servidor
 - **Descargas sin simular.** Listar, crear, pausar, reanudar, quitar y espacio se piden a la API
   real; la interfaz no crea estados de descarga locales. El sondeo sólo está activo mientras hay
   filas en cola o bajando.
+- **Carga y error visibles.** `Esqueleto.qml` es un rectángulo de radio 10 y color `Tema.superficie`
+  con pulso de opacidad 0,55→1,0 en 1200 ms; ocupa las mismas medidas que el contenido real. Inicio
+  pinta 2 filas de 5 tarjetas de 158×204, Buscar 8 tarjetas de 158×204 y Ficha portada 190×270, dos
+  barras de título, tres de sinopsis y 6 filas de 58 px. Si la petición falla, el esqueleto se
+  sustituye por un mensaje claro y «Reintentar».
+- **Teclado del reproductor sin robar campos de texto.** Las teclas se atienden en la raíz del
+  reproductor cuando la ventana tiene el foco y el foco activo no es un campo de texto. Escape
+  primero cierra el panel de ajustes del episodio, después sale de pantalla completa y sólo al
+  final vuelve al mismo destino que «Volver» (la ficha de origen o la sección anterior), guardando
+  la posición una sola vez y dejando el `MediaPlayer` detenido.
+- **Paridad acotada a la API real.** Inicio consume `/api/recommendations` y deriva los géneros de
+  las etiquetas de sus piezas; Ficha consume `/api/anime/:p/:r/related`; el reproductor ofrece
+  «Siguiente episodio» con el siguiente elemento real de la lista de episodios cargada. No se
+  construyen rutas que el servidor no exponga (watch party, cast, gusto o parrilla de AniList).
 
 ## Estructura del módulo
 
@@ -142,14 +164,16 @@ nativo/
 │  ├─ api.h/.cpp               cliente HTTP/SSE, ficha, episodios, fuentes, subtítulos, saltos,
 │  │                           ajustes y visionado
 │  ├─ portadas.h/.cpp          QQuickImageProvider con caché en memoria
+│  ├─ iconos.h/.cpp            QQuickImageProvider que tiñe y rasteriza los SVG propios
 │  └─ subtitulos.h/.cpp        análisis de WebVTT y conversión de SRT
 ├─ qml/
 │  ├─ Main.qml                 ventana, barra lateral, pila de pantallas, tema, idioma y avisos
 │  ├─ qmldir                   singletons Tema y Textos
 │  ├─ tema.js                  tokens claros/oscuros reactivos y utilidades de portada, duración y bytes
 │  ├─ textos.js                textos de interfaz en español e inglés
+│  ├─ iconos/                  SVG monocromos propios (23) e iconos.qrc
 │  ├─ paginas/                 Inicio, Buscar, Ficha, Reproductor, Descargas y Ajustes
-│  └─ componentes/             Pieza, Fila y Boton
+│  └─ componentes/             Pieza, Fila, Boton, Icono y Esqueleto
 ├─ pruebas/                    integración contra el servidor Bun real, sondas QML y siembra de caché
 └─ README.md                   requisitos, comandos y límites conocidos
 ```
@@ -188,9 +212,29 @@ nativo/
       restringido. **Medido contra el servidor real en `ajustesSeLeenYSeParcheanContraElContratoReal`
       y `servidorBloqueadoExponeElModoYNoDejaCambiarlo`; tema claro y textos en inglés comprobados
       en captura de la ventana.**
-- [ ] Recomendaciones visibles en Inicio o en otra pantalla nativa. **Pendiente.**
-- [ ] Navegación completa por teclado, nombres accesibles y contraste medido en el cliente nativo.
-      **Pendiente.**
+- [x] Recomendaciones visibles en Inicio. **Medido contra la API real en `inicioTraeFilas`
+      (`/api/recommendations` devuelve ref, título y etiquetas) y en `prueba-inicio`
+      (`recomendacionesYGenerosSalenDeDatosReales`); la captura de Inicio muestra «Recomendado para
+      ti». La banda de géneros se deriva de `tags` reales y se oculta sin etiquetas.**
+- [x] Ficha con relaciones de saga. **Medido en `cargaFichaYEpisodios` (la llamada real a
+      `/api/anime/fixture/aurora-nocturna/related` llega y emite lista) y en `prueba-pantallas`
+      (la fila aparece sólo con datos de la ficha actual).**
+- [x] Reproductor con clic, teclado, Escape por prioridades, pantalla completa, controles que se
+      ocultan, estados de carga/búfer/atasco, subtítulos con fondo y «Siguiente episodio».
+      **Medido en `prueba-reproductor` (`clicYTecladoAlternanPausaConIconoCentral`,
+      `tecladoSaltaYControlaVolumenYSilencio`, `escapeRespetaPrioridadYAlSalirGuardaYDetiene`,
+      `campoDeTextoConservaEspacio`, `cargaBufferYAtascoSeVenYOfrecenSalida`,
+      `siguienteEpisodioApareceAlTerminar`) y en captura offscreen del reproductor.**
+- [x] Esqueletos y estados de error con «Reintentar» en Inicio, Buscar y Ficha. **Medido en
+      `prueba-inicio` (`errorDeCargaCambiaEsqueletoPorAvisoYReintento`), `prueba-buscar`
+      (`estadosVacioSinResultadosErrorYFiltroAdultos`) y `prueba-pantallas`
+      (`fichaErrorMuestraAvisoYReintento`); captura offscreen de Inicio con esqueleto.**
+- [x] Iconos propios teñibles, botones con variantes, hover/pressed/disabled, anillo de foco y
+      tooltips; barra lateral con iconos. **Medido en capturas offscreen y en las pruebas QML que
+      pulsan los botones reales; el contraste de todos los estados no se midió con herramienta.**
+- [ ] Navegación completa por teclado fuera del reproductor, lector de pantalla y contraste medido
+      en todo el cliente. **Pendiente:** el reproductor y el anillo de foco de `Boton` están
+      probados; no se hizo una auditoría de orden de tabulación ni de contraste.**
 - [ ] Compilación y ejecución en Windows y Android. **Pendiente: no hay toolchain aquí.**
 
 ## Boundaries
@@ -225,9 +269,10 @@ nativo/
 
 ## Open Questions
 
-1. ¿La paginación de episodios se resuelve pidiendo todas las páginas al abrir la ficha o con un
-   botón «Cargar más»? Hoy sólo se pide la primera página.
+1. ¿Watch party y cast tendrán pantalla nativa propia o se declaran fuera del cliente Qt?
 2. ¿Los subtítulos ASS se convierten a VTT en el servidor o se descartan definitivamente en el
    cliente?
-3. ¿Qué ajustes entran primero en el cliente nativo: tema e idioma, o gestión de proveedores y
-   prioridad?
+3. ¿Se añade autoavance de episodio con cuenta atrás o «Siguiente episodio» se queda como botón
+   explícito al terminar?
+4. ¿Se incorporan la parrilla de emisión y las filas de gusto de la antigua web cuando sus rutas
+   estén verificadas en el cliente?

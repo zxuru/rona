@@ -6,16 +6,17 @@ de Qt Multimedia.
 
 ## Requisitos (Linux)
 
-- Qt 6.8 o posterior con `Quick`, `QuickControls2`, `Multimedia`, `Network` y `Widgets` (paquetes de
-  desarrollo de tu distribución). `Widgets` sólo se enlaza por `QSystemTrayIcon` y su menú; no hay
-  controles de escritorio ni GTK/WebKit.
+- Qt 6.8 o posterior con `Quick`, `QuickControls2`, `Multimedia`, `Network`, `Widgets` y `Svg`
+  (paquetes de desarrollo de tu distribución). `Widgets` sólo se enlaza por `QSystemTrayIcon` y su
+  menú; `Svg` rasteriza los iconos SVG propios con el color del tema. No hay controles de
+  escritorio ni GTK/WebKit.
 - CMake 3.21+, compilador C++20 y `pkg-config`.
 - Bun (el mismo que usa el servidor) en el `PATH`.
 - Para construir y ejecutar las pruebas: `Qt6Test`.
 - Para empaquetar: `patchelf`, `ldd`, `curl` y `appimagetool` (el script lo descarga y comprueba su
   SHA-256) y, sólo si regeneras iconos, `rsvg-convert`.
 
-En Arch/CachyOS: `sudo pacman -S qt6-declarative qt6-multimedia cmake gcc bun patchelf librsvg`.
+En Arch/CachyOS: `sudo pacman -S qt6-declarative qt6-multimedia qt6-svg cmake gcc bun patchelf librsvg`.
 
 ## Construir y ejecutar
 
@@ -31,15 +32,34 @@ Al cerrar la ventana pide el cierre ordenado del servidor.
 
 ## Qué hace hoy
 
-- **Inicio**: Continuar viendo con «Quitar del historial» en cada tarjeta, Novedades,
-  Tendencias, Favoritos y Quiero ver.
-- **Buscar**: búsqueda incremental por SSE contra todos los proveedores activos.
-- **Ficha**: portada real, sinopsis, géneros, estado, lista de episodios y botones
-  para alternar Favoritos, «Quiero ver» y «Marcar como visto». Cada episodio enseña
-  «Visto» o el porcentaje avanzado que devuelve `/api/anime/:proveedor/:ref/watched`,
-  y tiene «Descargar». No existe una ruta para marcar un episodio suelto como visto:
-  el visto por episodio sale del progreso de reproducción guardado por el servidor;
-  «Marcar como visto» es la marca del título (`POST /api/watched-titles`).
+- **Interfaz**: iconos SVG monocromos propios en `qml/iconos/` (23 archivos, trazo 1,75 sobre
+  lienzo de 24) teñidos con `Tema.texto`/`Tema.textoDim`/`Tema.acento` mediante el proveedor
+  `image://icono` (`src/iconos.*`). `Boton.qml` tiene variantes primaria, secundaria e icono
+  (mínimo 36×36), hover, pressed, disabled, anillo de foco de teclado de 2 px y tooltip con el
+  atajo cuando existe. La barra lateral (Inicio, Buscar, Descargas, Ajustes), la barra superior del
+  reproductor y las acciones principales llevan icono; el resto son botones de texto.
+- **Inicio**: Continuar viendo con barra de progreso de 4 px, «Ep. N · X min restantes» y
+  «Quitar del historial» como icono sobre la portada (visible al pasar el ratón o enfocar, sin
+  mover la tarjeta); «Recomendado para ti» con `GET /api/recommendations?limit=10`; banda de
+  géneros derivada de las etiquetas reales de esas recomendaciones; Novedades, Tendencias,
+  Favoritos y Quiero ver. Bajo cada portada va «año · tipo · n.º de episodios» sólo si el dato
+  real existe (nunca el identificador del proveedor). Mientras carga muestra 2 filas de 5
+  tarjetas de esqueleto de 158×204; si falla, mensaje y «Reintentar».
+- **Buscar**: búsqueda incremental por SSE contra todos los proveedores activos. Mientras busca
+  pinta 8 tarjetas de esqueleto; estados de vacío inicial («¿Qué quieres ver?» + ayuda), cero
+  resultados («Nada para “consulta”» + «Borrar búsqueda») y error con «Reintentar». Con
+  `adultContent` activo enseña bajo el contador el chip «Filtro +18 activo · Cambiar en Ajustes»
+  (el servidor no informa de cuántos títulos ocultó y no se inventa la cifra).
+- **Ficha**: portada real, sinopsis, géneros, estado, relacionados de saga con
+  `GET /api/anime/:proveedor/:ref/related` (la fila se oculta si la lista viene vacía) y lista de
+  episodios. Cada fila entera es clicable y tiene un único botón primario «Ver»; «Descargar» es un
+  icono secundario visible al pasar el ratón o enfocarlo, sin cambiar el ancho de la fila. Botones
+  para alternar Favoritos, «Quiero ver» y «Marcar como visto». Cada episodio enseña «Visto» o el
+  porcentaje avanzado que devuelve `/api/anime/:proveedor/:ref/watched`. Mientras carga muestra
+  esqueleto (portada 190×270, dos barras de título, tres de sinopsis y 6 filas de 58 px); si falla,
+  mensaje y «Reintentar». No existe una ruta para marcar un episodio suelto como visto: el visto
+  por episodio sale del progreso de reproducción guardado por el servidor; «Marcar como visto» es
+  la marca del título (`POST /api/watched-titles`).
 - **Portadas**: se piden a `/api/cover/:proveedor/:ref` con la cookie de sesión y se
   guardan en una caché en memoria; las tarjetas muestran sus iniciales mientras
   tanto o si la portada falla.
@@ -49,15 +69,27 @@ Al cerrar la ventana pide el cierre ordenado del servidor.
   muestra la carpeta, el espacio libre, el total y lo ocupado por descargas
   completas (`GET /api/downloads/space`). Refresca mientras hay algo en cola o
   bajando y se para cuando todo está quieto.
-- **Reproductor**: `MediaPlayer` + `VideoOutput` de Qt Multimedia, con selector de
-  fuentes y calidades de la respuesta de `stream/resolve`, cambio de fuente
-  conservando la posición, paso automático a la siguiente fuente si una falla y
-  botón «Reintentar» que vuelve a resolver con `refresh`. También pausa, barra de
-  avance y registro del visionado (`POST /api/watch` y `PATCH /api/watch/:id`
-  cada 10 s).
-- **Subtítulos externos**: selector de pistas VTT/SRT devueltas por
-  `stream/resolve`. El cliente pide el texto al proxy con su cookie, lo analiza y
-  lo pinta sobre el vídeo; las pistas ASS no se ofrecen.
+- **Reproductor**: `MediaPlayer` + `VideoOutput` de Qt Multimedia, con barra lateral oculta para
+  usar todo el ancho y «← Volver» en la barra superior. Clic sobre el vídeo pausa/reproduce (con
+  icono central de 64 px durante 600 ms), doble clic y `F` alternan pantalla completa. Teclado con
+  foco en la ventana y sin robar teclas a campos de texto: Espacio/K pausa, ←/→ ±10 s (Shift ±30 s),
+  ↑/↓ volumen ±5 %, M silencio, F pantalla completa y Escape con prioridad: cierra el panel de
+  ajustes del episodio, luego sale de pantalla completa y por último sale al mismo destino que
+  «Volver» (la ficha de origen o la sección anterior), guardando posición y deteniendo el
+  `MediaPlayer`. Controles inferiores con play/pausa, ±10 s, volumen con silencio, fuente,
+  subtítulos, pantalla completa, tiempo actual/restante y barra de progreso; se ocultan a los 3 s
+  sin movimiento del ratón mientras reproduce y siguen visibles en pausa, error o atasco. El panel
+  lateral elige fuente/calidad y subtítulos VTT/SRT; el cambio de fuente conserva la posición, una
+  fuente rota pasa a la siguiente y «Reintentar» vuelve a resolver con `refresh`. Estados visibles:
+  «Cargando episodio…» con spinner y Pausa desactivado al abrir, «Almacenando en búfer…» si la
+  posición no avanza más de 2 s reproduciendo y «La reproducción se detuvo» a los 4 s con
+  «Reintentar» y «Elegir otra fuente». Al terminar ofrece «Siguiente episodio» con el siguiente
+  elemento real de la lista cargada (sin autoavance). Registra el visionado con `POST /api/watch`
+  y `PATCH /api/watch/:id` cada 10 s.
+- **Subtítulos externos**: selector de pistas VTT/SRT devueltas por `stream/resolve` dentro del
+  panel de ajustes del episodio. El cliente pide el texto al proxy con su cookie, lo analiza y lo
+  pinta sobre el vídeo con máximo 2 líneas, 22 px, fondo negro al 70 %, radio 4, relleno de 12 px y
+  anclado 28 px sobre la barra de controles; las pistas ASS no se ofrecen.
 - **Saltos**: pide `/api/skip-times` tras resolver el id de AniList con
   `/enrichment` y muestra «Saltar opening/ending/resumen» cuando la reproducción
   entra en un intervalo.
@@ -129,10 +161,12 @@ nativo/
   src/servidor.*           lanza el servidor empaquetado o el CLI con Bun y canjea la cookie
   src/api.*                cliente HTTP de la API local
   src/portadas.*           proveedor `image://portada/...` con caché y cookie
+  src/iconos.*             proveedor `image://icono/...` que tiñe y rasteriza los SVG propios
   src/subtitulos.*         análisis de WebVTT a señales de tiempo
   qml/Main.qml             ventana, navegación, cierre a bandeja y enlaces
   qml/paginas/             Inicio, Buscar, Ficha, Reproductor, Descargas, Ajustes
-  qml/componentes/         Pieza, Fila, Boton
+  qml/componentes/         Pieza, Fila, Boton, Icono, Esqueleto
+  qml/iconos/              SVG monocromos propios y su iconos.qrc
   qml/qmldir               singletons Tema y Textos
   qml/tema.js              tokens claros/oscuros reactivos y utilidades visuales
   qml/textos.js            textos de la interfaz en español e inglés
@@ -159,9 +193,16 @@ por su protección SSRF, así que el cuerpo de las pistas se comprueba contra un
   la fila acaba en `failed` con «destino no permitido: loopback». Por eso no se pudo
   verificar en local una pausa a mitad de bajada ni una descarga completada con
   bytes reales; queda pendiente probarlo con una fuente pública alcanzable.
-- Pendiente de esta porción: presencia de Discord, alta/instalación de plugins y
-  repositorios, actualizador nativo, watch party y cast. El detalle completo y las
-  fases para Windows y Android están en `docs/plan-sin-webview.md`.
+- Paridad con la antigua web acotada a la API viva: Inicio con «Recomendado para ti» y banda de
+  géneros, Ficha con relacionados de saga y reproductor con «Siguiente episodio». Quedan fuera
+  watch party y cast, la parrilla de emisión, las filas de gusto y la presencia de Discord, además
+  del alta/instalación de plugins o repositorios y el actualizador nativo. El detalle completo y
+  las fases para Windows y Android están en `docs/plan-sin-webview.md`.
+- El aviso único de «RoNa sigue en segundo plano» al ocultar la ventana a la bandeja se pide con
+  `QSystemTrayIcon::showMessage`; si el escritorio no admite mensajes del icono, no se pinta, pero
+  el estado «ya avisado» sí queda marcado. Los clics del menú de bandeja siguen sin automatizarse.
+- La navegación completa con Tab fuera del reproductor y el contraste de todos los estados no se
+  auditaron; el foco visible de `Boton` y las teclas del reproductor sí se probaron.
 - El AppImage es Linux x86_64 y se probó en CachyOS/Arch con la sesión Wayland/niri:
   arranca con su servidor Bun y Qt empaquetados, busca con `--query`, carga los QML y
   cierra sin bandeja con código 0. No se probó en una máquina sin Qt ni en otra
