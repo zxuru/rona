@@ -116,7 +116,7 @@ ApplicationWindow {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.margins: 18
-                text: "v0.15.2  ·  Qt 6"
+                text: "v" + versionAplicacion + "  ·  Qt 6"
                 color: Tema.textoDim
                 font.family: Tema.mono
                 font.pixelSize: 10

@@ -4,8 +4,8 @@
  *
  * La raíz manda. `sync` copia su versión a los paquetes de `packages/`, `check`
  * falla si alguno se desvió, `set` cambia la raíz y sincroniza, y `current` la
- * imprime. El cliente nativo (`nativo/CMakeLists.txt`) lleva su propia versión y
- * no entra en esta sincronización automática.
+ * imprime. El cliente nativo (`nativo/CMakeLists.txt`) lee la versión de este
+ * mismo `package.json` al configurar CMake y no guarda una copia propia.
  *
  * Uso:
  *   bun run version:check [vX.Y.Z]

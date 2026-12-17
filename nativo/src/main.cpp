@@ -18,7 +18,7 @@ int main(int argc, char **argv) {
     QGuiApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("RoNa"));
     app.setOrganizationName(QStringLiteral("RoNa"));
-    app.setApplicationVersion(QStringLiteral("0.15.2"));
+    app.setApplicationVersion(QStringLiteral(RONA_VERSION));
 
     // Controles básicos con la paleta propia: no dependen de WebView ni de un tema externo.
     QQuickStyle::setStyle(QStringLiteral("Basic"));
@@ -41,6 +41,8 @@ int main(int argc, char **argv) {
     motor.rootContext()->setContextProperty(QStringLiteral("servidor"), &servidor);
     motor.rootContext()->setContextProperty(QStringLiteral("api"), &api);
     motor.rootContext()->setContextProperty(QStringLiteral("portadas"), portadas);
+    motor.rootContext()->setContextProperty(QStringLiteral("versionAplicacion"),
+                                            app.applicationVersion());
     // Recorridos de desarrollo: RONA_GUION=ficha|buscar|ajustes|reproducir.
     motor.rootContext()->setContextProperty(QStringLiteral("guion"), qEnvironmentVariable("RONA_GUION"));
 

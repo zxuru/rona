@@ -12,6 +12,7 @@ import {
   withVersion,
   writeVersion,
 } from './version'
+import { ROOT } from './workspaces'
 
 function memoria(): { io: VersionIO; lineas: string[]; errores: string[] } {
   const lineas: string[] = []
@@ -87,5 +88,23 @@ describe('writeVersion y main', () => {
     expect(await main(['otro'], malo.io)).toBe(2)
     expect(malo.errores[0]).toContain('uso:')
     await expect(main(['set', 'no-es-semver'], memoria().io)).rejects.toThrow('semver')
+  })
+
+  test('el cliente nativo toma la versión de package.json sin duplicarla', async () => {
+    const paquete = JSON.parse(await Bun.file(join(ROOT, 'package.json')).text()) as {
+      version: string
+    }
+    const cmake = await Bun.file(join(ROOT, 'nativo/CMakeLists.txt')).text()
+    const main = await Bun.file(join(ROOT, 'nativo/src/main.cpp')).text()
+    const qml = await Bun.file(join(ROOT, 'nativo/qml/Main.qml')).text()
+
+    expect(cmake).toContain('../package.json')
+    expect(cmake).toContain('CMAKE_CONFIGURE_DEPENDS')
+    expect(cmake).toContain('RONA_VERSION="${RONA_VERSION}"')
+    expect(main).toContain('QStringLiteral(RONA_VERSION)')
+    expect(main).toContain('versionAplicacion')
+    expect(main).not.toContain(`"${paquete.version}"`)
+    expect(qml).toContain('versionAplicacion')
+    expect(qml).not.toContain(`v${paquete.version}`)
   })
 })

@@ -1,6 +1,17 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(rona-nativa VERSION 0.15.2 LANGUAGES CXX)
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/../package.json" RONA_PACKAGE_JSON)
+string(REGEX MATCH "\"version\"[ \t\r\n]*:[ \t\r\n]*\"([^\"]+)\"" RONA_VERSION_COINCIDE
+       "${RONA_PACKAGE_JSON}")
+set(RONA_VERSION "${CMAKE_MATCH_1}")
+if(NOT RONA_VERSION MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+")
+  message(FATAL_ERROR "package.json no declara una versión semver válida: '${RONA_VERSION}'")
+endif()
+string(REGEX MATCH "^[0-9]+\\.[0-9]+\\.[0-9]+" RONA_VERSION_NUMERICA "${RONA_VERSION}")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+             "${CMAKE_CURRENT_SOURCE_DIR}/../package.json")
+
+project(rona-nativa VERSION ${RONA_VERSION_NUMERICA} LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -24,6 +35,7 @@ qt_add_executable(rona-nativa
 
 target_compile_definitions(rona-nativa PRIVATE
   RONA_RAIZ="${CMAKE_CURRENT_SOURCE_DIR}/.."
+  RONA_VERSION="${RONA_VERSION}"
 )
 
 qt_add_resources(rona-nativa "qml"
