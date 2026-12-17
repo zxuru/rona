@@ -72,5 +72,18 @@ if(RONA_PRUEBAS_NATIVAS)
     )
     target_link_libraries(prueba-integracion PRIVATE Qt6::Test Qt6::Network Qt6::Quick)
     add_test(NAME integracion-nativa COMMAND prueba-integracion)
+
+    qt_add_executable(prueba-reproductor
+      pruebas/reproductor.cpp
+    )
+    target_compile_definitions(prueba-reproductor PRIVATE
+      RONA_RAIZ="${CMAKE_CURRENT_SOURCE_DIR}/.."
+    )
+    target_link_libraries(prueba-reproductor PRIVATE
+      Qt6::Test
+      Qt6::Quick
+      Qt6::QuickControls2
+    )
+    add_test(NAME reproductor-nativo COMMAND prueba-reproductor)
   endif()
 endif()

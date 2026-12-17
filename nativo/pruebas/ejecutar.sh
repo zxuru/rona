@@ -95,3 +95,4 @@ export RONA_ANILIST_OFFLINE=1
 export RONA_ANISKIP_OFFLINE=1
 
 "$RAIZ/nativo/build/prueba-integracion" "$@"
+QT_QPA_PLATFORM=offscreen "$RAIZ/nativo/build/prueba-reproductor" "$@"
