@@ -17,6 +17,7 @@
 #include <QQuickItem>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
@@ -24,6 +25,8 @@
 #include <QVariantList>
 #include <QVariantMap>
 #include <cmath>
+
+#include "iconos.h"
 
 namespace {
 
@@ -79,7 +82,8 @@ public:
         StoppedState = 0,
         PlayingState = 1,
         PausedState = 2,
-        LoadedMedia = 7
+        LoadedMedia = 7,
+        EndOfMedia = 8
     };
     Q_ENUM(Estado)
 
@@ -119,9 +123,15 @@ public:
     }
 
     Q_INVOKABLE void pause() {
-        if (m_playbackState == 0) return;
-        m_playbackState = 0;
+        if (m_playbackState != PlayingState) return;
+        m_playbackState = PausedState;
         emit playbackStateChanged();
+    }
+
+    Q_INVOKABLE void setMediaStatus(int estado) {
+        if (m_mediaStatus == estado) return;
+        m_mediaStatus = estado;
+        emit mediaStatusChanged();
     }
 
     Q_INVOKABLE void setPosition(qint64 valor) {
@@ -160,6 +170,7 @@ public:
 
     QList<Llamada> llamadas;
     int inicios = 0;
+    int resoluciones = 0;
 
     Q_INVOKABLE void iniciarWatch(const QVariantMap &, const QVariantMap &, const QString &, double) {
         inicios++;
@@ -171,7 +182,7 @@ public:
     Q_INVOKABLE void cargarSubtitulo(const QString &) {}
     Q_INVOKABLE void cargarSaltos(const QString &, const QString &, int, double) {}
     Q_INVOKABLE void reproducirEpisodio(const QString &, const QString &, const QString &,
-                                        const QString &, bool) {}
+                                        const QString &, bool) { resoluciones++; }
 
 signals:
     void watchIniciado(qint64 id);
@@ -244,6 +255,68 @@ bool escribirTonoWav(const QString &ruta) {
     return archivo.write(datos) == datos.size();
 }
 
+void recorrer(QObject *objeto, QList<QObject *> *salida) {
+    if (objeto == nullptr || salida->contains(objeto)) return;
+    salida->append(objeto);
+    for (QObject *hijo : objeto->children()) recorrer(hijo, salida);
+    if (auto *item = qobject_cast<QQuickItem *>(objeto)) {
+        for (QQuickItem *hijo : item->childItems()) recorrer(hijo, salida);
+    }
+}
+
+QObject *hijo(QObject *raiz, const QString &nombre) {
+    QList<QObject *> todos;
+    recorrer(raiz, &todos);
+    for (QObject *objeto : todos) {
+        if (objeto->objectName() == nombre) return objeto;
+    }
+    return nullptr;
+}
+
+struct EntornoReproductor {
+    QQmlEngine motor;
+    ApiFalsa api;
+    QScopedPointer<QQmlComponent> componente;
+    QScopedPointer<QObject> raiz;
+    QQuickWindow ventana;
+    QQuickItem *item = nullptr;
+    MediaPlayerFalso *reproductor = nullptr;
+    AudioOutputFalso *audio = nullptr;
+
+    bool iniciar(const QString &rutaQml, const QString &iconos) {
+        motor.addImageProvider(QStringLiteral("icono"), new IconoProvider(iconos));
+        motor.rootContext()->setContextProperty(QStringLiteral("api"), &api);
+        componente.reset(new QQmlComponent(&motor, QUrl::fromLocalFile(rutaQml)));
+        if (componente->isError()) {
+            qWarning() << componente->errorString();
+            return false;
+        }
+        raiz.reset(componente->create());
+        if (!raiz) return false;
+        item = qobject_cast<QQuickItem *>(raiz.data());
+        if (!item) return false;
+        ventana.resize(960, 540);
+        item->setParentItem(ventana.contentItem());
+        item->setWidth(960);
+        item->setHeight(540);
+        ventana.show();
+        if (!QTest::qWaitForWindowExposed(&ventana)) return false;
+        item->forceActiveFocus();
+        reproductor = raiz->findChild<MediaPlayerFalso *>();
+        audio = raiz->findChild<AudioOutputFalso *>();
+        return reproductor != nullptr && audio != nullptr;
+    }
+
+    void prepararSesion() {
+        raiz->setProperty("watchId", 7.0);
+        raiz->setProperty("sesionIniciada", true);
+        raiz->setProperty("cargandoEpisodio", false);
+        reproductor->setPosition(42500);
+        item->forceActiveFocus();
+        QCoreApplication::processEvents();
+    }
+};
+
 }  // namespace
 
 class ReproductorNativo : public QObject {
@@ -259,6 +332,7 @@ private slots:
         QVERIFY(m_temporal.isValid());
         const QDir origen(QStringLiteral(RONA_RAIZ "/nativo/qml"));
         const QDir destino(m_temporal.path());
+        QVERIFY(copiarArbol(origen.absolutePath(), m_temporal.path()));
         QVERIFY(destino.mkpath(QStringLiteral("paginas")));
         // Las pantallas importan el directorio padre: Tema y Textos son singletons
         // declarados en su qmldir, así que la copia temporal también los necesita.
@@ -300,6 +374,8 @@ private slots:
     void volverGuardaLaPosicionRealUnaSolaVezYDespuesDetiene() {
         QQmlEngine motor;
         ApiFalsa api;
+        motor.addImageProvider(QStringLiteral("icono"),
+            new IconoProvider(QDir(m_temporal.path()).filePath(QStringLiteral("iconos"))));
         motor.rootContext()->setContextProperty(QStringLiteral("api"), &api);
 
         QQmlComponent componente(&motor, QUrl::fromLocalFile(m_rutaQml));
@@ -336,6 +412,8 @@ private slots:
     void salirAntesDeQueLlegueElWatchCierraLaSesionSinDejarlaHuerfana() {
         QQmlEngine motor;
         ApiFalsa api;
+        motor.addImageProvider(QStringLiteral("icono"),
+            new IconoProvider(QDir(m_temporal.path()).filePath(QStringLiteral("iconos"))));
         motor.rootContext()->setContextProperty(QStringLiteral("api"), &api);
 
         QQmlComponent componente(&motor, QUrl::fromLocalFile(m_rutaQml));
@@ -377,6 +455,8 @@ private slots:
     void ocultarVentanaConMediaPlayerRealDetieneYGuardaUnaSolaVez() {
         QQmlEngine motor;
         ApiFalsa api;
+        motor.addImageProvider(QStringLiteral("icono"),
+            new IconoProvider(QDir(m_temporal.path()).filePath(QStringLiteral("iconos"))));
         motor.rootContext()->setContextProperty(QStringLiteral("api"), &api);
 
         QQmlComponent componente(&motor, QUrl::fromLocalFile(m_rutaQmlReal));
@@ -440,6 +520,240 @@ private slots:
         QCoreApplication::processEvents();
         QCOMPARE(reproductor->playbackState(), QMediaPlayer::StoppedState);
         QCOMPARE(api.llamadas.size(), 1);
+    }
+
+    void clicYTecladoAlternanPausaConIconoCentral() {
+        EntornoReproductor e;
+        QVERIFY(e.iniciar(m_rutaQml, QDir(m_temporal.path()).filePath(QStringLiteral("iconos"))));
+        e.prepararSesion();
+        QSignalSpy volver(e.raiz.data(), SIGNAL(volver()));
+        QCOMPARE(e.reproductor->playbackState(), int(MediaPlayerFalso::PlayingState));
+
+        // Clic sobre el vídeo: pausa (el clic simple espera 220 ms para no
+        // confundirse con el doble clic de pantalla completa).
+        QTest::mouseClick(&e.ventana, Qt::LeftButton, Qt::NoModifier, QPoint(480, 270));
+        QTest::qWait(300);
+        QCoreApplication::processEvents();
+        QCOMPARE(e.reproductor->playbackState(), int(MediaPlayerFalso::PausedState));
+        QCOMPARE(e.raiz->property("iconoCentral").toString(), QStringLiteral("play"));
+        QVERIFY(e.raiz->property("iconoCentralVisible").toBool());
+        QObject *iconoCentral = hijo(e.raiz.data(), QStringLiteral("iconoCentral"));
+        QVERIFY(iconoCentral != nullptr);
+        QCOMPARE(iconoCentral->property("tamano").toInt(), 64);
+        QTest::qWait(750);
+        QVERIFY(!e.raiz->property("iconoCentralVisible").toBool());
+
+        // Espacio reanuda; K pausa y vuelve a reproducir.
+        QTest::keyClick(&e.ventana, Qt::Key_Space);
+        QCoreApplication::processEvents();
+        QCOMPARE(e.reproductor->playbackState(), int(MediaPlayerFalso::PlayingState));
+        QCOMPARE(e.raiz->property("iconoCentral").toString(), QStringLiteral("pausa"));
+        QTest::keyClick(&e.ventana, Qt::Key_K);
+        QCoreApplication::processEvents();
+        QCOMPARE(e.reproductor->playbackState(), int(MediaPlayerFalso::PausedState));
+        QTest::keyClick(&e.ventana, Qt::Key_K);
+        QCoreApplication::processEvents();
+        QCOMPARE(e.reproductor->playbackState(), int(MediaPlayerFalso::PlayingState));
+
+        // Doble clic: pantalla completa sin alternar la reproducción.
+        QTest::mouseDClick(&e.ventana, Qt::LeftButton, Qt::NoModifier, QPoint(480, 270));
+        QCoreApplication::processEvents();
+        QVERIFY(e.raiz->property("pantallaCompleta").toBool());
+        QTest::qWait(300);
+        QCOMPARE(e.reproductor->playbackState(), int(MediaPlayerFalso::PlayingState));
+        QTest::keyClick(&e.ventana, Qt::Key_F);
+        QCoreApplication::processEvents();
+        QVERIFY(!e.raiz->property("pantallaCompleta").toBool());
+        QCOMPARE(volver.count(), 0);
+    }
+
+    void tecladoSaltaYControlaVolumenYSilencio() {
+        EntornoReproductor e;
+        QVERIFY(e.iniciar(m_rutaQml, QDir(m_temporal.path()).filePath(QStringLiteral("iconos"))));
+        e.prepararSesion();
+
+        QTest::keyClick(&e.ventana, Qt::Key_Right);
+        QCOMPARE(e.reproductor->position(), qint64(52500));
+        QTest::keyClick(&e.ventana, Qt::Key_Right, Qt::ShiftModifier);
+        QCOMPARE(e.reproductor->position(), qint64(82500));
+        QTest::keyClick(&e.ventana, Qt::Key_Left);
+        QCOMPARE(e.reproductor->position(), qint64(72500));
+        QTest::keyClick(&e.ventana, Qt::Key_Left, Qt::ShiftModifier);
+        QCOMPARE(e.reproductor->position(), qint64(42500));
+        e.reproductor->setPosition(5000);
+        QTest::keyClick(&e.ventana, Qt::Key_Left);
+        QCOMPARE(e.reproductor->position(), qint64(0));
+
+        QVERIFY(qAbs(e.audio->volume() - 0.9) < 0.0001);
+        QTest::keyClick(&e.ventana, Qt::Key_M);
+        QCoreApplication::processEvents();
+        QVERIFY(e.raiz->property("silenciado").toBool());
+        QCOMPARE(e.audio->volume(), 0.0);
+        QTest::keyClick(&e.ventana, Qt::Key_M);
+        QCoreApplication::processEvents();
+        QVERIFY(!e.raiz->property("silenciado").toBool());
+        QVERIFY(qAbs(e.audio->volume() - 0.9) < 0.0001);
+        QTest::keyClick(&e.ventana, Qt::Key_Up);
+        QCoreApplication::processEvents();
+        QVERIFY(qAbs(e.audio->volume() - 0.95) < 0.0001);
+        QTest::keyClick(&e.ventana, Qt::Key_Down);
+        QTest::keyClick(&e.ventana, Qt::Key_Down);
+        QCoreApplication::processEvents();
+        QVERIFY(qAbs(e.audio->volume() - 0.85) < 0.0001);
+    }
+
+    void escapeRespetaPrioridadYAlSalirGuardaYDetiene() {
+        EntornoReproductor e;
+        QVERIFY(e.iniciar(m_rutaQml, QDir(m_temporal.path()).filePath(QStringLiteral("iconos"))));
+        e.prepararSesion();
+        QSignalSpy volver(e.raiz.data(), SIGNAL(volver()));
+
+        // 1) Panel abierto: Escape sólo cierra el panel.
+        QVERIFY(e.raiz->setProperty("panelAbierto", true));
+        QCoreApplication::processEvents();
+        QTest::keyClick(&e.ventana, Qt::Key_Escape);
+        QCoreApplication::processEvents();
+        QVERIFY(!e.raiz->property("panelAbierto").toBool());
+        QCOMPARE(volver.count(), 0);
+        QCOMPARE(e.reproductor->playbackState(), int(MediaPlayerFalso::PlayingState));
+
+        // 2) Pantalla completa: Escape sale de pantalla completa pero sigue en el reproductor.
+        QTest::keyClick(&e.ventana, Qt::Key_F);
+        QCoreApplication::processEvents();
+        const bool offscreenSoportaPantallaCompleta = e.raiz->property("pantallaCompleta").toBool();
+        QVERIFY2(offscreenSoportaPantallaCompleta, "offscreen no soporta pantalla completa");
+        if (offscreenSoportaPantallaCompleta) {
+            QVERIFY(e.ventana.visibility() == QWindow::FullScreen);
+            QTest::keyClick(&e.ventana, Qt::Key_Escape);
+            QCoreApplication::processEvents();
+            QVERIFY(!e.raiz->property("pantallaCompleta").toBool());
+            QCOMPARE(volver.count(), 0);
+            QCOMPARE(e.reproductor->playbackState(), int(MediaPlayerFalso::PlayingState));
+
+            // Con panel y pantalla completa a la vez: primero panel, luego pantalla completa.
+            QTest::keyClick(&e.ventana, Qt::Key_F);
+            QCoreApplication::processEvents();
+            QVERIFY(e.raiz->setProperty("panelAbierto", true));
+            QCoreApplication::processEvents();
+            QTest::keyClick(&e.ventana, Qt::Key_Escape);
+            QCoreApplication::processEvents();
+            QVERIFY(!e.raiz->property("panelAbierto").toBool());
+            QVERIFY(e.raiz->property("pantallaCompleta").toBool());
+            QCOMPARE(volver.count(), 0);
+            QTest::keyClick(&e.ventana, Qt::Key_Escape);
+            QCoreApplication::processEvents();
+            QVERIFY(!e.raiz->property("pantallaCompleta").toBool());
+            QCOMPARE(volver.count(), 0);
+        }
+
+        // 3) Sin panel ni pantalla completa: Escape sale como «Volver»: guarda
+        // la posición real una sola vez, deja el audio detenido y vuelve.
+        QTest::keyClick(&e.ventana, Qt::Key_Escape);
+        QCoreApplication::processEvents();
+        QCOMPARE(volver.count(), 1);
+        QCOMPARE(e.reproductor->playbackState(), int(MediaPlayerFalso::StoppedState));
+        QCOMPARE(e.raiz->property("watchId").toDouble(), 0.0);
+        QCOMPARE(e.raiz->property("sesionIniciada").toBool(), false);
+        QCOMPARE(e.api.llamadas.size(), 1);
+        QCOMPARE(e.api.llamadas.first().id, qint64(7));
+        QCOMPARE(e.api.llamadas.first().posicion, 42.5);
+        QCOMPARE(e.api.llamadas.first().duracion, 1440.0);
+    }
+
+    void campoDeTextoConservaEspacio() {
+        EntornoReproductor e;
+        QVERIFY(e.iniciar(m_rutaQml, QDir(m_temporal.path()).filePath(QStringLiteral("iconos"))));
+        e.prepararSesion();
+
+        QQmlComponent componente(&e.motor);
+        componente.setData("import QtQuick\nTextInput { width: 120; height: 30 }", QUrl());
+        QVERIFY2(!componente.isError(), qPrintable(componente.errorString()));
+        QScopedPointer<QObject> campo(componente.create());
+        auto *itemCampo = qobject_cast<QQuickItem *>(campo.data());
+        QVERIFY(itemCampo != nullptr);
+        itemCampo->setParentItem(e.ventana.contentItem());
+        itemCampo->forceActiveFocus();
+        QCoreApplication::processEvents();
+
+        QTest::keyClick(&e.ventana, Qt::Key_Space);
+        QCoreApplication::processEvents();
+        QCOMPARE(e.reproductor->playbackState(), int(MediaPlayerFalso::PlayingState));
+    }
+
+    void cargaBufferYAtascoSeVenYOfrecenSalida() {
+        EntornoReproductor e;
+        QVERIFY(e.iniciar(m_rutaQml, QDir(m_temporal.path()).filePath(QStringLiteral("iconos"))));
+        e.reproductor->setPosition(0);
+        e.raiz->setProperty("watchId", 7.0);
+        e.raiz->setProperty("sesionIniciada", true);
+        e.raiz->setProperty("titulo", QStringLiteral("Serie"));
+        QVariantMap anime{{QStringLiteral("providerId"), QStringLiteral("fake")},
+                          {QStringLiteral("value"), QStringLiteral("serie")}};
+        QVariantMap episodio{{QStringLiteral("providerId"), QStringLiteral("fake")},
+                             {QStringLiteral("value"), QStringLiteral("serie#1")}};
+        e.raiz->setProperty("animeRef", anime);
+        e.raiz->setProperty("episodeRef", episodio);
+        QVariantList fuentes;
+        fuentes.append(QVariantMap{{QStringLiteral("url"), QStringLiteral("file:///no-existe.mp4")},
+                                   {QStringLiteral("kind"), QStringLiteral("file")},
+                                   {QStringLiteral("quality"), QStringLiteral("")},
+                                   {QStringLiteral("subtitles"), QVariantList{}}});
+        e.raiz->setProperty("fuentes", fuentes);
+        QCoreApplication::processEvents();
+
+        QVERIFY(e.raiz->property("cargandoEpisodio").toBool());
+        QObject *play = hijo(e.raiz.data(), QStringLiteral("botonPlayPausa"));
+        QVERIFY(play != nullptr);
+        QVERIFY(!play->property("enabled").toBool());
+        QVERIFY(e.raiz->findChild<QObject *>(QStringLiteral("estadoCarga")) == nullptr
+                || e.raiz->findChild<QObject *>(QStringLiteral("estadoCarga"))->property("visible").toBool());
+
+        // La posición empieza a avanzar: desaparece «Cargando episodio…» y se
+        // habilita Pausa.
+        e.reproductor->setPosition(1200);
+        QCoreApplication::processEvents();
+        QVERIFY(!e.raiz->property("cargandoEpisodio").toBool());
+        QVERIFY(play->property("enabled").toBool());
+
+        // Posición quieta en PlayingState: >2 s búfer, >4 s atasco con salidas.
+        QTRY_VERIFY_WITH_TIMEOUT(e.raiz->property("enBuffer").toBool(), 3600);
+        QObject *textoBuffer = e.raiz->findChild<QObject *>(QStringLiteral("estadoBuffer"));
+        QVERIFY(textoBuffer != nullptr && textoBuffer->property("visible").toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(e.raiz->property("atasco").toBool(), 3600);
+        QVERIFY(!e.raiz->property("enBuffer").toBool());
+        QObject *botonReintentar = hijo(e.raiz.data(), QStringLiteral("botonReintentarAtasco"));
+        QObject *botonElegir = hijo(e.raiz.data(), QStringLiteral("botonElegirFuente"));
+        QVERIFY(botonReintentar != nullptr && botonReintentar->property("visible").toBool());
+        QVERIFY(botonElegir != nullptr && botonElegir->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(botonElegir, "pulsado"));
+        QCoreApplication::processEvents();
+        QVERIFY(e.raiz->property("panelAbierto").toBool());
+        QVERIFY(QMetaObject::invokeMethod(botonReintentar, "pulsado"));
+        QCoreApplication::processEvents();
+        QCOMPARE(e.api.resoluciones, 1);
+    }
+
+    void siguienteEpisodioApareceAlTerminar() {
+        EntornoReproductor e;
+        QVERIFY(e.iniciar(m_rutaQml, QDir(m_temporal.path()).filePath(QStringLiteral("iconos"))));
+        e.prepararSesion();
+        QVariantMap siguiente{{QStringLiteral("ref"), QVariantMap{{QStringLiteral("providerId"), QStringLiteral("fake")},
+                                                                    {QStringLiteral("value"), QStringLiteral("serie#2")}}},
+                              {QStringLiteral("title"), QStringLiteral("Episodio 2")},
+                              {QStringLiteral("number"), 2}};
+        e.raiz->setProperty("siguienteEpisodio", siguiente);
+        QSignalSpy espiaSiguiente(e.raiz.data(), SIGNAL(siguiente(QVariant)));
+        e.reproductor->setMediaStatus(MediaPlayerFalso::EndOfMedia);
+        QCoreApplication::processEvents();
+        QVERIFY(e.raiz->property("finDeEpisodio").toBool());
+        QObject *boton = hijo(e.raiz.data(), QStringLiteral("botonSiguienteEpisodio"));
+        QVERIFY(boton != nullptr && boton->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(boton, "pulsado"));
+        QCoreApplication::processEvents();
+        QCOMPARE(espiaSiguiente.count(), 1);
+        QCOMPARE(e.reproductor->playbackState(), int(MediaPlayerFalso::StoppedState));
+        QCOMPARE(espiaSiguiente.first().first().toMap().value(QStringLiteral("title")).toString(),
+                 QStringLiteral("Episodio 2"));
     }
 
 private:

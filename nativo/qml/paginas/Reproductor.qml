@@ -15,6 +15,7 @@ Item {
     property real episodeNumber: 0
     property string modo: "sub"
     property double inicioS: 0
+    property var siguienteEpisodio: null
     property double watchId: 0
     property string errorRepro: ""
 
@@ -29,8 +30,29 @@ Item {
     property double watchTardioCerrado: 0
     property int indiceCambioPendiente: -1
 
+    // Estados visibles del episodio y controles sobre el vídeo.
+    property bool cargandoEpisodio: true
+    property bool enBuffer: false
+    property bool atasco: false
+    property double sinAvanceMs: 0
+    property double ultimaPosicionVigilada: -1
+    property bool finDeEpisodio: false
+    property bool panelAbierto: false
+    property bool controlesVisibles: true
+    property string iconoCentral: ""
+    property bool iconoCentralVisible: false
+    property real volumen: 0.9
+    property real volumenAntesDeSilenciar: 0.9
+    property bool silenciado: false
+
     readonly property var ventana: Window.window
     readonly property bool ventanaVisible: ventana ? ventana.visible : true
+    readonly property bool pantallaCompleta: ventana !== null && ventana !== undefined
+        ? ventana.visibility === Window.FullScreen : false
+    readonly property bool haySiguiente: siguienteEpisodio !== null
+        && siguienteEpisodio !== undefined && siguienteEpisodio.ref !== undefined
+    readonly property bool controlesSiempre: reproductor.playbackState !== MediaPlayer.PlayingState
+        || cargandoEpisodio || enBuffer || atasco || errorRepro !== "" || panelAbierto || finDeEpisodio
 
     property var pistasSubtitulo: []
     property int indiceSubtitulo: 0
@@ -63,6 +85,9 @@ Item {
     }
 
     signal volver()
+    signal siguiente(var episodio)
+
+    focus: visible
 
     function etiquetaFuente(fuente) {
         if (!fuente) return Textos.t("repro.fuente")
@@ -130,16 +155,165 @@ Item {
         return posicionARestaurar
     }
 
+    function esCampoTexto(item) {
+        if (!item) return false
+        return item.cursorPosition !== undefined || item.echoMode !== undefined
+            || item.placeholderText !== undefined
+    }
+
+    function mostrarControlesTemporal() {
+        controlesVisibles = true
+        if (reproductor.playbackState === MediaPlayer.PlayingState && !cargandoEpisodio
+                && !enBuffer && !atasco && errorRepro === "" && !panelAbierto
+                && !finDeEpisodio) {
+            ocultarControles.restart()
+        } else {
+            ocultarControles.stop()
+        }
+    }
+
+    function confirmarIcono(nombre) {
+        iconoCentral = nombre
+        iconoCentralVisible = true
+        iconoTimer.restart()
+    }
+
+    function actualizarCarga() {
+        if (!sesionIniciada || saliendo || !cargandoEpisodio) return
+        if (reproductor.position > 0 && reproductor.playbackState !== MediaPlayer.StoppedState) {
+            cargandoEpisodio = false
+            ultimaPosicionVigilada = reproductor.position
+            sinAvanceMs = 0
+            enBuffer = false
+            atasco = false
+            mostrarControlesTemporal()
+        }
+    }
+
+    function vigilarAvance() {
+        if (!sesionIniciada || saliendo
+                || reproductor.playbackState !== MediaPlayer.PlayingState) {
+            sinAvanceMs = 0
+            enBuffer = false
+            return
+        }
+        if (reproductor.position !== ultimaPosicionVigilada) {
+            ultimaPosicionVigilada = reproductor.position
+            sinAvanceMs = 0
+            enBuffer = false
+            atasco = false
+            return
+        }
+        sinAvanceMs += 500
+        if (sinAvanceMs >= 2000 && !atasco) {
+            cargandoEpisodio = false
+            enBuffer = true
+        }
+        if (sinAvanceMs >= 4000) {
+            cargandoEpisodio = false
+            enBuffer = false
+            atasco = true
+            controlesVisibles = true
+            ocultarControles.stop()
+        }
+    }
+
+    function alternarPausa() {
+        if (!sesionIniciada || cargandoEpisodio || atasco) {
+            mostrarControlesTemporal()
+            return
+        }
+        if (finDeEpisodio) {
+            finDeEpisodio = false
+            reproductor.setPosition(0)
+            reproductor.play()
+            confirmarIcono("pausa")
+            mostrarControlesTemporal()
+            return
+        }
+        if (reproductor.playbackState === MediaPlayer.PlayingState) {
+            reproductor.pause()
+            confirmarIcono("play")
+        } else {
+            reproductor.play()
+            confirmarIcono("pausa")
+        }
+        mostrarControlesTemporal()
+    }
+
+    function saltar(segundos) {
+        if (!sesionIniciada || reproductor.duration <= 0) return
+        var destino = Math.max(0, Math.min(reproductor.duration,
+            reproductor.position + segundos * 1000))
+        posicionARestaurar = destino / 1000
+        ultimaPosicionVigilada = destino
+        sinAvanceMs = 0
+        enBuffer = false
+        atasco = false
+        reproductor.setPosition(destino)
+        mostrarControlesTemporal()
+    }
+
+    function ajustarVolumen(delta) {
+        var base = silenciado ? 0 : volumen
+        if (delta > 0 && silenciado) base = volumenAntesDeSilenciar
+        var nuevo = Math.max(0, Math.min(1, base + delta))
+        volumen = nuevo
+        silenciado = nuevo <= 0.0001
+        if (!silenciado) volumenAntesDeSilenciar = nuevo
+        mostrarControlesTemporal()
+    }
+
+    function alternarSilencio() {
+        if (silenciado) {
+            silenciado = false
+            volumen = volumenAntesDeSilenciar > 0 ? volumenAntesDeSilenciar : 0.9
+        } else {
+            volumenAntesDeSilenciar = volumen > 0 ? volumen : 0.9
+            silenciado = true
+        }
+        mostrarControlesTemporal()
+    }
+
+    function alternarPantallaCompleta() {
+        if (!ventana) return
+        if (pantallaCompleta) ventana.showNormal()
+        else ventana.showFullScreen()
+        mostrarControlesTemporal()
+    }
+
+    function alternarPanelAjustes(abierto) {
+        panelAbierto = abierto !== undefined ? abierto : !panelAbierto
+        mostrarControlesTemporal()
+    }
+
+    function elegirOtraFuente() {
+        panelAbierto = true
+        controlesVisibles = true
+        ocultarControles.stop()
+    }
+
     function cargarFuente(indice, posicionS) {
         if (!fuentes || indice < 0 || indice >= fuentes.length) return
         indiceFuente = indice
         indiceCambioPendiente = -1
         posicionARestaurar = Math.max(0, Number(posicionS) || 0)
         errorRepro = ""
+        cargandoEpisodio = true
+        enBuffer = false
+        atasco = false
+        finDeEpisodio = false
+        sinAvanceMs = 0
+        ultimaPosicionVigilada = -1
+        controlesVisibles = true
+        iconoCentralVisible = false
+        iconoTimer.stop()
         reproductor.stop()
         reproductor.source = fuentes[indice].url || ""
         prepararSubtitulos(fuentes[indice])
         reproductor.play()
+        actualizarCarga()
+        mostrarControlesTemporal()
     }
 
     function elegirFuente(indice) {
@@ -158,7 +332,7 @@ Item {
         if (fuentesFallidas.indexOf(actual) === -1) {
             fuentesFallidas = fuentesFallidas.concat([actual])
         }
-        posicionARestaurar = Math.max(0, posicionActual())
+        posicionARestaurar = Math.max(0, Number(posicionActual()))
         var siguiente = -1
         for (var i = 0; i < fuentes.length; i++) {
             if (fuentesFallidas.indexOf(i) === -1) {
@@ -184,7 +358,14 @@ Item {
         if (!episodeRef) return
         posicionARestaurar = posicionActual()
         var calidad = (fuentes && fuentes[indiceFuente]) ? fuentes[indiceFuente].quality : ""
+        cargandoEpisodio = true
+        enBuffer = false
+        atasco = false
+        sinAvanceMs = 0
+        errorRepro = ""
+        finDeEpisodio = false
         api.reproducirEpisodio(episodeRef.providerId, episodeRef.value, modo, calidad || "", true)
+        mostrarControlesTemporal()
     }
 
     function textoSalto(salto) {
@@ -196,7 +377,12 @@ Item {
 
     function detenerSesion() {
         cambioFuenteTimer.stop()
+        ocultarControles.stop()
+        iconoTimer.stop()
+        clicVideo.stop()
         indiceCambioPendiente = -1
+        iconoCentralVisible = false
+        panelAbierto = false
         // La posición y la duración se leen antes de parar: `stop()` las pone a cero.
         var pos = posicionActual()
         var dur = reproductor.duration > 0 ? reproductor.duration / 1000 : 0
@@ -217,6 +403,11 @@ Item {
         reproductor.source = ""
         saltos = []
         saltosPedidos = false
+        cargandoEpisodio = false
+        enBuffer = false
+        atasco = false
+        finDeEpisodio = false
+        sinAvanceMs = 0
     }
 
     // Salida definitiva de la aplicación: parar sin navegar a la ficha.
@@ -230,6 +421,13 @@ Item {
         volver()
     }
 
+    function irASiguiente() {
+        if (!haySiguiente) return
+        var siguienteEp = siguienteEpisodio
+        detenerSesion()
+        siguiente(siguienteEp)
+    }
+
     // La ventana se ocultó a la bandeja, se minimizó o se cerró: si el
     // reproductor seguía siendo la pantalla actual, se sale de él como con Volver.
     function alOcultarVentana() {
@@ -238,6 +436,74 @@ Item {
             return
         }
         cerrarSesion()
+    }
+
+    Keys.onPressed: function(event) {
+        if (!pagina.visible) return
+        var foco = pagina.ventana ? pagina.ventana.activeFocusItem : null
+        if (pagina.esCampoTexto(foco)) return
+        pagina.mostrarControlesTemporal()
+        if (event.key === Qt.Key_Escape) {
+            // Prioridad: 1) panel abierto, 2) pantalla completa, 3) salir al destino de Volver.
+            if (pagina.panelAbierto) {
+                pagina.panelAbierto = false
+                event.accepted = true
+                return
+            }
+            if (pagina.pantallaCompleta) {
+                pagina.alternarPantallaCompleta()
+                event.accepted = true
+                return
+            }
+            event.accepted = true
+            pagina.cerrarSesion()
+            return
+        }
+        if (pagina.panelAbierto) return
+        if (event.key === Qt.Key_Space || event.key === Qt.Key_K) {
+            event.accepted = true
+            pagina.alternarPausa()
+            return
+        }
+        if (event.key === Qt.Key_Left) {
+            event.accepted = true
+            pagina.saltar((event.modifiers & Qt.ShiftModifier) ? -30 : -10)
+            return
+        }
+        if (event.key === Qt.Key_Right) {
+            event.accepted = true
+            pagina.saltar((event.modifiers & Qt.ShiftModifier) ? 30 : 10)
+            return
+        }
+        if (event.key === Qt.Key_Up) {
+            event.accepted = true
+            pagina.ajustarVolumen(0.05)
+            return
+        }
+        if (event.key === Qt.Key_Down) {
+            event.accepted = true
+            pagina.ajustarVolumen(-0.05)
+            return
+        }
+        if (event.key === Qt.Key_M) {
+            event.accepted = true
+            pagina.alternarSilencio()
+            return
+        }
+        if (event.key === Qt.Key_F) {
+            event.accepted = true
+            pagina.alternarPantallaCompleta()
+            return
+        }
+    }
+
+    onControlesSiempreChanged: {
+        if (controlesSiempre) {
+            controlesVisibles = true
+            ocultarControles.stop()
+        } else {
+            mostrarControlesTemporal()
+        }
     }
 
     onFuentesChanged: {
@@ -252,6 +518,8 @@ Item {
             indiceCambioPendiente = -1
             saltos = []
             saltosPedidos = false
+            panelAbierto = false
+            finDeEpisodio = false
             if (animeRef && episodeRef) {
                 api.iniciarWatch(animeRef, episodeRef, modo, inicioS)
             }
@@ -305,18 +573,32 @@ Item {
         }
     }
 
+    HoverHandler {
+        onPointChanged: {
+            if (pagina.visible) pagina.mostrarControlesTemporal()
+        }
+    }
+
     MediaPlayer {
         id: reproductor
         videoOutput: salidaVideo
         audioOutput: AudioOutput {
             id: salida
-            volume: 0.9
+            volume: pagina.silenciado ? 0 : pagina.volumen
         }
         onMediaStatusChanged: {
+            if (mediaStatus === MediaPlayer.EndOfMedia) {
+                if (pagina.sesionIniciada && pagina.visible && !pagina.saliendo) {
+                    pagina.finDeEpisodio = true
+                    pagina.controlesVisibles = true
+                    ocultarControles.stop()
+                }
+                return
+            }
             if (mediaStatus === MediaPlayer.LoadedMedia && pagina.sesionIniciada
                     && pagina.visible && !pagina.saliendo) {
                 if (pagina.posicionARestaurar > 0) {
-                    reproductor.setPosition(pagina.posicionARestaurar * 1000)
+                    reproductor.setPosition(pagina.posicionARrestaurar * 1000)
                     pagina.posicionARestaurar = 0
                 }
                 reproductor.play()
@@ -324,8 +606,31 @@ Item {
             }
         }
         onDurationChanged: pagina.pedirSaltos()
+        onPlaybackStateChanged: {
+            pagina.actualizarCarga()
+            if (reproductor.playbackState !== MediaPlayer.PlayingState) {
+                pagina.enBuffer = false
+                pagina.sinAvanceMs = 0
+            }
+            pagina.mostrarControlesTemporal()
+        }
+        onPositionChanged: {
+            pagina.actualizarCarga()
+            if (reproductor.position !== pagina.ultimaPosicionVigilada) {
+                pagina.ultimaPosicionVigilada = reproductor.position
+                pagina.sinAvanceMs = 0
+                if (pagina.enBuffer || pagina.atasco) {
+                    pagina.enBuffer = false
+                    pagina.atasco = false
+                }
+            }
+        }
         onErrorOccurred: function(error, mensaje) {
-            if (error !== MediaPlayer.NoError) pagina.manejarFalloFuente(mensaje)
+            if (error !== MediaPlayer.NoError) {
+                pagina.cargandoEpisodio = false
+                pagina.enBuffer = false
+                pagina.manejarFalloFuente(mensaje)
+            }
         }
     }
 
@@ -340,6 +645,128 @@ Item {
         }
     }
 
+    // Clic o toque en el vídeo: pausa/reproduce. Doble clic: pantalla completa.
+    MouseArea {
+        id: zonaVideo
+        anchors.fill: parent
+        hoverEnabled: true
+        acceptedButtons: Qt.LeftButton
+        onPositionChanged: {
+            if (containsMouse) pagina.mostrarControlesTemporal()
+        }
+        onClicked: clicVideo.restart()
+        onDoubleClicked: {
+            clicVideo.stop()
+            pagina.alternarPantallaCompleta()
+        }
+    }
+
+    // Confirmación central grande (64 px) durante ~600 ms.
+    Rectangle {
+        visible: pagina.iconoCentralVisible && pagina.iconoCentral.length > 0
+        anchors.centerIn: parent
+        width: 104
+        height: 104
+        radius: 52
+        color: "#99000000"
+        z: 6
+        Comp.Icono {
+            objectName: "iconoCentral"
+            anchors.centerIn: parent
+            nombre: pagina.iconoCentral
+            tamano: 64
+            color: "#ffffff"
+        }
+    }
+
+    // Carga, búfer y atasco: siempre se sabe qué está pasando.
+    Rectangle {
+        id: capaEstado
+        visible: pagina.cargandoEpisodio || pagina.enBuffer || pagina.atasco
+        anchors.centerIn: parent
+        width: columnaEstado.implicitWidth + 56
+        height: columnaEstado.implicitHeight + 40
+        radius: 12
+        color: "#b3000000"
+        z: 7
+
+        Column {
+            id: columnaEstado
+            anchors.centerIn: parent
+            spacing: 12
+
+            BusyIndicator {
+                objectName: "spinnerCarga"
+                anchors.horizontalCenter: parent.horizontalCenter
+                running: pagina.cargandoEpisodio || (pagina.enBuffer && !pagina.atasco)
+                visible: pagina.cargandoEpisodio || (pagina.enBuffer && !pagina.atasco)
+                implicitWidth: 40
+                implicitHeight: 40
+            }
+
+            Text {
+                objectName: "estadoCarga"
+                anchors.horizontalCenter: parent.horizontalCenter
+                visible: pagina.cargandoEpisodio
+                text: Textos.t("repro.cargando")
+                color: Tema.texto
+                font.family: Tema.fuente
+                font.pixelSize: 16
+                font.bold: true
+            }
+
+            Text {
+                objectName: "estadoBuffer"
+                anchors.horizontalCenter: parent.horizontalCenter
+                visible: !pagina.cargandoEpisodio && pagina.enBuffer && !pagina.atasco
+                text: Textos.t("repro.buffer")
+                color: Tema.texto
+                font.family: Tema.fuente
+                font.pixelSize: 16
+                font.bold: true
+            }
+
+            Column {
+                visible: pagina.atasco
+                spacing: 12
+
+                Text {
+                    objectName: "estadoAtasco"
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: Textos.t("repro.detenida")
+                    color: Tema.texto
+                    font.family: Tema.fuente
+                    font.pixelSize: 16
+                    font.bold: true
+                }
+
+                Row {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    spacing: 10
+
+                    Comp.Boton {
+                        objectName: "botonReintentarAtasco"
+                        texto: Textos.t("repro.reintentar")
+                        icono: "reintentar"
+                        variante: "primaria"
+                        pequeno: true
+                        focusPolicy: Qt.NoFocus
+                        onPulsado: pagina.reintentar()
+                    }
+                    Comp.Boton {
+                        objectName: "botonElegirFuente"
+                        texto: Textos.t("repro.elegirFuente")
+                        icono: "fuente"
+                        variante: "secundaria"
+                        pequeno: true
+                        focusPolicy: Qt.NoFocus
+                        onPulsado: pagina.elegirOtraFuente()
+                    }
+                }
+            }
+        }
+    }
+
     Rectangle {
         id: barraSuperior
         anchors.top: parent.top
@@ -347,7 +774,17 @@ Item {
         anchors.right: parent.right
         height: 64
         color: "#cc08080a"
-        z: 2
+        z: 8
+
+        // Consume clics en el hueco de la barra para que no alternen el vídeo y
+        // mantiene visibles los controles al mover el ratón por encima.
+        MouseArea {
+            anchors.fill: parent
+            hoverEnabled: true
+            acceptedButtons: Qt.AllButtons
+            onPressed: function(mouse) { mouse.accepted = true }
+            onPositionChanged: pagina.mostrarControlesTemporal()
+        }
 
         RowLayout {
             anchors.fill: parent
@@ -356,8 +793,13 @@ Item {
             spacing: 12
 
             Comp.Boton {
+                objectName: "botonVolver"
                 texto: Textos.t("repro.volver")
+                icono: "atras"
+                variante: "secundaria"
                 pequeno: true
+                atajo: Textos.t("repro.atajoEscape")
+                focusPolicy: Qt.NoFocus
                 onPulsado: pagina.cerrarSesion()
             }
 
@@ -371,122 +813,157 @@ Item {
                 Layout.fillWidth: true
             }
 
-            ComboBox {
-                id: selectorFuente
-                Layout.preferredWidth: 176
-                model: pagina.etiquetasFuentes
-                enabled: pagina.fuentes.length > 1
-                font.family: Tema.fuente
-                font.pixelSize: 12
-                palette.text: Tema.texto
-                palette.windowText: Tema.texto
-                palette.buttonText: Tema.texto
-                palette.window: Tema.elevada
-                palette.button: Tema.elevada
-                palette.mid: "#44444f"
-                palette.dark: "#22222a"
-                palette.light: "#44444f"
-                onActivated: function(index) { pagina.elegirFuente(index) }
-                Binding {
-                    target: selectorFuente
-                    property: "currentIndex"
-                    value: pagina.indiceFuente
-                    when: !selectorFuente.popup.visible
-                    restoreMode: Binding.RestoreNone
-                }
-            }
-
-            ComboBox {
-                id: selectorSubtitulo
-                Layout.preferredWidth: 156
-                model: pagina.etiquetasSubtitulo
-                enabled: pagina.pistasSubtitulo.length > 0
-                font.family: Tema.fuente
-                font.pixelSize: 12
-                palette.text: Tema.texto
-                palette.windowText: Tema.texto
-                palette.buttonText: Tema.texto
-                palette.window: Tema.elevada
-                palette.button: Tema.elevada
-                palette.mid: "#44444f"
-                palette.dark: "#22222a"
-                palette.light: "#44444f"
-                onActivated: function(index) { pagina.activarSubtitulo(index) }
-                Binding {
-                    target: selectorSubtitulo
-                    property: "currentIndex"
-                    value: pagina.indiceSubtitulo
-                    when: !selectorSubtitulo.popup.visible
-                    restoreMode: Binding.RestoreNone
-                }
+            Comp.Boton {
+                objectName: "botonAjustesEpisodio"
+                variante: "icono"
+                icono: "fuente"
+                texto: Textos.t("repro.ajustesEpisodio")
+                focusPolicy: Qt.NoFocus
+                onPulsado: pagina.alternarPanelAjustes()
             }
         }
     }
 
-    Text {
+    // Subtítulos: máximo 2 líneas, 22 px, fondo negro al 70 % (radio 4, relleno
+    // de 12 px) y anclados 28 px sobre la barra de controles.
+    Rectangle {
+        visible: pagina.textoSubtitulo.length > 0
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: barraControles.top
-        anchors.bottomMargin: 22
+        anchors.bottomMargin: 28
         width: Math.min(parent.width - 120, 920)
-        text: pagina.textoSubtitulo
-        visible: text.length > 0
-        color: "#ffffff"
-        style: Text.Outline
-        styleColor: "#000000"
-        font.family: Tema.fuente
-        font.pixelSize: 24
-        font.bold: true
-        wrapMode: Text.WordWrap
-        horizontalAlignment: Text.AlignHCenter
+        height: textoSubtituloPintado.implicitHeight + 24
+        radius: 4
+        color: "#b3000000"
         z: 4
+
+        Text {
+            id: textoSubtituloPintado
+            anchors.centerIn: parent
+            width: parent.width - 24
+            text: pagina.textoSubtitulo
+            color: "#ffffff"
+            font.family: Tema.fuente
+            font.pixelSize: 22
+            font.bold: true
+            wrapMode: Text.WordWrap
+            maximumLineCount: 2
+            elide: Text.ElideRight
+            horizontalAlignment: Text.AlignHCenter
+        }
     }
 
     Comp.Boton {
+        objectName: "botonSaltar"
         visible: pagina.saltoVisible !== null
         anchors.right: barraControles.right
         anchors.rightMargin: 24
         anchors.bottom: barraControles.top
         anchors.bottomMargin: 18
         texto: pagina.textoSalto(pagina.saltoVisible)
+        icono: "saltar"
         pequeno: true
-        destacado: true
-        z: 5
+        variante: "primaria"
+        focusPolicy: Qt.NoFocus
+        z: 8
         onPulsado: {
             if (pagina.saltoVisible) {
-                reproductor.setPosition(Number(pagina.saltoVisible.end) * 1000 + 100)
+                pagina.saltar(Number(pagina.saltoVisible.end) + 0.1 - Number(pagina.saltoVisible.start))
+            }
+        }
+    }
+
+    // Tarjeta de fin de episodio: siguiente episodio si la lista lo trae.
+    Rectangle {
+        visible: pagina.finDeEpisodio
+        anchors.right: parent.right
+        anchors.rightMargin: 24
+        anchors.bottom: barraControles.top
+        anchors.bottomMargin: 24
+        width: 330
+        height: 124
+        radius: Tema.radio
+        color: "#f20e0e13"
+        border.color: Tema.regla
+        border.width: 1
+        z: 8
+
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 14
+            spacing: 6
+
+            Text {
+                text: pagina.haySiguiente ? Textos.t("repro.siguiente") : Textos.t("repro.finEpisodio")
+                color: Tema.acento
+                font.family: Tema.fuente
+                font.pixelSize: 12
+                font.bold: true
+            }
+            Text {
+                Layout.fillWidth: true
+                text: pagina.haySiguiente
+                    ? ((pagina.siguienteEpisodio.title || ("Episodio " + pagina.siguienteEpisodio.number)))
+                    : Textos.t("repro.sinSiguiente")
+                color: Tema.texto
+                font.family: Tema.fuente
+                font.pixelSize: 14
+                font.bold: true
+                elide: Text.ElideRight
+            }
+            Comp.Boton {
+                objectName: "botonSiguienteEpisodio"
+                visible: pagina.haySiguiente
+                texto: Textos.t("repro.reproducirAhora")
+                icono: "play"
+                variante: "primaria"
+                pequeno: true
+                focusPolicy: Qt.NoFocus
+                onPulsado: pagina.irASiguiente()
+            }
+            Comp.Boton {
+                visible: !pagina.haySiguiente
+                texto: Textos.t("repro.volverFicha")
+                icono: "atras"
+                variante: "secundaria"
+                pequeno: true
+                focusPolicy: Qt.NoFocus
+                onPulsado: pagina.cerrarSesion()
             }
         }
     }
 
     Rectangle {
         id: barraControles
+        visible: pagina.controlesVisibles || pagina.controlesSiempre
+        opacity: visible ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: 120 } }
         anchors.bottom: parent.bottom
         anchors.left: parent.left
         anchors.right: parent.right
-        height: 118
-        color: "#cc08080a"
-        z: 2
+        height: 128
+        color: "#d908080a"
+        z: 8
+
+        MouseArea {
+            anchors.fill: parent
+            hoverEnabled: true
+            acceptedButtons: Qt.AllButtons
+            onPressed: function(mouse) { mouse.accepted = true }
+            onPositionChanged: pagina.mostrarControlesTemporal()
+        }
 
         ColumnLayout {
             anchors.fill: parent
-            anchors.margins: 16
+            anchors.margins: 14
             spacing: 8
 
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 12
-
-                Comp.Boton {
-                    texto: reproductor.playbackState === MediaPlayer.PlayingState ? Textos.t("repro.pausa") : Textos.t("repro.reproducir")
-                    pequeno: true
-                    destacado: true
-                    onPulsado: {
-                        if (reproductor.playbackState === MediaPlayer.PlayingState) reproductor.pause()
-                        else reproductor.play()
-                    }
-                }
+                spacing: 10
 
                 Text {
+                    objectName: "tiempoActual"
                     text: Tema.duracion(reproductor.position / 1000)
                     color: Tema.texto
                     font.family: Tema.mono
@@ -495,10 +972,12 @@ Item {
 
                 Slider {
                     id: barra
+                    objectName: "barraProgreso"
                     Layout.fillWidth: true
                     from: 0
                     to: Math.max(1, reproductor.duration)
                     enabled: reproductor.duration > 0
+                    focusPolicy: Qt.NoFocus
                     property real posicionAlEmpezar: 0
                     onPressedChanged: {
                         if (pressed) {
@@ -523,10 +1002,119 @@ Item {
                 }
 
                 Text {
-                    text: Tema.duracion(reproductor.duration / 1000)
+                    objectName: "tiempoRestante"
+                    text: "-" + Tema.duracion(Math.max(0, reproductor.duration - reproductor.position) / 1000)
                     color: Tema.textoDim
                     font.family: Tema.mono
                     font.pixelSize: 12
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+
+                Comp.Boton {
+                    objectName: "botonPlayPausa"
+                    variante: "primaria"
+                    grande: true
+                    icono: reproductor.playbackState === MediaPlayer.PlayingState ? "pausa" : "play"
+                    texto: reproductor.playbackState === MediaPlayer.PlayingState
+                        ? Textos.t("repro.pausa") : Textos.t("repro.reproducir")
+                    atajo: Textos.t("repro.atajoPlay")
+                    enabled: !pagina.cargandoEpisodio && pagina.fuentes.length > 0
+                    focusPolicy: Qt.NoFocus
+                    onPulsado: pagina.alternarPausa()
+                }
+
+                Comp.Boton {
+                    objectName: "botonRetroceder"
+                    variante: "icono"
+                    icono: "retroceder10"
+                    texto: Textos.t("repro.retroceder")
+                    atajo: "←"
+                    focusPolicy: Qt.NoFocus
+                    onPulsado: pagina.saltar(-10)
+                }
+
+                Comp.Boton {
+                    objectName: "botonAvanzar"
+                    variante: "icono"
+                    icono: "avanzar10"
+                    texto: Textos.t("repro.avanzar")
+                    atajo: "→"
+                    focusPolicy: Qt.NoFocus
+                    onPulsado: pagina.saltar(10)
+                }
+
+                Comp.Boton {
+                    objectName: "botonSilencio"
+                    variante: "icono"
+                    icono: pagina.silenciado ? "silencio" : "volumen"
+                    texto: pagina.silenciado
+                        ? Textos.t("repro.activarSonido") : Textos.t("repro.silencio")
+                    atajo: "M"
+                    focusPolicy: Qt.NoFocus
+                    onPulsado: pagina.alternarSilencio()
+                }
+
+                Slider {
+                    id: volumenSlider
+                    objectName: "volumenSlider"
+                    Layout.preferredWidth: 96
+                    from: 0
+                    to: 1
+                    focusPolicy: Qt.NoFocus
+                    onMoved: {
+                        pagina.volumen = value
+                        if (value > 0) {
+                            pagina.silenciado = false
+                            pagina.volumenAntesDeSilenciar = value
+                        } else {
+                            pagina.silenciado = true
+                        }
+                    }
+                }
+
+                Binding {
+                    target: volumenSlider
+                    property: "value"
+                    value: pagina.silenciado ? 0 : pagina.volumen
+                    when: !volumenSlider.pressed
+                    restoreMode: Binding.RestoreNone
+                }
+
+                Item { Layout.fillWidth: true }
+
+                Comp.Boton {
+                    objectName: "botonFuente"
+                    variante: "secundaria"
+                    pequeno: true
+                    icono: "fuente"
+                    texto: Textos.t("repro.fuente")
+                    focusPolicy: Qt.NoFocus
+                    onPulsado: pagina.alternarPanelAjustes(true)
+                }
+
+                Comp.Boton {
+                    objectName: "botonSubtitulos"
+                    variante: "secundaria"
+                    pequeno: true
+                    icono: "subtitulos"
+                    texto: Textos.t("repro.subtitulosTitulo")
+                    focusPolicy: Qt.NoFocus
+                    onPulsado: pagina.alternarPanelAjustes(true)
+                }
+
+                Comp.Boton {
+                    objectName: "botonPantallaCompleta"
+                    variante: "icono"
+                    icono: "pantallaCompleta"
+                    texto: pagina.pantallaCompleta
+                        ? Textos.t("repro.salirPantallaCompleta") : Textos.t("repro.pantallaCompleta")
+                    atajo: "F"
+                    focusPolicy: Qt.NoFocus
+                    onPulsado: pagina.alternarPantallaCompleta()
                 }
             }
 
@@ -543,16 +1131,147 @@ Item {
                     font.pixelSize: 12
                     elide: Text.ElideRight
                 }
+            }
+        }
+    }
 
+    // Panel lateral de ajustes del episodio: fuentes y subtítulos reales.
+    Rectangle {
+        id: panelAjustes
+        objectName: "panelAjustes"
+        visible: pagina.panelAbierto
+        anchors.top: barraSuperior.bottom
+        anchors.bottom: parent.bottom
+        anchors.right: parent.right
+        width: Math.min(360, parent.width - 40)
+        color: "#f20e0e13"
+        border.color: Tema.regla
+        border.width: 1
+        z: 9
+
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.AllButtons
+            onPressed: function(mouse) { mouse.accepted = true }
+        }
+
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 18
+            spacing: 12
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                Text {
+                    Layout.fillWidth: true
+                    text: Textos.t("repro.ajustesEpisodio")
+                    color: Tema.texto
+                    font.family: Tema.fuente
+                    font.pixelSize: 16
+                    font.bold: true
+                    elide: Text.ElideRight
+                }
                 Comp.Boton {
-                    visible: pagina.errorRepro !== "" && pagina.fuentes.length > 0
-                        && pagina.fuentesFallidas.length >= pagina.fuentes.length
-                    texto: Textos.t("repro.reintentar")
-                    pequeno: true
-                    onPulsado: pagina.reintentar()
+                    objectName: "botonCerrarPanel"
+                    variante: "icono"
+                    icono: "atras"
+                    texto: Textos.t("repro.cerrarPanel")
+                    atajo: Textos.t("repro.atajoEscape")
+                    focusPolicy: Qt.NoFocus
+                    onPulsado: pagina.alternarPanelAjustes(false)
+                }
+            }
+
+            ScrollView {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                contentWidth: availableWidth
+
+                Column {
+                    width: parent.width
+                    spacing: 8
+
+                    Text {
+                        text: Textos.t("repro.fuente")
+                        color: Tema.textoDim
+                        font.family: Tema.fuente
+                        font.pixelSize: 12
+                        font.bold: true
+                    }
+
+                    Repeater {
+                        model: pagina.fuentes
+                        delegate: Comp.Boton {
+                            width: parent.width
+                            variante: index === pagina.indiceFuente ? "primaria" : "secundaria"
+                            pequeno: true
+                            texto: pagina.etiquetaFuente(modelData)
+                            focusPolicy: Qt.NoFocus
+                            onPulsado: pagina.elegirFuente(index)
+                        }
+                    }
+
+                    Item { width: 1; height: 6 }
+
+                    Text {
+                        text: Textos.t("repro.subtitulosTitulo")
+                        color: Tema.textoDim
+                        font.family: Tema.fuente
+                        font.pixelSize: 12
+                        font.bold: true
+                    }
+
+                    Repeater {
+                        model: pagina.etiquetasSubtitulo
+                        delegate: Comp.Boton {
+                            width: parent.width
+                            variante: index === pagina.indiceSubtitulo ? "primaria" : "secundaria"
+                            pequeno: true
+                            texto: modelData
+                            focusPolicy: Qt.NoFocus
+                            onPulsado: pagina.activarSubtitulo(index)
+                        }
+                    }
                 }
             }
         }
+    }
+
+    Timer {
+        id: clicVideo
+        interval: 220
+        repeat: false
+        onTriggered: pagina.alternarPausa()
+    }
+
+    Timer {
+        id: iconoTimer
+        interval: 600
+        repeat: false
+        onTriggered: pagina.iconoCentralVisible = false
+    }
+
+    Timer {
+        id: ocultarControles
+        interval: 3000
+        repeat: false
+        onTriggered: {
+            if (reproductor.playbackState === MediaPlayer.PlayingState
+                    && !pagina.controlesSiempre) {
+                pagina.controlesVisibles = false
+            }
+        }
+    }
+
+    Timer {
+        id: vigilancia
+        interval: 500
+        repeat: true
+        running: pagina.visible && pagina.sesionIniciada && !pagina.saliendo
+            && reproductor.playbackState === MediaPlayer.PlayingState
+        onTriggered: pagina.vigilarAvance()
     }
 
     Timer {
@@ -589,6 +1308,20 @@ Item {
     }
 
     onVisibleChanged: {
-        if (!visible) detenerSesion()
+        if (!visible) {
+            ocultarControles.stop()
+            iconoTimer.stop()
+            iconoCentralVisible = false
+            panelAbierto = false
+            detenerSesion()
+        } else {
+            controlesVisibles = true
+            mostrarControlesTemporal()
+            forceActiveFocus()
+        }
+    }
+
+    Component.onCompleted: {
+        if (visible) forceActiveFocus()
     }
 }
