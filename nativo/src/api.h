@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QByteArray>
+#include <QHash>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
@@ -28,7 +29,12 @@ public:
     Q_INVOKABLE void buscar(const QString &texto);
     Q_INVOKABLE void cargarFicha(const QString &proveedor, const QString &referencia);
     Q_INVOKABLE void reproducirEpisodio(const QString &proveedor, const QString &referencia,
-                                        const QString &modo);
+                                        const QString &modo,
+                                        const QString &calidadPreferida = QString(),
+                                        bool refrescar = false);
+    Q_INVOKABLE void cargarSubtitulo(const QString &url);
+    Q_INVOKABLE void cargarSaltos(const QString &proveedor, const QString &referencia,
+                                  int episodio, double duracionS);
     Q_INVOKABLE void cargarAjustes();
     Q_INVOKABLE void iniciarWatch(const QVariantMap &animeRef, const QVariantMap &episodeRef,
                                   const QString &modo, double startAtS);
@@ -43,7 +49,10 @@ signals:
     void busquedaTerminada();
     void fichaLista(const QVariantMap &ficha);
     void episodiosListos(const QVariantList &episodios);
-    void fuenteLista(const QVariantMap &fuente);
+    void fuentesListas(const QVariantList &fuentes);
+    void subtituloListo(const QString &url, const QVariantList &cues);
+    void subtituloFallido(const QString &url, const QString &mensaje);
+    void saltosListos(const QVariantList &intervalos);
     void ajustesListos(const QVariantMap &ajustes);
     void watchIniciado(qint64 id);
     void error(const QString &mensaje);
@@ -51,6 +60,7 @@ signals:
 private:
     QNetworkRequest peticion(const QString &ruta, bool muta = false, int timeoutMs = 15000) const;
     QUrl url(const QString &ruta) const;
+    QString urlAbsoluta(const QString &ruta) const;
     QString mensajeDeError(int status, const QByteArray &cuerpo) const;
     void procesarEventosBusqueda(bool final);
 
@@ -59,4 +69,7 @@ private:
     QString m_cookie;
     QPointer<QNetworkReply> m_busqueda;
     QByteArray m_bufferBusqueda;
+    QHash<QString, QVariantList> m_subtitulos;
+    int m_generacionResolucion = 0;
+    int m_generacionSaltos = 0;
 };

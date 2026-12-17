@@ -16,6 +16,10 @@ qt_add_executable(rona-nativa
   src/servidor.h
   src/api.cpp
   src/api.h
+  src/portadas.cpp
+  src/portadas.h
+  src/subtitulos.cpp
+  src/subtitulos.h
 )
 
 target_compile_definitions(rona-nativa PRIVATE
@@ -57,12 +61,16 @@ if(RONA_PRUEBAS_NATIVAS)
       src/servidor.h
       src/api.cpp
       src/api.h
+      src/portadas.cpp
+      src/portadas.h
+      src/subtitulos.cpp
+      src/subtitulos.h
     )
     target_include_directories(prueba-integracion PRIVATE src)
     target_compile_definitions(prueba-integracion PRIVATE
       RONA_RAIZ="${CMAKE_CURRENT_SOURCE_DIR}/.."
     )
-    target_link_libraries(prueba-integracion PRIVATE Qt6::Test Qt6::Network)
+    target_link_libraries(prueba-integracion PRIVATE Qt6::Test Qt6::Network Qt6::Quick)
     add_test(NAME integracion-nativa COMMAND prueba-integracion)
   endif()
 endif()

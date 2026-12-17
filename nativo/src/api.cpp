@@ -1,5 +1,7 @@
 #include "api.h"
 
+#include "subtitulos.h"
+
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -18,6 +20,11 @@ void Api::configurar(const QString &baseUrl, const QString &cookie) {
 
 QUrl Api::url(const QString &ruta) const {
     return QUrl(m_baseUrl + ruta);
+}
+
+QString Api::urlAbsoluta(const QString &ruta) const {
+    if (ruta.startsWith(QLatin1Char('/'))) return m_baseUrl + ruta;
+    return ruta;
 }
 
 QNetworkRequest Api::peticion(const QString &ruta, bool muta, int timeoutMs) const {
@@ -181,7 +188,9 @@ void Api::cargarFicha(const QString &proveedor, const QString &referencia) {
     });
 }
 
-void Api::reproducirEpisodio(const QString &proveedor, const QString &referencia, const QString &modo) {
+void Api::reproducirEpisodio(const QString &proveedor, const QString &referencia,
+                             const QString &modo, const QString &calidadPreferida,
+                             bool refrescar) {
     QJsonObject episodeRef;
     episodeRef.insert(QStringLiteral("providerId"), proveedor);
     episodeRef.insert(QStringLiteral("value"), referencia);
@@ -189,39 +198,185 @@ void Api::reproducirEpisodio(const QString &proveedor, const QString &referencia
     QJsonObject cuerpo;
     cuerpo.insert(QStringLiteral("episodeRef"), episodeRef);
     cuerpo.insert(QStringLiteral("mode"), modo);
+    if (!calidadPreferida.isEmpty()) {
+        cuerpo.insert(QStringLiteral("preferredQuality"), calidadPreferida);
+    }
+    if (refrescar) cuerpo.insert(QStringLiteral("refresh"), true);
 
+    const int generacion = ++m_generacionResolucion;
     QNetworkRequest req = peticion(QStringLiteral("/api/stream/resolve"), true, 30000);
     req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
 
     QNetworkReply *reply = m_red.post(req, QJsonDocument(cuerpo).toJson(QJsonDocument::Compact));
-    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, generacion]() {
         const QByteArray respuesta = reply->readAll();
         const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         reply->deleteLater();
+        if (generacion != m_generacionResolucion) return;
 
         if (status != 200) {
             emit error(mensajeDeError(status, respuesta));
             return;
         }
 
-        const QJsonArray fuentes = QJsonDocument::fromJson(respuesta).object().value(QStringLiteral("sources")).toArray();
-        if (fuentes.isEmpty()) {
+        const QJsonArray fuentes =
+            QJsonDocument::fromJson(respuesta).object().value(QStringLiteral("sources")).toArray();
+        QVariantList salida;
+        salida.reserve(fuentes.size());
+        for (const QJsonValue &valorFuente : fuentes) {
+            QVariantMap fuente = valorFuente.toObject().toVariantMap();
+            QString enlace = fuente.value(QStringLiteral("url")).toString();
+            if (enlace.isEmpty()) continue;
+            enlace = urlAbsoluta(enlace);
+            if (!enlace.startsWith(m_baseUrl + QStringLiteral("/stream/"))) continue;
+
+            // FFmpeg exige extensión en los segmentos HLS; el proxy las añade
+            // sólo cuando la playlist se pide con `nativo=1`.
+            if (fuente.value(QStringLiteral("kind")).toString() == QLatin1String("hls")) {
+                if (!enlace.contains(QStringLiteral("nativo=1"))) {
+                    enlace += (enlace.contains(QLatin1Char('?')) ? QStringLiteral("&")
+                                                                 : QStringLiteral("?"))
+                              + QStringLiteral("nativo=1");
+                }
+            }
+            fuente.insert(QStringLiteral("url"), enlace);
+
+            QVariantList subtitulos;
+            const QVariantList pistas = fuente.value(QStringLiteral("subtitles")).toList();
+            for (const QVariant &valorPista : pistas) {
+                QVariantMap pista = valorPista.toMap();
+                const QString formato = pista.value(QStringLiteral("format")).toString();
+                const QString urlPista = pista.value(QStringLiteral("url")).toString();
+                // Qt reproduce el vídeo y nosotros pintamos VTT/SRT convertidos por
+                // el proxy; una pista ASS no se puede dibujar aquí y no se ofrece.
+                if (formato != QLatin1String("vtt") && formato != QLatin1String("srt")) continue;
+                if (!urlPista.startsWith(QStringLiteral("/api/subtitles/"))) continue;
+                pista.insert(QStringLiteral("url"), urlAbsoluta(urlPista));
+                subtitulos.append(pista);
+            }
+            fuente.insert(QStringLiteral("subtitles"), subtitulos);
+            salida.append(fuente);
+        }
+
+        if (salida.isEmpty()) {
             emit error(QStringLiteral("No hay fuentes disponibles para este episodio."));
             return;
         }
-
-        QVariantMap fuente = fuentes.first().toObject().toVariantMap();
-        QString enlace = fuente.value(QStringLiteral("url")).toString();
-        if (enlace.startsWith(QLatin1Char('/'))) enlace.prepend(m_baseUrl);
-        // FFmpeg exige extensión en los segmentos HLS; el proxy las añade sólo
-        // cuando la playlist se pide con `nativo=1`.
-        if (fuente.value(QStringLiteral("kind")).toString() == QLatin1String("hls")) {
-            enlace += (enlace.contains(QLatin1Char('?')) ? QStringLiteral("&") : QStringLiteral("?"))
-                      + QStringLiteral("nativo=1");
-        }
-        fuente.insert(QStringLiteral("url"), enlace);
-        emit fuenteLista(fuente);
+        emit fuentesListas(salida);
     });
+}
+
+void Api::cargarSubtitulo(const QString &url) {
+    const QString destino = urlAbsoluta(url);
+    const QString prefijo = m_baseUrl + QStringLiteral("/api/subtitles/");
+    if (m_baseUrl.isEmpty() || !destino.startsWith(prefijo) || destino.size() == prefijo.size()) {
+        emit subtituloFallido(url, QStringLiteral("la pista no pertenece al proxy de RoNa"));
+        return;
+    }
+
+    if (m_subtitulos.contains(url)) {
+        emit subtituloListo(url, m_subtitulos.value(url));
+        return;
+    }
+
+    QNetworkRequest req(destino);
+    req.setRawHeader("Cookie", m_cookie.toUtf8());
+    req.setRawHeader("Accept", "text/vtt, text/plain;q=0.9, */*;q=0.1");
+    req.setTransferTimeout(15000);
+
+    QNetworkReply *reply = m_red.get(req);
+    connect(reply, &QNetworkReply::finished, this, [this, reply, url]() {
+        const QByteArray cuerpo = reply->readAll();
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        reply->deleteLater();
+
+        if (status != 200) {
+            emit subtituloFallido(url, mensajeDeError(status, cuerpo));
+            return;
+        }
+
+        const QVariantList cues = analizarVtt(QString::fromUtf8(cuerpo));
+        m_subtitulos.insert(url, cues);
+        emit subtituloListo(url, cues);
+    });
+}
+
+void Api::cargarSaltos(const QString &proveedor, const QString &referencia, int episodio,
+                       double duracionS) {
+    const int generacion = ++m_generacionSaltos;
+    if (proveedor.isEmpty() || referencia.isEmpty() || episodio < 0 || duracionS <= 0) {
+        emit saltosListos({});
+        return;
+    }
+
+    const QString rutaEnriquecimiento =
+        QStringLiteral("/api/anime/") + QString::fromUtf8(QUrl::toPercentEncoding(proveedor))
+        + QLatin1Char('/') + QString::fromUtf8(QUrl::toPercentEncoding(referencia))
+        + QStringLiteral("/enrichment");
+
+    QNetworkReply *enriquecimiento = m_red.get(peticion(rutaEnriquecimiento, false, 10000));
+    connect(enriquecimiento, &QNetworkReply::finished, this,
+            [this, enriquecimiento, generacion, episodio, duracionS]() {
+                const QByteArray cuerpo = enriquecimiento->readAll();
+                const int status =
+                    enriquecimiento->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+                enriquecimiento->deleteLater();
+                if (generacion != m_generacionSaltos) return;
+                if (status != 200) {
+                    emit saltosListos({});
+                    return;
+                }
+
+                const QJsonValue valorEnriquecimiento =
+                    QJsonDocument::fromJson(cuerpo).object().value(QStringLiteral("enrichment"));
+                if (!valorEnriquecimiento.isObject()) {
+                    emit saltosListos({});
+                    return;
+                }
+                const int anilistId =
+                    valorEnriquecimiento.toObject().value(QStringLiteral("anilistId")).toInt();
+                const qint64 largo = qRound64(duracionS);
+                if (anilistId <= 0 || largo <= 0) {
+                    emit saltosListos({});
+                    return;
+                }
+
+                const QString rutaSaltos = QStringLiteral("/api/skip-times/%1/%2?length=%3")
+                                               .arg(anilistId)
+                                               .arg(episodio)
+                                               .arg(largo);
+                QNetworkReply *saltos = m_red.get(peticion(rutaSaltos, false, 10000));
+                connect(saltos, &QNetworkReply::finished, this,
+                        [this, saltos, generacion]() {
+                            const QByteArray respuestaSaltos = saltos->readAll();
+                            const int estadoSaltos =
+                                saltos->attribute(QNetworkRequest::HttpStatusCodeAttribute)
+                                    .toInt();
+                            saltos->deleteLater();
+                            if (generacion != m_generacionSaltos) return;
+                            if (estadoSaltos != 200) {
+                                emit saltosListos({});
+                                return;
+                            }
+
+                            QVariantList intervalos;
+                            const QJsonArray array =
+                                QJsonDocument::fromJson(respuestaSaltos).array();
+                            for (const QJsonValue &valor : array) {
+                                if (!valor.isObject()) continue;
+                                const QJsonObject objeto = valor.toObject();
+                                QVariantMap intervalo;
+                                intervalo.insert(QStringLiteral("type"),
+                                                 objeto.value(QStringLiteral("type")).toString());
+                                intervalo.insert(QStringLiteral("start"),
+                                                 objeto.value(QStringLiteral("start")).toDouble());
+                                intervalo.insert(QStringLiteral("end"),
+                                                 objeto.value(QStringLiteral("end")).toDouble());
+                                intervalos.append(intervalo);
+                            }
+                            emit saltosListos(intervalos);
+                        });
+            });
 }
 
 void Api::cargarAjustes() {

@@ -11,6 +11,14 @@ Item {
     property var ficha: ({})
     property var episodios: []
     property bool cargando: true
+    readonly property string idPortada: proveedor.length > 0 && referencia.length > 0
+        ? portadas.idPara(proveedor, referencia) : ""
+
+    function solicitarPortada() {
+        if (proveedor.length > 0 && referencia.length > 0) {
+            portadas.solicitar(proveedor, referencia)
+        }
+    }
 
     signal volver()
     signal reproducir(var episodio)
@@ -25,12 +33,15 @@ Item {
         ficha = ({})
         episodios = []
         cargando = true
+        solicitarPortada()
     }
     onReferenciaChanged: {
         ficha = ({})
         episodios = []
         cargando = true
+        solicitarPortada()
     }
+    Component.onCompleted: solicitarPortada()
 
     ScrollView {
         anchors.fill: parent
@@ -56,6 +67,7 @@ Item {
                 spacing: 28
 
                 Rectangle {
+                    id: portadaFicha
                     Layout.preferredWidth: 190
                     Layout.preferredHeight: 262
                     radius: Tema.radio
@@ -81,6 +93,20 @@ Item {
                         font.family: Tema.fuente
                         font.pixelSize: 54
                         font.bold: true
+                    }
+
+                    Image {
+                        anchors.fill: parent
+                        visible: status === Image.Ready
+                        fillMode: Image.PreserveAspectCrop
+                        asynchronous: true
+                        cache: false
+                        sourceSize.width: Math.round(portadaFicha.width * 2)
+                        sourceSize.height: Math.round(portadaFicha.height * 2)
+                        source: pagina.idPortada.length > 0 && portadas.revision >= 0
+                            && portadas.cargada(pagina.idPortada)
+                            ? "image://portada/" + pagina.idPortada + "?v=" + portadas.revision
+                            : ""
                     }
                 }
 

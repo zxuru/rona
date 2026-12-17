@@ -13,6 +13,18 @@ Item {
     readonly property string referencia: (ref && ref.value) ? String(ref.value) : ""
     readonly property int anyo: (item && item.year !== undefined) ? Number(item.year) : 0
     readonly property int episodio: (item && item.episodeNumber !== undefined) ? Number(item.episodeNumber) : 0
+    readonly property string idPortada: proveedor.length > 0 && referencia.length > 0
+        ? portadas.idPara(proveedor, referencia) : ""
+
+    function solicitarPortada() {
+        if (proveedor.length > 0 && referencia.length > 0) {
+            portadas.solicitar(proveedor, referencia)
+        }
+    }
+
+    onProveedorChanged: solicitarPortada()
+    onReferenciaChanged: solicitarPortada()
+    Component.onCompleted: solicitarPortada()
 
     width: ancho
     height: 252
@@ -44,6 +56,21 @@ Item {
             font.family: Tema.fuente
             font.pixelSize: 46
             font.bold: true
+        }
+
+        Image {
+            id: imagenPortada
+            anchors.fill: parent
+            visible: status === Image.Ready
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+            cache: false
+            sourceSize.width: Math.max(1, Math.round(portada.width * 2))
+            sourceSize.height: Math.max(1, Math.round(portada.height * 2))
+            source: raiz.idPortada.length > 0 && portadas.revision >= 0
+                && portadas.cargada(raiz.idPortada)
+                ? "image://portada/" + raiz.idPortada + "?v=" + portadas.revision
+                : ""
         }
 
         Rectangle {

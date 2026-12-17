@@ -11,6 +11,7 @@
 #include <cstdio>
 
 #include "api.h"
+#include "portadas.h"
 #include "servidor.h"
 
 int main(int argc, char **argv) {
@@ -33,10 +34,13 @@ int main(int argc, char **argv) {
 
     Servidor servidor;
     Api api;
+    auto *portadas = new Portadas;
 
     QQmlApplicationEngine motor;
+    motor.addImageProvider(QStringLiteral("portada"), portadas);
     motor.rootContext()->setContextProperty(QStringLiteral("servidor"), &servidor);
     motor.rootContext()->setContextProperty(QStringLiteral("api"), &api);
+    motor.rootContext()->setContextProperty(QStringLiteral("portadas"), portadas);
     // Recorridos de desarrollo: RONA_GUION=ficha|buscar|ajustes|reproducir.
     motor.rootContext()->setContextProperty(QStringLiteral("guion"), qEnvironmentVariable("RONA_GUION"));
 

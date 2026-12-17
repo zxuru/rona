@@ -7,36 +7,243 @@ import "../componentes" as Comp
 
 Item {
     id: pagina
-    property var fuente: null
+    property var fuentes: []
     property string titulo: ""
     property var animeRef: null
     property var episodeRef: null
+    property real episodeNumber: 0
     property string modo: "sub"
     property double inicioS: 0
     property double watchId: 0
     property string errorRepro: ""
 
+    property int indiceFuente: 0
+    property var fuentesFallidas: []
+    property var etiquetasFuentes: []
+    property bool sesionIniciada: false
+    property double posicionARestaurar: 0
+    property int indiceCambioPendiente: -1
+
+    property var pistasSubtitulo: []
+    property int indiceSubtitulo: 0
+    property var etiquetasSubtitulo: ["Sin subtítulos"]
+    property string subtituloActual: ""
+    property var cuesSubtitulo: []
+    property string errorSubtitulo: ""
+
+    property var saltos: []
+    property bool saltosPedidos: false
+
+    readonly property var saltoVisible: {
+        var pos = reproductor.position / 1000
+        if (saltos.length === 0) return null
+        for (var i = 0; i < saltos.length; i++) {
+            var salto = saltos[i]
+            if (pos >= Number(salto.start) && pos < Number(salto.end)) return salto
+        }
+        return null
+    }
+
+    readonly property string textoSubtitulo: {
+        var pos = reproductor.position / 1000
+        if (subtituloActual.length === 0 || cuesSubtitulo.length === 0) return ""
+        for (var i = 0; i < cuesSubtitulo.length; i++) {
+            var cue = cuesSubtitulo[i]
+            if (pos >= Number(cue.inicio) && pos < Number(cue.fin)) return String(cue.texto)
+        }
+        return ""
+    }
+
     signal volver()
 
-    function cargar() {
-        errorRepro = ""
-        watchId = 0
-        reproductor.stop()
-        reproductor.source = (fuente && fuente.url) ? fuente.url : ""
-        reproductor.play()
-        if (animeRef && episodeRef) {
-            api.iniciarWatch(animeRef, episodeRef, modo, inicioS)
+    function etiquetaFuente(fuente) {
+        if (!fuente) return "Fuente"
+        var tipo = fuente.kind === "hls" ? "HLS" : "Archivo"
+        return tipo + (fuente.quality ? " · " + fuente.quality : "")
+    }
+
+    function actualizarEtiquetasFuentes() {
+        var etiquetas = []
+        for (var i = 0; i < fuentes.length; i++) etiquetas.push(etiquetaFuente(fuentes[i]))
+        etiquetasFuentes = etiquetas
+    }
+
+    function prepararSubtitulos(fuente) {
+        var lista = (fuente && fuente.subtitles) ? fuente.subtitles : []
+        var etiquetas = ["Sin subtítulos"]
+        for (var i = 0; i < lista.length; i++) {
+            var pista = lista[i]
+            etiquetas.push(pista.label || pista.lang || ("Subtítulos " + (i + 1)))
+        }
+        pistasSubtitulo = lista
+        etiquetasSubtitulo = etiquetas
+        indiceSubtitulo = 0
+        subtituloActual = ""
+        cuesSubtitulo = []
+        errorSubtitulo = ""
+        if (lista.length > 0) {
+            var elegida = 1
+            for (var j = 0; j < lista.length; j++) {
+                if (lista[j].default === true) {
+                    elegida = j + 1
+                    break
+                }
+            }
+            activarSubtitulo(elegida)
         }
     }
 
-    onFuenteChanged: {
-        if (fuente && fuente.url) cargar()
+    function activarSubtitulo(indice) {
+        indiceSubtitulo = indice
+        cuesSubtitulo = []
+        errorSubtitulo = ""
+        if (indice <= 0 || indice > pistasSubtitulo.length) {
+            subtituloActual = ""
+            return
+        }
+        var pista = pistasSubtitulo[indice - 1]
+        subtituloActual = pista.url || ""
+        if (subtituloActual.length > 0) api.cargarSubtitulo(subtituloActual)
+    }
+
+    function pedirSaltos() {
+        if (saltosPedidos || !sesionIniciada || !animeRef || reproductor.duration <= 0) return
+        if (episodeNumber <= 0 || Math.floor(episodeNumber) !== episodeNumber) {
+            saltosPedidos = true
+            return
+        }
+        saltosPedidos = true
+        api.cargarSaltos(animeRef.providerId, animeRef.value,
+                         Math.round(episodeNumber), reproductor.duration / 1000)
+    }
+
+    function posicionActual() {
+        if (reproductor.position > 0) return reproductor.position / 1000
+        return posicionARestaurar
+    }
+
+    function cargarFuente(indice, posicionS) {
+        if (!fuentes || indice < 0 || indice >= fuentes.length) return
+        indiceFuente = indice
+        indiceCambioPendiente = -1
+        posicionARestaurar = Math.max(0, Number(posicionS) || 0)
+        errorRepro = ""
+        reproductor.stop()
+        reproductor.source = fuentes[indice].url || ""
+        prepararSubtitulos(fuentes[indice])
+        reproductor.play()
+    }
+
+    function elegirFuente(indice) {
+        if (!fuentes || indice < 0 || indice >= fuentes.length) return
+        cambioFuenteTimer.stop()
+        var pos = posicionActual()
+        fuentesFallidas = []
+        indiceCambioPendiente = -1
+        cargarFuente(indice, pos)
+    }
+
+    function manejarFalloFuente(mensaje) {
+        if (!sesionIniciada || !fuentes || fuentes.length === 0) return
+        if (indiceCambioPendiente >= 0) return
+        var actual = indiceFuente
+        if (fuentesFallidas.indexOf(actual) === -1) {
+            fuentesFallidas = fuentesFallidas.concat([actual])
+        }
+        posicionARestaurar = Math.max(0, posicionActual())
+        var siguiente = -1
+        for (var i = 0; i < fuentes.length; i++) {
+            if (fuentesFallidas.indexOf(i) === -1) {
+                siguiente = i
+                break
+            }
+        }
+        var detalle = mensaje && String(mensaje).length > 0 ? String(mensaje) : "la fuente no respondió"
+        if (siguiente >= 0) {
+            indiceCambioPendiente = siguiente
+            errorRepro = "Falló " + etiquetaFuente(fuentes[actual]) + ": " + detalle
+                + ". Probando " + etiquetaFuente(fuentes[siguiente]) + "…"
+            cambioFuenteTimer.restart()
+        } else {
+            errorRepro = "No se pudo reproducir ninguna fuente: " + detalle
+        }
+    }
+
+    function reintentar() {
+        if (!episodeRef) return
+        posicionARestaurar = posicionActual()
+        var calidad = (fuentes && fuentes[indiceFuente]) ? fuentes[indiceFuente].quality : ""
+        api.reproducirEpisodio(episodeRef.providerId, episodeRef.value, modo, calidad || "", true)
+    }
+
+    function textoSalto(salto) {
+        if (!salto) return ""
+        if (salto.type === "op") return "Saltar opening"
+        if (salto.type === "ed") return "Saltar ending"
+        return "Saltar resumen"
+    }
+
+    function cerrarSesion() {
+        if (watchId > 0) {
+            api.actualizarWatch(watchId, reproductor.position / 1000, reproductor.duration / 1000)
+            watchId = 0
+        }
+        reproductor.stop()
+        sesionIniciada = false
+        volver()
+    }
+
+    onFuentesChanged: {
+        if (!fuentes || fuentes.length === 0) return
+        actualizarEtiquetasFuentes()
+        if (!sesionIniciada) {
+            sesionIniciada = true
+            watchId = 0
+            fuentesFallidas = []
+            indiceCambioPendiente = -1
+            saltos = []
+            saltosPedidos = false
+            if (animeRef && episodeRef) {
+                api.iniciarWatch(animeRef, episodeRef, modo, inicioS)
+            }
+            cargarFuente(0, inicioS)
+        } else {
+            // Una resolución nueva (reintento): conservar la posición y la calidad
+            // elegida si sigue existiendo.
+            var pos = posicionActual()
+            var calidad = fuentes[indiceFuente] ? fuentes[indiceFuente].quality : ""
+            var elegida = 0
+            for (var i = 0; i < fuentes.length; i++) {
+                if (calidad && fuentes[i].quality === calidad) {
+                    elegida = i
+                    break
+                }
+            }
+            fuentesFallidas = []
+            indiceCambioPendiente = -1
+            cargarFuente(elegida, pos)
+        }
     }
 
     Connections {
         target: api
         function onWatchIniciado(id) {
-            if (pagina.visible) pagina.watchId = id
+            if (pagina.visible && pagina.sesionIniciada) pagina.watchId = id
+        }
+        function onSubtituloListo(url, cues) {
+            if (url === pagina.subtituloActual) {
+                pagina.cuesSubtitulo = cues
+                pagina.errorSubtitulo = ""
+            }
+        }
+        function onSubtituloFallido(url, mensaje) {
+            if (url === pagina.subtituloActual) {
+                pagina.cuesSubtitulo = []
+                pagina.errorSubtitulo = "No se pudieron cargar los subtítulos: " + mensaje
+            }
+        }
+        function onSaltosListos(intervalos) {
+            if (pagina.visible) pagina.saltos = intervalos
         }
     }
 
@@ -49,12 +256,17 @@ Item {
         }
         onMediaStatusChanged: {
             if (mediaStatus === MediaPlayer.LoadedMedia) {
-                if (pagina.inicioS > 0) reproductor.setPosition(pagina.inicioS * 1000)
+                if (pagina.posicionARestaurar > 0) {
+                    reproductor.setPosition(pagina.posicionARestaurar * 1000)
+                    pagina.posicionARestaurar = 0
+                }
                 reproductor.play()
+                pagina.pedirSaltos()
             }
         }
+        onDurationChanged: pagina.pedirSaltos()
         onErrorOccurred: function(error, mensaje) {
-            if (error !== MediaPlayer.NoError) pagina.errorRepro = mensaje
+            if (error !== MediaPlayer.NoError) pagina.manejarFalloFuente(mensaje)
         }
     }
 
@@ -70,53 +282,131 @@ Item {
     }
 
     Rectangle {
+        id: barraSuperior
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
-        height: 62
-        color: "#b308080a"
+        height: 64
+        color: "#cc08080a"
+        z: 2
 
         RowLayout {
             anchors.fill: parent
             anchors.leftMargin: 20
             anchors.rightMargin: 20
-            spacing: 14
+            spacing: 12
 
             Comp.Boton {
                 texto: "← Volver"
                 pequeno: true
-                onPulsado: {
-                    reproductor.stop()
-                    pagina.volver()
-                }
+                onPulsado: pagina.cerrarSesion()
             }
 
             Text {
                 text: pagina.titulo
                 color: Tema.texto
                 font.family: Tema.fuente
-                font.pixelSize: 16
+                font.pixelSize: 15
                 font.bold: true
                 elide: Text.ElideRight
                 Layout.fillWidth: true
             }
 
-            Text {
-                visible: !!(pagina.fuente && pagina.fuente.kind)
-                text: pagina.fuente && pagina.fuente.kind ? (String(pagina.fuente.kind).toUpperCase() + (pagina.fuente.quality ? " · " + pagina.fuente.quality : "")) : ""
-                color: Tema.textoDim
-                font.family: Tema.mono
-                font.pixelSize: 11
+            ComboBox {
+                id: selectorFuente
+                Layout.preferredWidth: 176
+                model: pagina.etiquetasFuentes
+                enabled: pagina.fuentes.length > 1
+                font.family: Tema.fuente
+                font.pixelSize: 12
+                palette.text: Tema.texto
+                palette.windowText: Tema.texto
+                palette.buttonText: Tema.texto
+                palette.window: Tema.elevada
+                palette.button: Tema.elevada
+                palette.mid: "#44444f"
+                palette.dark: "#22222a"
+                palette.light: "#44444f"
+                onActivated: function(index) { pagina.elegirFuente(index) }
+                Binding {
+                    target: selectorFuente
+                    property: "currentIndex"
+                    value: pagina.indiceFuente
+                    when: !selectorFuente.popup.visible
+                    restoreMode: Binding.RestoreNone
+                }
+            }
+
+            ComboBox {
+                id: selectorSubtitulo
+                Layout.preferredWidth: 156
+                model: pagina.etiquetasSubtitulo
+                enabled: pagina.pistasSubtitulo.length > 0
+                font.family: Tema.fuente
+                font.pixelSize: 12
+                palette.text: Tema.texto
+                palette.windowText: Tema.texto
+                palette.buttonText: Tema.texto
+                palette.window: Tema.elevada
+                palette.button: Tema.elevada
+                palette.mid: "#44444f"
+                palette.dark: "#22222a"
+                palette.light: "#44444f"
+                onActivated: function(index) { pagina.activarSubtitulo(index) }
+                Binding {
+                    target: selectorSubtitulo
+                    property: "currentIndex"
+                    value: pagina.indiceSubtitulo
+                    when: !selectorSubtitulo.popup.visible
+                    restoreMode: Binding.RestoreNone
+                }
+            }
+        }
+    }
+
+    Text {
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: barraControles.top
+        anchors.bottomMargin: 22
+        width: Math.min(parent.width - 120, 920)
+        text: pagina.textoSubtitulo
+        visible: text.length > 0
+        color: "#ffffff"
+        style: Text.Outline
+        styleColor: "#000000"
+        font.family: Tema.fuente
+        font.pixelSize: 24
+        font.bold: true
+        wrapMode: Text.WordWrap
+        horizontalAlignment: Text.AlignHCenter
+        z: 4
+    }
+
+    Comp.Boton {
+        visible: pagina.saltoVisible !== null
+        anchors.right: barraControles.right
+        anchors.rightMargin: 24
+        anchors.bottom: barraControles.top
+        anchors.bottomMargin: 18
+        texto: pagina.textoSalto(pagina.saltoVisible)
+        pequeno: true
+        destacado: true
+        z: 5
+        onPulsado: {
+            if (pagina.saltoVisible) {
+                reproductor.setPosition(Number(pagina.saltoVisible.end) * 1000 + 100)
             }
         }
     }
 
     Rectangle {
+        id: barraControles
         anchors.bottom: parent.bottom
         anchors.left: parent.left
         anchors.right: parent.right
-        height: 92
+        height: 118
         color: "#cc08080a"
+        z: 2
 
         ColumnLayout {
             anchors.fill: parent
@@ -169,13 +459,40 @@ Item {
                 }
             }
 
-            Text {
-                visible: pagina.errorRepro !== ""
-                text: "No se pudo reproducir: " + pagina.errorRepro
-                color: Tema.peligro
-                font.family: Tema.fuente
-                font.pixelSize: 12
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 12
+
+                Text {
+                    Layout.fillWidth: true
+                    visible: pagina.errorRepro !== "" || pagina.errorSubtitulo !== ""
+                    text: pagina.errorRepro !== "" ? pagina.errorRepro : pagina.errorSubtitulo
+                    color: pagina.errorRepro !== "" ? Tema.peligro : Tema.textoDim
+                    font.family: Tema.fuente
+                    font.pixelSize: 12
+                    elide: Text.ElideRight
+                }
+
+                Comp.Boton {
+                    visible: pagina.errorRepro !== "" && pagina.fuentes.length > 0
+                        && pagina.fuentesFallidas.length >= pagina.fuentes.length
+                    texto: "Reintentar"
+                    pequeno: true
+                    onPulsado: pagina.reintentar()
+                }
             }
+        }
+    }
+
+    Timer {
+        id: cambioFuenteTimer
+        interval: 300
+        repeat: false
+        onTriggered: {
+            if (!pagina.visible || pagina.indiceCambioPendiente < 0) return
+            var indice = pagina.indiceCambioPendiente
+            pagina.indiceCambioPendiente = -1
+            pagina.cargarFuente(indice, pagina.posicionARestaurar)
         }
     }
 
@@ -188,11 +505,14 @@ Item {
 
     onVisibleChanged: {
         if (!visible) {
-            if (pagina.watchId > 0) {
-                api.actualizarWatch(pagina.watchId, reproductor.position / 1000, reproductor.duration / 1000)
-                pagina.watchId = 0
+            cambioFuenteTimer.stop()
+            indiceCambioPendiente = -1
+            if (watchId > 0) {
+                api.actualizarWatch(watchId, reproductor.position / 1000, reproductor.duration / 1000)
+                watchId = 0
             }
             reproductor.stop()
+            sesionIniciada = false
         }
     }
 }

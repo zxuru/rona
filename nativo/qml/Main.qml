@@ -20,7 +20,7 @@ ApplicationWindow {
     property bool servidorListo: false
     property string fichaProveedor: ""
     property string fichaRef: ""
-    property var fuenteActual: null
+    property var fuentesActuales: []
     property var pendiente: ({})
     property string aviso: ""
     property bool reproIniciada: false
@@ -159,9 +159,11 @@ ApplicationWindow {
                             titulo: (ep.title || ("Episodio " + ep.number)) + (ventana.ficha && ventana.ficha.title ? " · " + ventana.ficha.title : ""),
                             animeRef: ep.animeRef,
                             episodeRef: ep.ref,
+                            episodeNumber: ep.number,
                             mode: ep.mode,
                             startAtS: 0
                         }
+                        ventana.fuentesActuales = []
                         api.reproducirEpisodio(ep.ref.providerId, ep.ref.value, ep.mode)
                     }
                 }
@@ -172,14 +174,15 @@ ApplicationWindow {
 
                 Paginas.Reproductor {
                     id: reproductorPagina
-                    fuente: ventana.fuenteActual
+                    fuentes: ventana.fuentesActuales
                     titulo: ventana.pendiente.titulo || ""
                     animeRef: ventana.pendiente.animeRef || null
                     episodeRef: ventana.pendiente.episodeRef || null
+                    episodeNumber: ventana.pendiente.episodeNumber || 0
                     modo: ventana.pendiente.mode || "sub"
                     inicioS: ventana.pendiente.startAtS || 0
                     onVolver: {
-                        ventana.fuenteActual = null
+                        ventana.fuentesActuales = []
                         ventana.seccion = "ficha"
                         if (ventana.fichaProveedor && ventana.fichaRef) {
                             api.cargarFicha(ventana.fichaProveedor, ventana.fichaRef)
@@ -279,6 +282,7 @@ ApplicationWindow {
         function onListo() {
             ventana.servidorListo = true
             api.configurar(servidor.baseUrl, servidor.cookie)
+            portadas.configurar(servidor.baseUrl, servidor.cookie)
             api.cargarInicio()
 
             // Recorridos de desarrollo: RONA_GUION=ficha|buscar|ajustes|reproducir
@@ -290,8 +294,8 @@ ApplicationWindow {
 
     Connections {
         target: api
-        function onFuenteLista(fuente) {
-            ventana.fuenteActual = fuente
+        function onFuentesListas(fuentes) {
+            ventana.fuentesActuales = fuentes
             ventana.seccion = "reproductor"
         }
         function onEpisodiosListos(lista) {
