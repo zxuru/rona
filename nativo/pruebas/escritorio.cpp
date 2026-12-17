@@ -16,6 +16,12 @@
 #include <QTimer>
 #include <QWindow>
 
+#ifdef Q_OS_LINUX
+#include <cerrno>
+#include <csignal>
+#include <unistd.h>
+#endif
+
 #include "argumentos.h"
 #include "bandeja.h"
 #include "instancia.h"
@@ -49,6 +55,64 @@ QProcessEnvironment entornoAplicacion() {
     ambiente.insert(QStringLiteral("RONA_ANILIST_OFFLINE"), QStringLiteral("1"));
     ambiente.insert(QStringLiteral("RONA_ANISKIP_OFFLINE"), QStringLiteral("1"));
     return ambiente;
+}
+
+
+QList<qint64> hijosDe(qint64 pid) {
+#ifdef Q_OS_LINUX
+    QFile archivo(QStringLiteral("/proc/%1/task/%1/children").arg(pid));
+    if (!archivo.open(QIODevice::ReadOnly)) return {};
+    QList<qint64> pids;
+    const QList<QByteArray> partes = archivo.readAll().simplified().split(' ');
+    for (const QByteArray &parte : partes) {
+        bool ok = false;
+        const qint64 valor = parte.toLongLong(&ok);
+        if (ok && valor > 0) pids.append(valor);
+    }
+    return pids;
+#else
+    Q_UNUSED(pid);
+    return {};
+#endif
+}
+
+bool procesoVivo(qint64 pid) {
+    if (pid <= 0) return false;
+#ifdef Q_OS_LINUX
+    if (::kill(static_cast<pid_t>(pid), 0) == 0) return true;
+    return errno != ESRCH;
+#else
+    return false;
+#endif
+}
+
+QList<qint64> esperarHijosDe(QProcess &proceso, int ms) {
+    QElapsedTimer reloj;
+    reloj.start();
+    QList<qint64> hijos;
+    while (reloj.elapsed() < ms && proceso.state() == QProcess::Running) {
+        hijos = hijosDe(proceso.processId());
+        if (!hijos.isEmpty()) return hijos;
+        QTest::qWait(30);
+    }
+    return hijos;
+}
+
+bool esperarSinProcesos(const QList<qint64> &pids, int ms) {
+    QElapsedTimer reloj;
+    reloj.start();
+    while (reloj.elapsed() < ms) {
+        bool quedaAlguno = false;
+        for (qint64 pid : pids) {
+            if (procesoVivo(pid)) quedaAlguno = true;
+        }
+        if (!quedaAlguno) return true;
+        QTest::qWait(40);
+    }
+    for (qint64 pid : pids) {
+        if (procesoVivo(pid)) return false;
+    }
+    return true;
 }
 
 }  // namespace
@@ -206,21 +270,94 @@ private slots:
     void ventanaRealCierraSinBandejaYSale() {
         // Aplicación completa: arranca el servidor Bun real con los proveedores
         // de prueba, carga Main.qml, pide cerrar la ventana y debe salir con 0
-        // (el cierre ordenado del servidor hijo lo cubre prueba-servidor).
+        // sin dejar vivo al servidor hijo.
         if (!QFileInfo::exists(binarioAplicacion())) QSKIP("falta rona-nativa compilada");
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
         QProcess app;
         QProcessEnvironment ambiente = entornoAplicacion();
         ambiente.insert(QStringLiteral("RONA_SIN_BANDEJA"), QStringLiteral("1"));
-        ambiente.insert(QStringLiteral("RONA_CIERRE_MS"), QStringLiteral("1800"));
+        ambiente.insert(QStringLiteral("RONA_SOCKET"), dir.filePath(QStringLiteral("cierre.sock")));
+        ambiente.insert(QStringLiteral("RONA_CIERRE_MS"), QStringLiteral("2200"));
         app.setProcessEnvironment(ambiente);
         app.setWorkingDirectory(QStringLiteral(RONA_RAIZ));
         app.start(binarioAplicacion());
         QVERIFY(app.waitForStarted(5000));
+        const QList<qint64> hijos = esperarHijosDe(app, 5000);
+        QVERIFY2(!hijos.isEmpty(), "no se vio el servidor hijo mientras la ventana estaba abierta");
         QVERIFY2(app.waitForFinished(15000),
                  qPrintable(QStringLiteral("la ventana no terminó al cerrarse sin bandeja; salida: ")
                             + QString::fromUtf8(app.readAllStandardError())));
         QCOMPARE(app.exitStatus(), QProcess::NormalExit);
         QCOMPARE(app.exitCode(), 0);
+        QVERIFY2(esperarSinProcesos(hijos, 5000),
+                 "quedó vivo el servidor hijo después de cerrar sin bandeja");
+    }
+
+    void salirDesdeBandejaTrasOcultarTerminaSinHijos() {
+        // Con bandeja, la X oculta la ventana y la aplicación sigue viva; luego
+        // «Salir» (el mismo método que la acción del menú) debe terminar el
+        // cliente, el servidor Bun y cualquier hijo sin dejar restos.
+        if (!QFileInfo::exists(binarioAplicacion())) QSKIP("falta rona-nativa compilada");
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        QProcess app;
+        QProcessEnvironment ambiente = entornoAplicacion();
+        ambiente.remove(QStringLiteral("RONA_SIN_BANDEJA"));
+        ambiente.insert(QStringLiteral("RONA_SOCKET"), dir.filePath(QStringLiteral("bandeja.sock")));
+        ambiente.insert(QStringLiteral("RONA_CIERRE_MS"), QStringLiteral("1000"));
+        ambiente.insert(QStringLiteral("RONA_SALIR_MS"), QStringLiteral("3000"));
+        app.setProcessEnvironment(ambiente);
+        app.setWorkingDirectory(QStringLiteral(RONA_RAIZ));
+        app.start(binarioAplicacion());
+        QVERIFY(app.waitForStarted(5000));
+        const QList<qint64> hijos = esperarHijosDe(app, 5000);
+        QVERIFY2(!hijos.isEmpty(), "no se vio el servidor hijo con la bandeja activa");
+
+        // La X ya ocultó la ventana (1000 ms) pero todavía no se pidió Salir.
+        QTest::qWait(1500);
+        QVERIFY2(app.state() == QProcess::Running,
+                 "con bandeja, cerrar la ventana debe ocultarla y mantener el proceso hasta Salir");
+        QVERIFY2(app.waitForFinished(12000),
+                 qPrintable(QStringLiteral("«Salir» de la bandeja no terminó la aplicación; salida: ")
+                            + QString::fromUtf8(app.readAllStandardError())));
+        QCOMPARE(app.exitStatus(), QProcess::NormalExit);
+        QCOMPARE(app.exitCode(), 0);
+        QVERIFY2(esperarSinProcesos(hijos, 5000),
+                 "quedaron hijos vivos después de pulsar «Salir» en la bandeja");
+    }
+
+    void sigtermYSigintSalenOrdenadamenteSinHijos() {
+        if (!QFileInfo::exists(binarioAplicacion())) QSKIP("falta rona-nativa compilada");
+#ifdef Q_OS_LINUX
+        const QList<QPair<int, int>> senales = {{SIGTERM, 128 + SIGTERM},
+                                                {SIGINT, 128 + SIGINT}};
+        for (const auto &senal : senales) {
+            QTemporaryDir dir;
+            QVERIFY(dir.isValid());
+            QProcess app;
+            QProcessEnvironment ambiente = entornoAplicacion();
+            ambiente.insert(QStringLiteral("RONA_SIN_BANDEJA"), QStringLiteral("1"));
+            ambiente.insert(QStringLiteral("RONA_SOCKET"),
+                            dir.filePath(QStringLiteral("senal-%1.sock").arg(senal.first)));
+            app.setProcessEnvironment(ambiente);
+            app.setWorkingDirectory(QStringLiteral(RONA_RAIZ));
+            app.start(binarioAplicacion());
+            QVERIFY(app.waitForStarted(5000));
+            const QList<qint64> hijos = esperarHijosDe(app, 5000);
+            QVERIFY2(!hijos.isEmpty(), "no se vio el servidor hijo antes de la señal");
+            QCOMPARE(::kill(static_cast<pid_t>(app.processId()), senal.first), 0);
+            QVERIFY2(app.waitForFinished(12000),
+                     qPrintable(QStringLiteral("la señal %1 no terminó la aplicación")
+                                    .arg(senal.first)));
+            QCOMPARE(app.exitStatus(), QProcess::NormalExit);
+            QCOMPARE(app.exitCode(), senal.second);
+            QVERIFY2(esperarSinProcesos(hijos, 5000),
+                     "quedaron hijos vivos después de la señal");
+        }
+#else
+        QSKIP("señales POSIX sólo en Linux");
+#endif
     }
 
     void segundaInstanciaRealTerminaYLaPrimeraSigue() {
@@ -240,6 +377,8 @@ private slots:
         QVERIFY(primera.waitForStarted(5000));
         QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(socket), 10000);
         QVERIFY(primera.state() == QProcess::Running);
+        const QList<qint64> hijosPrimera = esperarHijosDe(primera, 5000);
+        QVERIFY2(!hijosPrimera.isEmpty(), "la primera instancia no arrancó su servidor");
 
         QProcess segunda;
         segunda.setProcessEnvironment(ambiente);
@@ -251,10 +390,17 @@ private slots:
         QCOMPARE(segunda.exitStatus(), QProcess::NormalExit);
         QCOMPARE(segunda.exitCode(), 0);
 
-        // La primera sigue viva hasta su cierre programado; luego sale con 0.
+        // La segunda no arrancó otro servidor ni borró el socket de la primera.
+        QVERIFY(QFileInfo::exists(socket));
+        QCOMPARE(hijosDe(primera.processId()), hijosPrimera);
+
+        // La primera sigue viva hasta su cierre programado; luego sale con 0
+        // y su servidor hijo tampoco queda vivo.
         QVERIFY(primera.state() == QProcess::Running || primera.exitCode() == 0);
         QVERIFY2(primera.waitForFinished(12000), "la primera instancia no terminó");
         QCOMPARE(primera.exitCode(), 0);
+        QVERIFY2(esperarSinProcesos(hijosPrimera, 5000),
+                 "quedó vivo el servidor de la primera instancia al terminar");
     }
 };
 

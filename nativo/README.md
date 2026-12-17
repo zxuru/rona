@@ -76,8 +76,10 @@ Al cerrar la ventana pide el cierre ordenado del servidor.
 
 - **Bandeja nativa**: si el escritorio ofrece anfitrión de bandeja (`QSystemTrayIcon`), se crea un
   icono con el menú «Mostrar/Ocultar ventana» y «Salir»; el clic izquierdo enseña la ventana y
-  cerrar con la X la oculta sin terminar la aplicación ni el servidor. Si no hay bandeja (o se
-  pasa `--sin-bandeja` / `RONA_SIN_BANDEJA=1`), no se crea icono y cerrar la ventana termina la
+  cerrar con la X la oculta sin terminar la aplicación ni el servidor (al ocultarse la ventana,
+  el reproductor detiene el audio y guarda la posición). «Salir» termina el cliente, el servidor
+  y cualquier hijo, también ante `SIGTERM`/`SIGINT`. Si no hay bandeja (o se pasa
+  `--sin-bandeja` / `RONA_SIN_BANDEJA=1`), no se crea icono y cerrar la ventana termina la
   aplicación y su servidor con normalidad.
 - **Instancia única**: la primera ventana escucha en un socket local
   (`$XDG_RUNTIME_DIR/rona-nativa-<uid>-<hash-de-config>.sock`; `RONA_SOCKET` lo sustituye). Un
@@ -112,6 +114,7 @@ Al cerrar la ventana pide el cierre ordenado del servidor.
 | `RONA_GUION=ficha\|buscar\|ajustes\|descargas\|reproducir` | Recorrido automático para desarrollo y capturas. Usa el título `fixture/aurora-nocturna`. |
 | `RONA_CAPTURA=/ruta.png` y `RONA_CAPTURA_MS=6000` | Guarda una captura de la ventana para revisar el render. |
 | `RONA_CIERRE_MS=N` | Desarrollo/pruebas: pide cerrar la ventana a los N ms (para comprobar el cierre real). |
+| `RONA_SALIR_MS=N` | Desarrollo/pruebas: pulsa «Salir» de la bandeja a los N ms (mismo cierre ordenado que el menú). |
 | `RONA_ALLOW_LOOPBACK=1` | Sólo pruebas: permite que el proxy reproduzca medios servidos en `127.0.0.1`. |
 
 ## Estructura

@@ -41,6 +41,7 @@ private:
     void alDesconectar(QLocalSocket *socket);
 
     QLocalServer m_servidor;
+    bool m_escuchando = false;
     QString m_ruta;
     QHash<QLocalSocket *, QByteArray> m_buffers;
 };

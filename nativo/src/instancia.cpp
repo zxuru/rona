@@ -50,6 +50,9 @@ Instancia::Instancia(QObject *parent) : QObject(parent), m_ruta(rutaSocketPorDef
 
 Instancia::~Instancia() {
     m_servidor.close();
+    // Sólo borra el socket quien lo creó: una segunda instancia que reenvía el
+    // enlace y termina no debe quitar el de la ventana viva.
+    if (m_escuchando && !m_ruta.isEmpty()) QLocalServer::removeServer(m_ruta);
     for (auto it = m_buffers.begin(); it != m_buffers.end(); ++it) {
         if (it.key() != nullptr) it.key()->deleteLater();
     }
@@ -80,7 +83,10 @@ bool Instancia::escuchar(QString *error) {
     QLocalServer::removeServer(m_ruta);
     m_servidor.setSocketOptions(QLocalServer::UserAccessOption);
     connect(&m_servidor, &QLocalServer::newConnection, this, &Instancia::alNuevaConexion);
-    if (m_servidor.listen(m_ruta)) return true;
+    if (m_servidor.listen(m_ruta)) {
+        m_escuchando = true;
+        return true;
+    }
     if (error != nullptr) error->append(m_servidor.errorString());
     return false;
 }

@@ -11,6 +11,11 @@
 
 #include <cstdio>
 
+#ifdef Q_OS_UNIX
+#include <csignal>
+#include <signal.h>
+#endif
+
 #include "api.h"
 #include "argumentos.h"
 #include "bandeja.h"
@@ -80,7 +85,6 @@ int main(int argc, char **argv) {
     // Recorridos de desarrollo: RONA_GUION=ficha|buscar|ajustes|descargas|reproducir.
     motor.rootContext()->setContextProperty(QStringLiteral("guion"), qEnvironmentVariable("RONA_GUION"));
 
-    QObject::connect(&app, &QCoreApplication::aboutToQuit, &servidor, &Servidor::detener);
     QObject::connect(&instancia, &Instancia::enlaceRecibido, &app, [&](const QVariantMap &enlace) {
         if (enlace.contains(QStringLiteral("url"))
             && servidor.estado() == QLatin1String("error")) {
@@ -103,6 +107,54 @@ int main(int argc, char **argv) {
     motor.load(QUrl(QStringLiteral("qrc:/qml/Main.qml")));
     if (motor.rootObjects().isEmpty()) return 1;
     bandeja.vincular(qobject_cast<QWindow *>(motor.rootObjects().first()));
+
+    // Cierre ordenado único: primero se para el reproductor y se guarda la última
+    // posición (esperando a que el PATCH local termine), después se detiene el
+    // servidor hijo y sólo entonces se sale. Así ninguna ruta deja audio ni
+    // procesos vivos.
+    QObject *raiz = motor.rootObjects().first();
+    bool limpiezaHecha = false;
+    bool cierreSolicitado = false;
+    auto limpiarAplicacion = [&]() {
+        if (limpiezaHecha) return;
+        limpiezaHecha = true;
+        if (raiz != nullptr) {
+            QMetaObject::invokeMethod(raiz, "prepararSalida", Qt::DirectConnection);
+        }
+        api.esperarWatchPendiente(1000);
+        servidor.detener();
+    };
+    auto solicitarCierre = [&](int codigo) {
+        if (cierreSolicitado) return;
+        cierreSolicitado = true;
+        limpiarAplicacion();
+        QCoreApplication::exit(codigo);
+    };
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, &app, [&]() { limpiarAplicacion(); });
+    QObject::connect(&bandeja, &Bandeja::salidaSolicitada, &app, [&]() { solicitarCierre(0); });
+    QObject::connect(&app, &QGuiApplication::lastWindowClosed, &app, [&]() {
+        if (!bandeja.disponible()) solicitarCierre(0);
+    });
+
+#ifdef Q_OS_UNIX
+    // SIGTERM/SIGINT también pasan por el cierre ordenado. El manejador sólo
+    // deja una bandera; el bucle principal la recoge y limpia con calma.
+    static volatile sig_atomic_t senalRecibida = 0;
+    struct sigaction accion {};
+    accion.sa_handler = [](int signo) { senalRecibida = signo; };
+    sigemptyset(&accion.sa_mask);
+    accion.sa_flags = 0;
+    ::sigaction(SIGTERM, &accion, nullptr);
+    ::sigaction(SIGINT, &accion, nullptr);
+    QTimer sondeoDeSenales;
+    QObject::connect(&sondeoDeSenales, &QTimer::timeout, &app, [&]() {
+        if (senalRecibida == 0) return;
+        const int signo = senalRecibida;
+        senalRecibida = 0;
+        solicitarCierre(128 + signo);
+    });
+    sondeoDeSenales.start(50);
+#endif
 
     // Gancho de desarrollo: pide cerrar la ventana a los N ms para comprobar
     // desde una prueba real que cerrar sin bandeja termina la aplicación.
@@ -129,6 +181,12 @@ int main(int argc, char **argv) {
             const QImage imagen = ventana->grabWindow();
             imagen.save(captura);
         });
+    }
+
+    // Gancho de desarrollo: pulsa «Salir» de la bandeja a los N ms.
+    const int salirMs = qEnvironmentVariableIntValue("RONA_SALIR_MS");
+    if (salirMs > 0) {
+        QTimer::singleShot(salirMs, &app, [&bandeja]() { bandeja.salir(); });
     }
 
     servidor.iniciar(args.url);
