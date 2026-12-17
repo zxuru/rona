@@ -443,7 +443,19 @@ Item {
                     from: 0
                     to: Math.max(1, reproductor.duration)
                     enabled: reproductor.duration > 0
-                    onMoved: reproductor.setPosition(value)
+                    property real posicionAlEmpezar: 0
+                    onPressedChanged: {
+                        if (pressed) {
+                            posicionAlEmpezar = value
+                        } else if (value !== posicionAlEmpezar && reproductor.duration > 0) {
+                            reproductor.setPosition(value)
+                        }
+                    }
+                    onMoved: {
+                        // Arrastrando sólo se mueve el tirador: se busca al soltar.
+                        // Con teclado (sin pulsación) cada paso busca directamente.
+                        if (!pressed && reproductor.duration > 0) reproductor.setPosition(value)
+                    }
                 }
 
                 Binding {
