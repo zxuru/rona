@@ -17,6 +17,9 @@ Basic.Button {
     property int iconoTamano: 0
     property string atajo: ""
     property string ayuda: ""
+    // Botones que van encima del vídeo: cristal oscuro y texto claro aunque
+    // el tema general sea claro, para que siempre se lean sobre la imagen.
+    property bool sobreVideo: false
     signal pulsado()
 
     readonly property string varianteEfectiva: variante.length > 0
@@ -25,18 +28,25 @@ Basic.Button {
     readonly property bool esIcono: varianteEfectiva === "icono"
     readonly property int tamanoIcono: iconoTamano > 0
         ? iconoTamano : (esIcono ? (grande ? 24 : 20) : (pequeno ? 16 : 18))
-    readonly property color colorTexto: esPrimario ? Tema.textoSobreAcento : Tema.texto
+    readonly property color colorTexto: esPrimario
+        ? Tema.textoSobreAcento : (sobreVideo ? "#f8f5ef" : Tema.texto)
     readonly property color colorFondo: esIcono
-        ? (down ? Tema.presionado : (hovered ? Tema.elevada : "transparent"))
+        ? (down
+            ? (sobreVideo ? "#40ffffff" : Tema.presionado)
+            : (hovered ? (sobreVideo ? "#26ffffff" : Tema.elevada) : "transparent"))
         : (esPrimario
             ? (down ? Tema.acentoFuerte : (hovered ? Qt.lighter(Tema.acento, 1.12) : Tema.acento))
-            : (down ? Tema.presionado
-                    : (hovered
-                        ? (Tema.nombre === "light" ? Qt.lighter(Tema.elevada, 1.04)
-                                                   : Qt.lighter(Tema.elevada, 1.18))
-                        : Tema.elevada)))
+            : sobreVideo
+                ? (down ? "#40ffffff" : (hovered ? "#2effffff" : "#1affffff"))
+                : (down ? Tema.presionado
+                        : (hovered
+                            ? (Tema.nombre === "light" ? Qt.lighter(Tema.elevada, 1.04)
+                                                       : Qt.lighter(Tema.elevada, 1.18))
+                            : Tema.elevada)))
     readonly property color colorSimbolo: esIcono && hovered && enabled
-        ? Tema.acento : colorTexto
+        ? (sobreVideo ? "#ffffff" : Tema.acento) : colorTexto
+    readonly property color colorBorde: esPrimario || esIcono
+        ? "transparent" : (sobreVideo ? "#38ffffff" : Tema.bordeFuerte)
     readonly property string textoTooltip: {
         if (atajo.length > 0) {
             return texto + (ayuda.length > 0 ? " · " + ayuda : "") + "  (" + atajo + ")"
@@ -64,18 +74,18 @@ Basic.Button {
     background: Item {
         Rectangle {
             anchors.fill: parent
-            radius: 6
+            radius: 9
             color: control.colorFondo
-            border.color: control.esPrimario || control.esIcono
-                ? "transparent" : Tema.bordeFuerte
+            border.color: control.colorBorde
             border.width: control.esPrimario || control.esIcono ? 0 : 1
+            Behavior on color { ColorAnimation { duration: 110 } }
         }
 
         // Anillo de foco sólo con navegación de teclado: 2 px en Tema.acento.
         Rectangle {
             anchors.fill: parent
             anchors.margins: -3
-            radius: 9
+            radius: 12
             color: "transparent"
             border.color: Tema.acento
             border.width: 2

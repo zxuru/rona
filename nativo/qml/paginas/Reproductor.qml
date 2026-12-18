@@ -51,8 +51,15 @@ Item {
         ? ventana.visibility === Window.FullScreen : false
     readonly property bool haySiguiente: siguienteEpisodio !== null
         && siguienteEpisodio !== undefined && siguienteEpisodio.ref !== undefined
-    readonly property bool controlesSiempre: reproductor.playbackState !== MediaPlayer.PlayingState
-        || cargandoEpisodio || enBuffer || atasco || errorRepro !== "" || panelAbierto || finDeEpisodio
+    // La interfaz se oculta también en pausa: sólo queda a la vista mientras
+    // hay algo que exige atención (carga, búfer, error, panel o fin) o durante
+    // los 3 s siguientes a mover el ratón o pulsar una tecla.
+    readonly property bool controlesSiempre: cargandoEpisodio || enBuffer || atasco
+        || errorRepro !== "" || panelAbierto || finDeEpisodio || !sesionIniciada
+    readonly property bool interfazVisible: controlesVisibles || controlesSiempre
+    readonly property color colorSobreVideo: "#f8f5ef"
+    readonly property color colorSobreVideoDim: "#c5beb4"
+    readonly property int duracionFundido: 280
     readonly property bool enPausa: sesionIniciada && !saliendo && !atasco && !cargandoEpisodio
         && reproductor.playbackState === MediaPlayer.PausedState
 
@@ -165,9 +172,7 @@ Item {
 
     function mostrarControlesTemporal() {
         controlesVisibles = true
-        if (reproductor.playbackState === MediaPlayer.PlayingState && !cargandoEpisodio
-                && !enBuffer && !atasco && errorRepro === "" && !panelAbierto
-                && !finDeEpisodio) {
+        if (sesionIniciada && !saliendo && !controlesSiempre) {
             ocultarControles.restart()
         } else {
             ocultarControles.stop()
@@ -234,8 +239,9 @@ Item {
             return
         }
         if (reproductor.playbackState === MediaPlayer.PlayingState) {
-            // Al pausar queda un indicador central permanente (icono de pausa y
-            // texto «Pausa») hasta reanudar, en vez de un destello de 600 ms.
+            // Al pausar se muestra el símbolo central (sin texto) junto a la
+            // interfaz; ambos se ocultan con el mismo fundido si el ratón queda
+            // quieto, y vuelven al moverlo sobre el vídeo.
             reproductor.pause()
             iconoTimer.stop()
             iconoCentralVisible = false
@@ -691,54 +697,89 @@ Item {
         }
     }
 
-    // Confirmación central grande (64 px) durante ~600 ms.
+    // Confirmación central (play) durante ~600 ms, con entrada y salida suaves.
     Rectangle {
-        visible: pagina.iconoCentralVisible && pagina.iconoCentral.length > 0
+        id: iconoCentralFondo
+        visible: opacity > 0.001
+        opacity: (pagina.iconoCentralVisible && pagina.iconoCentral.length > 0) ? 1 : 0
+        scale: (pagina.iconoCentralVisible && pagina.iconoCentral.length > 0) ? 1 : 0.88
+        Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+        Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutBack } }
         anchors.centerIn: parent
-        width: 104
-        height: 104
-        radius: 52
-        color: "#99000000"
-        z: 6
-        Comp.Icono {
-            objectName: "iconoCentral"
-            anchors.centerIn: parent
-            nombre: pagina.iconoCentral
-            tamano: 64
-            color: "#ffffff"
-        }
-    }
-
-    // Mientras está en pausa, el símbolo queda fijo en el centro (no bloquea
-    // el clic para reanudar ni tapa subtítulos).
-    Rectangle {
-        id: indicadorPausa
-        objectName: "indicadorPausa"
-        visible: pagina.enPausa && !pagina.iconoCentralVisible
-        anchors.centerIn: parent
-        width: 148
-        height: 148
-        radius: 74
-        color: "#99000000"
+        width: 128
+        height: 128
+        radius: 64
+        color: "transparent"
+        border.color: "#24ffffff"
+        border.width: 1
         z: 6
 
-        Column {
+        Rectangle {
             anchors.centerIn: parent
-            spacing: 4
+            width: 100
+            height: 100
+            radius: 50
+            border.color: "#38ffffff"
+            border.width: 1
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: "#d91b1b22" }
+                GradientStop { position: 1.0; color: "#99000000" }
+            }
+
             Comp.Icono {
-                objectName: "iconoPausaPermanente"
-                anchors.horizontalCenter: parent.horizontalCenter
-                nombre: "pausa"
+                objectName: "iconoCentral"
+                anchors.centerIn: parent
+                nombre: pagina.iconoCentral
                 tamano: 64
                 color: "#ffffff"
             }
-            Text {
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: Textos.t("repro.pausa")
-                color: "#ffffff"
-                font.family: Tema.fuente
-                font.pixelSize: 12
-                font.bold: true
+        }
+    }
+
+    // En pausa sólo se ve el símbolo central, sin texto, mientras la interfaz
+    // está a la vista; al ocultarse la interfaz se desvanece con ella.
+    Item {
+        id: indicadorPausa
+        objectName: "indicadorPausa"
+        visible: opacity > 0.001
+        opacity: (pagina.enPausa && !pagina.iconoCentralVisible
+                  && pagina.interfazVisible) ? 1 : 0
+        scale: opacity > 0.5 ? 1 : 0.9
+        Behavior on opacity { NumberAnimation { duration: pagina.duracionFundido; easing.type: Easing.OutCubic } }
+        Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+        anchors.centerIn: parent
+        width: 136
+        height: 136
+        z: 6
+
+        Rectangle {
+            anchors.centerIn: parent
+            width: 136
+            height: 136
+            radius: 68
+            color: "transparent"
+            border.color: "#24ffffff"
+            border.width: 1
+
+            Rectangle {
+                anchors.centerIn: parent
+                width: 108
+                height: 108
+                radius: 54
+                border.color: "#38ffffff"
+                border.width: 1
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: "#d91b1b22" }
+                    GradientStop { position: 1.0; color: "#99000000" }
+                }
+
+                Comp.Icono {
+                    objectName: "iconoPausaPermanente"
+                    anchors.centerIn: parent
+                    nombre: "pausa"
+                    tamano: 64
+                    color: "#ffffff"
+                }
             }
         }
     }
@@ -748,24 +789,26 @@ Item {
         id: capaEstado
         visible: pagina.cargandoEpisodio || pagina.enBuffer || pagina.atasco
         anchors.centerIn: parent
-        width: columnaEstado.implicitWidth + 56
-        height: columnaEstado.implicitHeight + 40
-        radius: 12
-        color: "#b3000000"
+        width: columnaEstado.implicitWidth + 64
+        height: columnaEstado.implicitHeight + 48
+        radius: 18
+        color: "#cc0d0d12"
+        border.color: "#2effffff"
+        border.width: 1
         z: 7
 
         Column {
             id: columnaEstado
             anchors.centerIn: parent
-            spacing: 12
+            spacing: 14
 
             BusyIndicator {
                 objectName: "spinnerCarga"
                 anchors.horizontalCenter: parent.horizontalCenter
                 running: pagina.cargandoEpisodio || (pagina.enBuffer && !pagina.atasco)
                 visible: pagina.cargandoEpisodio || (pagina.enBuffer && !pagina.atasco)
-                implicitWidth: 40
-                implicitHeight: 40
+                implicitWidth: 42
+                implicitHeight: 42
             }
 
             Text {
@@ -773,7 +816,7 @@ Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 visible: pagina.cargandoEpisodio
                 text: Textos.t("repro.cargando")
-                color: Tema.texto
+                color: pagina.colorSobreVideo
                 font.family: Tema.fuente
                 font.pixelSize: 16
                 font.bold: true
@@ -784,7 +827,7 @@ Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 visible: !pagina.cargandoEpisodio && pagina.enBuffer && !pagina.atasco
                 text: Textos.t("repro.buffer")
-                color: Tema.texto
+                color: pagina.colorSobreVideo
                 font.family: Tema.fuente
                 font.pixelSize: 16
                 font.bold: true
@@ -792,13 +835,13 @@ Item {
 
             Column {
                 visible: pagina.atasco
-                spacing: 12
+                spacing: 14
 
                 Text {
                     objectName: "estadoAtasco"
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: Textos.t("repro.detenida")
-                    color: Tema.texto
+                    color: pagina.colorSobreVideo
                     font.family: Tema.fuente
                     font.pixelSize: 16
                     font.bold: true
@@ -822,6 +865,7 @@ Item {
                         texto: Textos.t("repro.elegirFuente")
                         icono: "fuente"
                         variante: "secundaria"
+                        sobreVideo: true
                         pequeno: true
                         focusPolicy: Qt.NoFocus
                         onPulsado: pagina.elegirOtraFuente()
@@ -831,17 +875,26 @@ Item {
         }
     }
 
+    // Barra superior flotante: degradado que se funde con el vídeo, sin corte
+    // recto. Se desvanece con el resto de la interfaz.
     Rectangle {
         id: barraSuperior
         objectName: "barraSuperior"
-        visible: pagina.controlesVisibles || pagina.controlesSiempre
-        opacity: visible ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 120 } }
+        opacity: pagina.interfazVisible ? 1 : 0
+        visible: opacity > 0.001
+        enabled: pagina.interfazVisible
+        Behavior on opacity {
+            NumberAnimation { duration: pagina.duracionFundido; easing.type: Easing.OutCubic }
+        }
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
-        height: 64
-        color: "#cc08080a"
+        height: 98
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: "#ed000000" }
+            GradientStop { position: 0.52; color: "#8c000000" }
+            GradientStop { position: 1.0; color: "#00000000" }
+        }
         z: 8
 
         // Consume clics en el hueco de la barra para que no alternen el vídeo.
@@ -854,15 +907,16 @@ Item {
 
         RowLayout {
             anchors.fill: parent
-            anchors.leftMargin: 20
-            anchors.rightMargin: 20
-            spacing: 12
+            anchors.leftMargin: 22
+            anchors.rightMargin: 22
+            spacing: 14
 
             Comp.Boton {
                 objectName: "botonVolver"
                 texto: Textos.t("repro.volver")
                 icono: "atras"
                 variante: "secundaria"
+                sobreVideo: true
                 pequeno: true
                 atajo: Textos.t("repro.atajoEscape")
                 focusPolicy: Qt.NoFocus
@@ -871,9 +925,9 @@ Item {
 
             Text {
                 text: pagina.titulo
-                color: Tema.texto
+                color: pagina.colorSobreVideo
                 font.family: Tema.fuente
-                font.pixelSize: 15
+                font.pixelSize: 16
                 font.bold: true
                 elide: Text.ElideRight
                 Layout.fillWidth: true
@@ -882,12 +936,12 @@ Item {
     }
 
     // Subtítulos: máximo 2 líneas, 22 px, fondo negro al 70 % (radio 4, relleno
-    // de 12 px) y anclados 28 px sobre la barra de controles.
+    // de 12 px) y anclados sobre la zona inferior.
     Rectangle {
         visible: pagina.textoSubtitulo.length > 0
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: barraControles.top
-        anchors.bottomMargin: 28
+        anchors.bottomMargin: 22
         width: Math.min(parent.width - 120, 920)
         height: textoSubtituloPintado.implicitHeight + 24
         radius: 4
@@ -912,12 +966,16 @@ Item {
 
     Comp.Boton {
         objectName: "botonSaltar"
-        visible: pagina.saltoVisible !== null
-            && (pagina.controlesVisibles || pagina.controlesSiempre)
+        opacity: (pagina.saltoVisible !== null && pagina.interfazVisible) ? 1 : 0
+        visible: opacity > 0.001
+        enabled: pagina.interfazVisible
+        Behavior on opacity {
+            NumberAnimation { duration: pagina.duracionFundido; easing.type: Easing.OutCubic }
+        }
         anchors.right: barraControles.right
-        anchors.rightMargin: 24
+        anchors.rightMargin: 26
         anchors.bottom: barraControles.top
-        anchors.bottomMargin: 18
+        anchors.bottomMargin: 20
         texto: pagina.textoSalto(pagina.saltoVisible)
         icono: "saltar"
         pequeno: true
@@ -937,19 +995,19 @@ Item {
         anchors.right: parent.right
         anchors.rightMargin: 24
         anchors.bottom: barraControles.top
-        anchors.bottomMargin: 24
-        width: 330
-        height: 124
-        radius: Tema.radio
-        color: "#f20e0e13"
-        border.color: Tema.regla
+        anchors.bottomMargin: 26
+        width: 340
+        height: 132
+        radius: 16
+        color: "#f20d0d12"
+        border.color: "#38ffffff"
         border.width: 1
         z: 8
 
         ColumnLayout {
             anchors.fill: parent
-            anchors.margins: 14
-            spacing: 6
+            anchors.margins: 16
+            spacing: 8
 
             Text {
                 text: pagina.haySiguiente ? Textos.t("repro.siguiente") : Textos.t("repro.finEpisodio")
@@ -963,7 +1021,7 @@ Item {
                 text: pagina.haySiguiente
                     ? ((pagina.siguienteEpisodio.title || ("Episodio " + pagina.siguienteEpisodio.number)))
                     : Textos.t("repro.sinSiguiente")
-                color: Tema.texto
+                color: pagina.colorSobreVideo
                 font.family: Tema.fuente
                 font.pixelSize: 14
                 font.bold: true
@@ -984,6 +1042,7 @@ Item {
                 texto: Textos.t("repro.volverFicha")
                 icono: "atras"
                 variante: "secundaria"
+                sobreVideo: true
                 pequeno: true
                 focusPolicy: Qt.NoFocus
                 onPulsado: pagina.cerrarSesion()
@@ -991,17 +1050,28 @@ Item {
         }
     }
 
+    // Barra inferior de cristal: degradado que nace transparente sobre el vídeo.
+    // Toda la barra (controles y botón de pausa incluidos) entra y sale con el
+    // mismo fundido; no queda fija en pausa.
     Rectangle {
         id: barraControles
         objectName: "barraControles"
-        visible: pagina.controlesVisibles || pagina.controlesSiempre
-        opacity: visible ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 120 } }
+        opacity: pagina.interfazVisible ? 1 : 0
+        visible: opacity > 0.001
+        enabled: pagina.interfazVisible
+        Behavior on opacity {
+            NumberAnimation { duration: pagina.duracionFundido; easing.type: Easing.OutCubic }
+        }
         anchors.bottom: parent.bottom
         anchors.left: parent.left
         anchors.right: parent.right
-        height: 128
-        color: "#d908080a"
+        height: 164
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: "#00000000" }
+            GradientStop { position: 0.28; color: "#52000000" }
+            GradientStop { position: 0.62; color: "#d4000000" }
+            GradientStop { position: 1.0; color: "#f7000000" }
+        }
         z: 8
 
         MouseArea {
@@ -1012,26 +1082,34 @@ Item {
         }
 
         ColumnLayout {
-            anchors.fill: parent
-            anchors.margins: 14
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.leftMargin: 24
+            anchors.rightMargin: 24
+            anchors.bottomMargin: 16
             spacing: 8
 
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 10
+                spacing: 12
 
                 Text {
                     objectName: "tiempoActual"
                     text: Tema.duracion(reproductor.position / 1000)
-                    color: Tema.texto
+                    color: pagina.colorSobreVideo
                     font.family: Tema.mono
                     font.pixelSize: 12
+                    font.bold: true
+                    Layout.minimumWidth: 46
                 }
 
                 Slider {
                     id: barra
                     objectName: "barraProgreso"
                     Layout.fillWidth: true
+                    implicitHeight: 24
+                    hoverEnabled: true
                     from: 0
                     to: Math.max(1, reproductor.duration)
                     enabled: reproductor.duration > 0
@@ -1049,6 +1127,33 @@ Item {
                         // Con teclado (sin pulsación) cada paso busca directamente.
                         if (!pressed && reproductor.duration > 0) reproductor.setPosition(value)
                     }
+                    background: Rectangle {
+                        x: barra.leftPadding
+                        y: barra.topPadding + barra.availableHeight / 2 - height / 2
+                        width: barra.availableWidth
+                        height: 4
+                        radius: 2
+                        color: "#3dffffff"
+                        Rectangle {
+                            width: Math.max(0, barra.visualPosition * parent.width)
+                            height: parent.height
+                            radius: 2
+                            color: Tema.acento
+                        }
+                    }
+                    handle: Rectangle {
+                        x: barra.leftPadding + barra.visualPosition
+                            * (barra.availableWidth - width)
+                        y: barra.topPadding + barra.availableHeight / 2 - height / 2
+                        width: 14
+                        height: 14
+                        radius: 7
+                        color: "#ffffff"
+                        border.color: "#33000000"
+                        border.width: 1
+                        scale: barra.pressed ? 1.15 : (barra.hovered ? 1.05 : 0.84)
+                        Behavior on scale { NumberAnimation { duration: 120 } }
+                    }
                 }
 
                 Binding {
@@ -1062,15 +1167,17 @@ Item {
                 Text {
                     objectName: "tiempoRestante"
                     text: "-" + Tema.duracion(Math.max(0, reproductor.duration - reproductor.position) / 1000)
-                    color: Tema.textoDim
+                    color: pagina.colorSobreVideoDim
                     font.family: Tema.mono
                     font.pixelSize: 12
+                    horizontalAlignment: Text.AlignRight
+                    Layout.minimumWidth: 46
                 }
             }
 
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 6
+                spacing: 8
 
                 Comp.Boton {
                     objectName: "botonPlayPausa"
@@ -1088,6 +1195,7 @@ Item {
                 Comp.Boton {
                     objectName: "botonRetroceder"
                     variante: "icono"
+                    sobreVideo: true
                     icono: "retroceder10"
                     texto: Textos.t("repro.retroceder")
                     atajo: "←"
@@ -1098,6 +1206,7 @@ Item {
                 Comp.Boton {
                     objectName: "botonAvanzar"
                     variante: "icono"
+                    sobreVideo: true
                     icono: "avanzar10"
                     texto: Textos.t("repro.avanzar")
                     atajo: "→"
@@ -1108,6 +1217,7 @@ Item {
                 Comp.Boton {
                     objectName: "botonSilencio"
                     variante: "icono"
+                    sobreVideo: true
                     icono: pagina.silenciado ? "silencio" : "volumen"
                     texto: pagina.silenciado
                         ? Textos.t("repro.activarSonido") : Textos.t("repro.silencio")
@@ -1119,7 +1229,9 @@ Item {
                 Slider {
                     id: volumenSlider
                     objectName: "volumenSlider"
-                    Layout.preferredWidth: 96
+                    Layout.preferredWidth: 92
+                    implicitHeight: 24
+                    hoverEnabled: true
                     from: 0
                     to: 1
                     focusPolicy: Qt.NoFocus
@@ -1131,6 +1243,33 @@ Item {
                         } else {
                             pagina.silenciado = true
                         }
+                    }
+                    background: Rectangle {
+                        x: volumenSlider.leftPadding
+                        y: volumenSlider.topPadding + volumenSlider.availableHeight / 2 - height / 2
+                        width: volumenSlider.availableWidth
+                        height: 4
+                        radius: 2
+                        color: "#3dffffff"
+                        Rectangle {
+                            width: Math.max(0, volumenSlider.visualPosition * parent.width)
+                            height: parent.height
+                            radius: 2
+                            color: "#f8f5ef"
+                        }
+                    }
+                    handle: Rectangle {
+                        x: volumenSlider.leftPadding + volumenSlider.visualPosition
+                            * (volumenSlider.availableWidth - width)
+                        y: volumenSlider.topPadding + volumenSlider.availableHeight / 2 - height / 2
+                        width: 12
+                        height: 12
+                        radius: 6
+                        color: "#ffffff"
+                        border.color: "#33000000"
+                        border.width: 1
+                        scale: volumenSlider.pressed ? 1.15 : (volumenSlider.hovered ? 1.05 : 0.84)
+                        Behavior on scale { NumberAnimation { duration: 120 } }
                     }
                 }
 
@@ -1149,6 +1288,7 @@ Item {
                 Comp.Boton {
                     objectName: "botonAjustesEpisodio"
                     variante: "secundaria"
+                    sobreVideo: true
                     pequeno: true
                     icono: "fuente"
                     texto: Textos.t("repro.ajustesEpisodio")
@@ -1159,6 +1299,7 @@ Item {
                 Comp.Boton {
                     objectName: "botonPantallaCompleta"
                     variante: "icono"
+                    sobreVideo: true
                     icono: "pantallaCompleta"
                     texto: pagina.pantallaCompleta
                         ? Textos.t("repro.salirPantallaCompleta") : Textos.t("repro.pantallaCompleta")
@@ -1176,7 +1317,7 @@ Item {
                     Layout.fillWidth: true
                     visible: pagina.errorRepro !== "" || pagina.errorSubtitulo !== ""
                     text: pagina.errorRepro !== "" ? pagina.errorRepro : pagina.errorSubtitulo
-                    color: pagina.errorRepro !== "" ? Tema.peligro : Tema.textoDim
+                    color: pagina.errorRepro !== "" ? Tema.peligro : pagina.colorSobreVideoDim
                     font.family: Tema.fuente
                     font.pixelSize: 12
                     elide: Text.ElideRight
@@ -1185,17 +1326,22 @@ Item {
         }
     }
 
-    // Panel lateral de ajustes del episodio: fuentes y subtítulos reales.
+    // Panel lateral de ajustes del episodio: tarjeta de cristal flotante con
+    // fuentes/calidades y subtítulos reales, en un único acceso.
     Rectangle {
         id: panelAjustes
         objectName: "panelAjustes"
         visible: pagina.panelAbierto
         anchors.top: barraSuperior.bottom
+        anchors.topMargin: 2
         anchors.bottom: parent.bottom
+        anchors.bottomMargin: 16
         anchors.right: parent.right
-        width: Math.min(360, parent.width - 40)
-        color: "#f20e0e13"
-        border.color: Tema.regla
+        anchors.rightMargin: 16
+        width: Math.min(364, parent.width - 48)
+        radius: 18
+        color: "#f00d0d12"
+        border.color: "#33ffffff"
         border.width: 1
         z: 9
 
@@ -1207,8 +1353,8 @@ Item {
 
         ColumnLayout {
             anchors.fill: parent
-            anchors.margins: 18
-            spacing: 12
+            anchors.margins: 20
+            spacing: 14
 
             RowLayout {
                 Layout.fillWidth: true
@@ -1216,7 +1362,7 @@ Item {
                 Text {
                     Layout.fillWidth: true
                     text: Textos.t("repro.ajustesEpisodio")
-                    color: Tema.texto
+                    color: pagina.colorSobreVideo
                     font.family: Tema.fuente
                     font.pixelSize: 16
                     font.bold: true
@@ -1225,12 +1371,19 @@ Item {
                 Comp.Boton {
                     objectName: "botonCerrarPanel"
                     variante: "icono"
+                    sobreVideo: true
                     icono: "atras"
                     texto: Textos.t("repro.cerrarPanel")
                     atajo: Textos.t("repro.atajoEscape")
                     focusPolicy: Qt.NoFocus
                     onPulsado: pagina.alternarPanelAjustes(false)
                 }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                height: 1
+                color: "#24ffffff"
             }
 
             ScrollView {
@@ -1245,7 +1398,7 @@ Item {
 
                     Text {
                         text: Textos.t("repro.fuente")
-                        color: Tema.textoDim
+                        color: pagina.colorSobreVideoDim
                         font.family: Tema.fuente
                         font.pixelSize: 12
                         font.bold: true
@@ -1256,6 +1409,7 @@ Item {
                         delegate: Comp.Boton {
                             width: parent.width
                             variante: index === pagina.indiceFuente ? "primaria" : "secundaria"
+                            sobreVideo: index !== pagina.indiceFuente
                             pequeno: true
                             texto: pagina.etiquetaFuente(modelData)
                             focusPolicy: Qt.NoFocus
@@ -1263,11 +1417,17 @@ Item {
                         }
                     }
 
-                    Item { width: 1; height: 6 }
+                    Item { width: 1; height: 8 }
+
+                    Rectangle {
+                        width: parent.width
+                        height: 1
+                        color: "#24ffffff"
+                    }
 
                     Text {
                         text: Textos.t("repro.subtitulosTitulo")
-                        color: Tema.textoDim
+                        color: pagina.colorSobreVideoDim
                         font.family: Tema.fuente
                         font.pixelSize: 12
                         font.bold: true
@@ -1278,6 +1438,7 @@ Item {
                         delegate: Comp.Boton {
                             width: parent.width
                             variante: index === pagina.indiceSubtitulo ? "primaria" : "secundaria"
+                            sobreVideo: index !== pagina.indiceSubtitulo
                             pequeno: true
                             texto: modelData
                             focusPolicy: Qt.NoFocus
@@ -1308,8 +1469,7 @@ Item {
         interval: 3000
         repeat: false
         onTriggered: {
-            if (reproductor.playbackState === MediaPlayer.PlayingState
-                    && !pagina.controlesSiempre) {
+            if (pagina.sesionIniciada && !pagina.saliendo && !pagina.controlesSiempre) {
                 pagina.controlesVisibles = false
             }
         }

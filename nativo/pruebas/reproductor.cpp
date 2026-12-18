@@ -555,25 +555,38 @@ private slots:
         QTest::qWait(300);
         QCoreApplication::processEvents();
         QCOMPARE(e.reproductor->playbackState(), int(MediaPlayerFalso::PausedState));
-        // En pausa queda el símbolo de pausa fijo en el centro (no un destello).
+        // En pausa se muestra el símbolo central, sin la palabra «Pausa», junto
+        // al resto de la interfaz; no es un destello de 600 ms.
         QVERIFY(!e.raiz->property("iconoCentralVisible").toBool());
         QObject *indicadorPausa = hijo(e.raiz.data(), QStringLiteral("indicadorPausa"));
         QVERIFY(indicadorPausa != nullptr);
-        QVERIFY(indicadorPausa->property("visible").toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(indicadorPausa->property("visible").toBool(), 400);
         QObject *iconoPausa = hijo(e.raiz.data(), QStringLiteral("iconoPausaPermanente"));
         QVERIFY(iconoPausa != nullptr);
         QCOMPARE(iconoPausa->property("nombre").toString(), QStringLiteral("pausa"));
         QCOMPARE(iconoPausa->property("tamano").toInt(), 64);
-        QVERIFY(hayTextoVisible(e.raiz.data(), QStringLiteral("Pausa")));
+        QVERIFY2(!hayTextoVisible(e.raiz.data(), QStringLiteral("Pausa")),
+                 "la palabra «Pausa» no debe mostrarse sobre el vídeo");
         QTest::qWait(900);
         QVERIFY2(indicadorPausa->property("visible").toBool(),
-                 "el símbolo de pausa desapareció estando en pausa");
+                 "el símbolo de pausa desapareció antes de los 3 s sin mover el ratón");
 
-        // Espacio reanuda: el indicador fijo se va y hay confirmación breve.
+        // Pasados 3 s sin mover el ratón también desaparecen el símbolo y las
+        // barras; el vídeo sigue en pausa.
+        QTRY_VERIFY_WITH_TIMEOUT(!e.raiz->property("controlesVisibles").toBool(), 2300);
+        QTRY_VERIFY_WITH_TIMEOUT(!indicadorPausa->property("visible").toBool(), 700);
+        QCOMPARE(e.reproductor->playbackState(), int(MediaPlayerFalso::PausedState));
+
+        // Mover el ratón sobre el vídeo devuelve la interfaz y el símbolo.
+        moverRaton(e.ventana, QPointF(640, 360), QPointF(100, 100));
+        QTRY_VERIFY_WITH_TIMEOUT(e.raiz->property("controlesVisibles").toBool(), 400);
+        QTRY_VERIFY_WITH_TIMEOUT(indicadorPausa->property("visible").toBool(), 500);
+
+        // Espacio reanuda: el indicador se desvanece y hay confirmación breve.
         QTest::keyClick(&e.ventana, Qt::Key_Space);
         QCoreApplication::processEvents();
         QCOMPARE(e.reproductor->playbackState(), int(MediaPlayerFalso::PlayingState));
-        QVERIFY(!indicadorPausa->property("visible").toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(!indicadorPausa->property("visible").toBool(), 700);
         QCOMPARE(e.raiz->property("iconoCentral").toString(), QStringLiteral("play"));
         QVERIFY(e.raiz->property("iconoCentralVisible").toBool());
         QObject *iconoCentral = hijo(e.raiz.data(), QStringLiteral("iconoCentral"));
@@ -586,11 +599,11 @@ private slots:
         QTest::keyClick(&e.ventana, Qt::Key_K);
         QCoreApplication::processEvents();
         QCOMPARE(e.reproductor->playbackState(), int(MediaPlayerFalso::PausedState));
-        QVERIFY(indicadorPausa->property("visible").toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(indicadorPausa->property("visible").toBool(), 500);
         QTest::keyClick(&e.ventana, Qt::Key_K);
         QCoreApplication::processEvents();
         QCOMPARE(e.reproductor->playbackState(), int(MediaPlayerFalso::PlayingState));
-        QVERIFY(!indicadorPausa->property("visible").toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(!indicadorPausa->property("visible").toBool(), 700);
 
         // Doble clic: pantalla completa sin alternar la reproducción.
         QTest::mouseDClick(&e.ventana, Qt::LeftButton, Qt::NoModifier, QPoint(480, 270));
@@ -753,10 +766,13 @@ private slots:
         QVERIFY2(e.raiz->property("controlesVisibles").toBool(),
                  "los controles se ocultaron antes de los 3 s");
 
-        QTest::qWait(2100);
         QObject *barra = hijo(e.raiz.data(), QStringLiteral("barraControles"));
         QObject *superior = hijo(e.raiz.data(), QStringLiteral("barraSuperior"));
         QVERIFY(barra != nullptr && superior != nullptr);
+
+        // A los 3 s se apaga la señal de visibilidad, pero las barras siguen
+        // pintadas mientras dura el fundido, no desaparecen de golpe.
+        QTRY_VERIFY_WITH_TIMEOUT(!e.raiz->property("controlesVisibles").toBool(), 2200);
         const QString diagnostico =
             QStringLiteral("visibles=%1 siempre=%2 cargando=%3 buffer=%4 atasco=%5 panel=%6 fin=%7 error=%8 estado=%9")
                 .arg(e.raiz->property("controlesVisibles").toBool())
@@ -768,16 +784,24 @@ private slots:
                 .arg(e.raiz->property("finDeEpisodio").toBool())
                 .arg(e.raiz->property("errorRepro").toString())
                 .arg(e.reproductor->playbackState());
-        QVERIFY2(!e.raiz->property("controlesVisibles").toBool(), qPrintable(diagnostico));
-        QVERIFY2(!barra->property("visible").toBool(), qPrintable(diagnostico));
+        QVERIFY2(barra->property("visible").toBool(),
+                 qPrintable(QStringLiteral("la barra inferior desapareció de golpe, sin fundido: ") + diagnostico));
+        QVERIFY2(barra->property("opacity").toReal() < 1.0
+                     || QTest::qWaitFor([barra]() {
+                            return barra->property("opacity").toReal() < 1.0;
+                        }, 250),
+                 "la opacidad de la barra no comenzó a bajar");
+        QTRY_VERIFY_WITH_TIMEOUT(!barra->property("visible").toBool(), 700);
         QVERIFY2(!superior->property("visible").toBool(),
                  "la barra superior sigue visible mientras reproduce sin mover el ratón");
 
-        // Mover el ratón sobre el vídeo los vuelve a mostrar.
+        // Mover el ratón sobre el vídeo las vuelve a mostrar con fundido de entrada.
         moverRaton(e.ventana, QPointF(480, 270), QPointF(0, 0));
         QVERIFY(e.raiz->property("controlesVisibles").toBool());
-        QVERIFY(barra->property("visible").toBool());
-        QVERIFY(superior->property("visible").toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(barra->property("visible").toBool(), 500);
+        QTRY_VERIFY_WITH_TIMEOUT(superior->property("visible").toBool(), 500);
+        QTRY_VERIFY_WITH_TIMEOUT(barra->property("opacity").toReal() > 0.99, 700);
+        QTRY_VERIFY_WITH_TIMEOUT(superior->property("opacity").toReal() > 0.99, 700);
 
         // Otra vez quieto 3 s: se ocultan igual aunque el cursor esté encima.
         QTest::qWait(3400);
@@ -790,7 +814,8 @@ private slots:
         QTest::keyClick(&e.ventana, Qt::Key_Right);
         QCoreApplication::processEvents();
         QVERIFY(e.raiz->property("controlesVisibles").toBool());
-        QVERIFY(barra->property("visible").toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(barra->property("visible").toBool(), 500);
+        QTRY_VERIFY_WITH_TIMEOUT(barra->property("opacity").toReal() > 0.99, 700);
 
         // En pantalla completa también se ocultan; el ratón encima de la zona
         // de controles los rescata.
@@ -804,9 +829,69 @@ private slots:
         QVERIFY(!superior->property("visible").toBool());
         moverRaton(e.ventana, QPointF(700, 500), QPointF(480, 270));
         QVERIFY(e.raiz->property("controlesVisibles").toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(barra->property("visible").toBool(), 500);
+        QTRY_VERIFY_WITH_TIMEOUT(superior->property("visible").toBool(), 500);
+        avance.stop();
+    }
+
+    void enPausaSeOcultanSimboloEInterfazConFundido() {
+        EntornoReproductor e;
+        QVERIFY(e.iniciar(m_rutaQml, QDir(m_temporal.path()).filePath(QStringLiteral("iconos"))));
+        e.prepararSesion();
+        QObject *indicador = hijo(e.raiz.data(), QStringLiteral("indicadorPausa"));
+        QObject *barra = hijo(e.raiz.data(), QStringLiteral("barraControles"));
+        QObject *superior = hijo(e.raiz.data(), QStringLiteral("barraSuperior"));
+        QVERIFY(indicador != nullptr && barra != nullptr && superior != nullptr);
+
+        QTest::mouseClick(&e.ventana, Qt::LeftButton, Qt::NoModifier, QPoint(480, 270));
+        QTest::qWait(300);
+        QCoreApplication::processEvents();
+        QCOMPARE(e.reproductor->playbackState(), int(MediaPlayerFalso::PausedState));
+        QTRY_VERIFY_WITH_TIMEOUT(indicador->property("visible").toBool(), 500);
         QVERIFY(barra->property("visible").toBool());
         QVERIFY(superior->property("visible").toBool());
-        avance.stop();
+        QVERIFY2(!hayTextoVisible(e.raiz.data(), QStringLiteral("Pausa")),
+                 "la palabra «Pausa» no debe mostrarse sobre el vídeo");
+
+        // A los 2 s de pausa la interfaz sigue a la vista; a los 3 s empieza a
+        // fundirse el conjunto (símbolo, barra inferior y barra superior).
+        QTest::qWait(1700);
+        QVERIFY(e.raiz->property("controlesVisibles").toBool());
+        QVERIFY(indicador->property("visible").toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(!e.raiz->property("controlesVisibles").toBool(), 1600);
+        QCOMPARE(e.reproductor->playbackState(), int(MediaPlayerFalso::PausedState));
+        QVERIFY2(indicador->property("visible").toBool(),
+                 "el símbolo de pausa desapareció de golpe, sin fundido");
+        QTRY_VERIFY_WITH_TIMEOUT(!indicador->property("visible").toBool(), 700);
+        QTRY_VERIFY_WITH_TIMEOUT(!barra->property("visible").toBool(), 700);
+        QVERIFY(!superior->property("visible").toBool());
+
+        // Con el ratón quieto no reaparece nada.
+        QTest::qWait(600);
+        QVERIFY(!e.raiz->property("controlesVisibles").toBool());
+        QVERIFY(!indicador->property("visible").toBool());
+        QCOMPARE(e.reproductor->playbackState(), int(MediaPlayerFalso::PausedState));
+
+        // Mover el ratón sobre el vídeo muestra otra vez símbolo e interfaz.
+        moverRaton(e.ventana, QPointF(640, 360), QPointF(120, 120));
+        QTRY_VERIFY_WITH_TIMEOUT(e.raiz->property("controlesVisibles").toBool(), 400);
+        QTRY_VERIFY_WITH_TIMEOUT(indicador->property("visible").toBool(), 500);
+        QTRY_VERIFY_WITH_TIMEOUT(barra->property("visible").toBool(), 500);
+        QTRY_VERIFY_WITH_TIMEOUT(superior->property("visible").toBool(), 500);
+        QVERIFY(!hayTextoVisible(e.raiz.data(), QStringLiteral("Pausa")));
+
+        // Y vuelven a ocultarse a los 3 s si el ratón no se mueve.
+        QTRY_VERIFY_WITH_TIMEOUT(!e.raiz->property("controlesVisibles").toBool(), 3700);
+        QTRY_VERIFY_WITH_TIMEOUT(!indicador->property("visible").toBool(), 700);
+        QTRY_VERIFY_WITH_TIMEOUT(!barra->property("visible").toBool(), 700);
+        QVERIFY(!superior->property("visible").toBool());
+
+        // Un clic sobre el vídeo reanuda aunque la interfaz esté oculta.
+        QTest::mouseClick(&e.ventana, Qt::LeftButton, Qt::NoModifier, QPoint(480, 270));
+        QTest::qWait(300);
+        QCoreApplication::processEvents();
+        QCOMPARE(e.reproductor->playbackState(), int(MediaPlayerFalso::PlayingState));
+        QTRY_VERIFY_WITH_TIMEOUT(!indicador->property("visible").toBool(), 700);
     }
 
     void campoDeTextoConservaEspacio() {
