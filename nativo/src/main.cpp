@@ -19,12 +19,19 @@
 #include "api.h"
 #include "argumentos.h"
 #include "bandeja.h"
+#include "consumo.h"
 #include "iconos.h"
 #include "instancia.h"
 #include "portadas.h"
 #include "servidor.h"
 
 int main(int argc, char **argv) {
+    // Antes de QApplication y de cualquier objeto de Qt Multimedia: en Linux
+    // fija VAAPI en la gráfica integrada y evita que FFmpeg sondee VDPAU/CUDA
+    // (que despertaría la GPU dedicada en equipos híbridos). Respeta lo que el
+    // usuario haya definido en esas variables.
+    Consumo::aplicarAjustesBajoConsumo();
+
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("RoNa"));
     app.setOrganizationName(QStringLiteral("RoNa"));

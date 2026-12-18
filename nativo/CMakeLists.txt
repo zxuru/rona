@@ -28,6 +28,8 @@ qt_add_executable(rona-nativa
   src/argumentos.h
   src/bandeja.cpp
   src/bandeja.h
+  src/consumo.cpp
+  src/consumo.h
   src/instancia.cpp
   src/instancia.h
   src/servidor.cpp
@@ -226,6 +228,15 @@ if(RONA_PRUEBAS_NATIVAS)
     target_include_directories(prueba-api PRIVATE src)
     target_link_libraries(prueba-api PRIVATE Qt6::Test Qt6::Network)
     add_test(NAME api-nativa COMMAND prueba-api)
+
+    qt_add_executable(prueba-consumo
+      pruebas/consumo.cpp
+      src/consumo.cpp
+      src/consumo.h
+    )
+    target_include_directories(prueba-consumo PRIVATE src)
+    target_link_libraries(prueba-consumo PRIVATE Qt6::Test)
+    add_test(NAME consumo-nativo COMMAND prueba-consumo)
 
     qt_add_executable(prueba-servidor
       pruebas/servidor.cpp
