@@ -34,10 +34,11 @@ Al cerrar la ventana pide el cierre ordenado del servidor.
 
 - **Interfaz**: iconos SVG monocromos propios en `qml/iconos/` (23 archivos, trazo 1,75 sobre
   lienzo de 24) teñidos con `Tema.texto`/`Tema.textoDim`/`Tema.acento` mediante el proveedor
-  `image://icono` (`src/iconos.*`). `Boton.qml` tiene variantes primaria, secundaria e icono
-  (mínimo 36×36, radio 9 y transición de color), hover, pressed, disabled, anillo de foco de
-  teclado de 2 px y tooltip con el atajo cuando existe. La opción `sobreVideo` da a los botones
-  que van encima del vídeo fondo de cristal oscuro y texto claro en ambos temas. La barra lateral
+  `image://icono` (`src/iconos.*`). `Boton.qml` tiene variantes primaria, secundaria, icono y
+  activo (tinte coral para filtros o marcas ya seleccionadas; mínimo 36×36, radio 9 y transición
+  de color), hover, pressed, disabled, anillo de foco de teclado de 2 px y tooltip con el atajo
+  cuando existe. La opción `sobreVideo` da a los botones que van encima del vídeo fondo de cristal
+  oscuro y texto claro en ambos temas. La barra lateral
   (Inicio, Buscar, Descargas, Ajustes), la barra superior del reproductor y las acciones
   principales llevan icono; el resto son botones de texto.
 - **Inicio**: Continuar viendo con barra de progreso de 4 px, «Ep. N · X min restantes» y
@@ -52,16 +53,26 @@ Al cerrar la ventana pide el cierre ordenado del servidor.
   resultados («Nada para “consulta”» + «Borrar búsqueda») y error con «Reintentar». Con
   `adultContent` activo enseña bajo el contador el chip «Filtro +18 activo · Cambiar en Ajustes»
   (el servidor no informa de cuántos títulos ocultó y no se inventa la cifra).
-- **Ficha**: portada real, sinopsis, géneros, estado, relacionados de saga con
-  `GET /api/anime/:proveedor/:ref/related` (la fila se oculta si la lista viene vacía) y lista de
-  episodios. Cada fila entera es clicable y tiene un único botón primario «Ver»; «Descargar» es un
-  icono secundario visible al pasar el ratón o enfocarlo, sin cambiar el ancho de la fila. Botones
-  para alternar Favoritos, «Quiero ver» y «Marcar como visto». Cada episodio enseña «Visto» o el
-  porcentaje avanzado que devuelve `/api/anime/:proveedor/:ref/watched`. Mientras carga muestra
-  esqueleto (portada 190×270, dos barras de título, tres de sinopsis y 6 filas de 58 px); si falla,
-  mensaje y «Reintentar». No existe una ruta para marcar un episodio suelto como visto: el visto
-  por episodio sale del progreso de reproducción guardado por el servidor; «Marcar como visto» es
-  la marca del título (`POST /api/watched-titles`).
+- **Ficha**: columna centrada de hasta 1160 px, portada real de 200×300 y cabecera con chips
+  legibles para formato, año, estado («En emisión», «Finalizado», «Próximamente») y número de
+  episodios; nunca se pinta el valor crudo de la API. Debajo van título original, géneros,
+  estudio, sinopsis plegada a 4 líneas con «Leer más»/«Leer menos» y una sola acción principal:
+  «Continuar Ep. N» si hay un episodio a medias, «Ver Ep. N» para el primer capítulo pendiente,
+  «Volver a ver» si ya está todo visto o «Ver película»/«Continuar película» para películas.
+  Favoritos, «Quiero ver» y «Marcar como visto» siguen alternándose con sus listas reales, pero
+  cuando están activos usan la variante `activo` (tinte y borde coral) en vez de competir como
+  botones primarios. La lista de episodios es una única superficie con separadores finos, no una
+  tarjeta por fila: número en insignia, título, duración y modalidad, porcentaje y minutos
+  restantes junto al título, barra de progreso de 3 px y chip «Visto»; sólo el episodio sugerido
+  lleva el «Ver» primario, el resto secundario, y «Descargar» queda visible con opacidad reducida
+  y se realza al pasar el ratón o enfocar. La cabecera de la sección resume «N vistos · N en
+  curso · N restantes» y, en títulos largos, se montan 24 filas y «Mostrar más episodios» pide el
+  resto. Relacionados de saga con `GET /api/anime/:proveedor/:ref/related` (la fila se oculta si
+  la lista viene vacía). Mientras carga muestra esqueleto (portada 200×300, título, chips, tres
+  barras de sinopsis y 6 filas de 58 px); si falla, mensaje y «Reintentar». No existe una ruta
+  para marcar un episodio suelto como visto: el visto por episodio sale del progreso de
+  reproducción guardado por el servidor; «Marcar como visto» es la marca del título
+  (`POST /api/watched-titles`).
 - **Portadas**: se piden a `/api/cover/:proveedor/:ref` con la cookie de sesión y se
   guardan en una caché en memoria; las tarjetas muestran sus iniciales mientras
   tanto o si la portada falla.
