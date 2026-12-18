@@ -155,6 +155,61 @@ Al cerrar la ventana pide el cierre ordenado del servidor.
   `Servidor` lo lanza directamente sin necesitar Bun ni el árbol de fuentes. No incluye
   `libqgtk3.so` ni WebKit/GTK; el script falla si aparece algo con `webkit` o `gtk` en el AppDir.
 
+## Consumo y batería (Linux)
+
+En equipos híbridos (por ejemplo Intel Iris Xe + NVIDIA RTX), Qt Multimedia sondea por defecto
+todos los aceleradores de vídeo disponibles (VAAPI, VDPAU, CUDA) y glvnd prueba todos los
+proveedores EGL. Ese sondeo abre `/dev/nvidia*` y carga bibliotecas de NVIDIA aunque la interfaz
+se dibuje en la gráfica integrada, así que la GPU dedicada se queda despierta y consume batería
+sin usarse para nada. Para evitarlo, `main()` aplica estos valores por defecto en Linux **antes**
+de crear `QApplication` y cualquier objeto de Qt Multimedia (`src/consumo.*`):
+
+| Variable | Valor por defecto | Efecto |
+|---|---|---|
+| `QT_FFMPEG_DECODING_HW_DEVICE_TYPES` | `vaapi` | Decodifica en la GPU integrada Intel/AMD. Si el sistema no tiene VAAPI, FFmpeg cae a decodificación por CPU sin romper la reproducción. |
+| `QT_FFMPEG_ENCODING_HW_DEVICE_TYPES` | `,` | Lista vacía: RoNa no codifica y no sondea codificadores por hardware (NVENC, etc.). |
+| `__EGL_VENDOR_LIBRARY_DIRS` | `$XDG_RUNTIME_DIR/rona-egl-<uid>` (o `/tmp/rona-egl-<uid>`) | Directorio propio con un único `50_mesa.json` que apunta a `libEGL_mesa.so.0`, para que glvnd no cargue `libEGL_nvidia`. Sólo se aplica si Mesa EGL está instalado y el usuario no ha fijado ya los proveedores EGL. |
+
+Se respeta cualquier valor que el usuario haya definido antes, **incluido vacío**
+(`qEnvironmentVariableIsSet`). Si prefieres otro comportamiento, exporta la variable al lanzar
+RoNa:
+
+```bash
+# Usar la NVIDIA para decodificar (volverá a despertar la GPU dedicada si hay CUDA)
+QT_FFMPEG_DECODING_HW_DEVICE_TYPES=cuda rona-nativa
+
+# Forzar decodificación por CPU (coma = lista vacía de tipos hardware)
+QT_FFMPEG_DECODING_HW_DEVICE_TYPES=, rona-nativa
+
+# Volver a permitir todos los proveedores EGL (Mesa y NVIDIA)
+__EGL_VENDOR_LIBRARY_DIRS=/usr/share/glvnd/egl_vendor.d rona-nativa
+# o, alternativamente, desactivar sólo la restricción de RoNa:
+RONA_EGL_MESA=0 rona-nativa
+
+# Forzar render de la interfaz por software (opción manual, no es el valor por defecto:
+# pierde la aceleración GPU de la interfaz; el vídeo sigue con la configuración de FFmpeg)
+QT_QUICK_BACKEND=software rona-nativa
+```
+
+`QT_FFMPEG_DECODING_HW_DEVICE_TYPES` y `QT_FFMPEG_ENCODING_HW_DEVICE_TYPES` son las variables
+oficiales de Qt Multimedia (backend FFmpeg); `__EGL_VENDOR_LIBRARY_DIRS` y
+`__EGL_VENDOR_LIBRARY_FILENAMES` son las de glvnd. `RONA_EGL_MESA=0` es una salida de emergencia
+propia para dejar los proveedores EGL del sistema intactos. Nada de esto cambia el comportamiento
+en Windows u otros sistemas.
+
+Para comprobar que la GPU dedicada no se despierta con RoNa abierta:
+
+```bash
+ls -l /proc/$(pgrep -n rona-nativa)/fd | grep -E 'nvidia|dri'   # sólo /dev/dri/renderD128
+grep -E 'nvidia|vdpau_nvidia' /proc/$(pgrep -n rona-nativa)/maps # sin resultados
+fuser /dev/nvidia*                                                # no lista rona-nativa
+cat /sys/bus/pci/devices/*/power/runtime_status | grep -c suspended
+```
+
+Si queda abierta una instancia anterior de RoNa (o cualquier otro programa que use la RTX), la
+GPU seguirá encendida hasta cerrarla del todo (en RoNa, «Salir» desde la bandeja). `nvidia-smi`
+también despierta la GPU al consultarla, así que conviene mirar `runtime_status` antes.
+
 ## Variables de entorno útiles
 
 | Variable | Para qué sirve |
@@ -169,6 +224,8 @@ Al cerrar la ventana pide el cierre ordenado del servidor.
 | `RONA_CIERRE_MS=N` | Desarrollo/pruebas: pide cerrar la ventana a los N ms (para comprobar el cierre real). |
 | `RONA_SALIR_MS=N` | Desarrollo/pruebas: pulsa «Salir» de la bandeja a los N ms (mismo cierre ordenado que el menú). |
 | `RONA_ALLOW_LOOPBACK=1` | Sólo pruebas: permite que el proxy reproduzca medios servidos en `127.0.0.1`. |
+| `RONA_EGL_MESA=0` | No restringe los proveedores EGL a Mesa (por defecto sí se restringen en Linux). |
+| `QT_FFMPEG_DECODING_HW_DEVICE_TYPES` / `QT_FFMPEG_ENCODING_HW_DEVICE_TYPES` | Si están definidas, RoNa respeta su valor; por defecto `vaapi` y `,`. |
 
 ## Estructura
 
@@ -179,6 +236,7 @@ nativo/
   src/argumentos.*         `--query`, `--url`, `--sin-bandeja` y enlaces `rona://`
   src/instancia.*          socket local de instancia única
   src/bandeja.*            `QSystemTrayIcon` con mostrar/ocultar y salir
+  src/consumo.*            valores por defecto de bajo consumo en Linux (VAAPI, EGL Mesa)
   src/servidor.*           lanza el servidor empaquetado o el CLI con Bun y canjea la cookie
   src/api.*                cliente HTTP de la API local
   src/portadas.*           proveedor `image://portada/...` con caché y cookie
@@ -192,7 +250,8 @@ nativo/
   qml/tema.js              tokens claros/oscuros reactivos y utilidades visuales
   qml/textos.js            textos de la interfaz en español e inglés
   pruebas/                 integración contra el servidor Bun real, sondas QML,
-                           escritorio, prueba HTTP de la API y ciclo de vida del hijo
+                           escritorio, prueba HTTP de la API, consumo/batería y
+                           ciclo de vida del hijo
 packaging/
   icons/                   maestro icon.svg y PNG generados de la marca
   linux/                   rona.desktop, generar-iconos.sh, instalar.sh y empaquetar.sh

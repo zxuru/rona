@@ -109,6 +109,14 @@ Eliminado del árbol de la rama:
       `ajustesSeLeenYSeParcheanContraElContratoReal`, `servidorBloqueadoExponeElModoYNoDejaCambiarlo`
       y `prueba-pantallas`; `locked` es de sólo lectura y lo fija `RONA_LOCKED`. Discord y el
       alta/instalación de plugins o repositorios no se ofrecen.
+- [x] Bajo consumo en Linux (batería): por defecto decodificación VAAPI en la GPU integrada
+      (`QT_FFMPEG_DECODING_HW_DEVICE_TYPES=vaapi`), sin codificadores hardware
+      (`QT_FFMPEG_ENCODING_HW_DEVICE_TYPES=,`) y proveedores EGL limitados a Mesa, respetando
+      cualquier variable explícita del usuario. Medido en `prueba-consumo` y con el AppImage
+      reconstruido: sin `/dev/nvidia*` ni bibliotecas de NVIDIA, sólo `/dev/dri/renderD128` e
+      `iHD_drv_video.so`, con HLS local reproduciendo y la RTX en `suspended`. Queda pendiente
+      medir el ahorro real de batería (el equipo estaba enchufado) y probarlo en un equipo sin
+      VAAPI para confirmar la caída a CPU.
 - [ ] Watch party y cast. **Pendientes** en el escritorio nativo; no se ofrecen en la interfaz.
 - [x] Bandeja nativa con `QSystemTrayIcon` (mostrar/ocultar ventana, salir); sin bandeja, cerrar
       termina la aplicación. Medido en `prueba-escritorio` y `ventanaRealCierraSinBandejaYSale`;
