@@ -70,17 +70,22 @@ Al cerrar la ventana pide el cierre ordenado del servidor.
   completas (`GET /api/downloads/space`). Refresca mientras hay algo en cola o
   bajando y se para cuando todo está quieto.
 - **Reproductor**: `MediaPlayer` + `VideoOutput` de Qt Multimedia, con barra lateral oculta para
-  usar todo el ancho y «← Volver» en la barra superior. Clic sobre el vídeo pausa/reproduce (con
-  icono central de 64 px durante 600 ms), doble clic y `F` alternan pantalla completa. Teclado con
-  foco en la ventana y sin robar teclas a campos de texto: Espacio/K pausa, ←/→ ±10 s (Shift ±30 s),
-  ↑/↓ volumen ±5 %, M silencio, F pantalla completa y Escape con prioridad: cierra el panel de
-  ajustes del episodio, luego sale de pantalla completa y por último sale al mismo destino que
-  «Volver» (la ficha de origen o la sección anterior), guardando posición y deteniendo el
-  `MediaPlayer`. Controles inferiores con play/pausa, ±10 s, volumen con silencio, fuente,
-  subtítulos, pantalla completa, tiempo actual/restante y barra de progreso; se ocultan a los 3 s
-  sin movimiento del ratón mientras reproduce y siguen visibles en pausa, error o atasco. El panel
-  lateral elige fuente/calidad y subtítulos VTT/SRT; el cambio de fuente conserva la posición, una
-  fuente rota pasa a la siguiente y «Reintentar» vuelve a resolver con `refresh`. Estados visibles:
+  usar todo el ancho y «← Volver» en la barra superior. Clic sobre el vídeo pausa/reproduce:
+  al pausar queda fijo en el centro el símbolo de pausa de 64 px con el texto «Pausa» hasta
+  reanudar; al volver a reproducir hay una confirmación central de 600 ms. Doble clic y `F`
+  alternan pantalla completa. Teclado con foco en la ventana y sin robar teclas a campos de texto:
+  Espacio/K pausa, ←/→ ±10 s (Shift ±30 s), ↑/↓ volumen ±5 %, M silencio, F pantalla completa y
+  Escape con prioridad: cierra el panel de ajustes del episodio, luego sale de pantalla completa
+  y por último sale al mismo destino que «Volver» (la ficha de origen o la sección anterior),
+  guardando posición y deteniendo el `MediaPlayer`. La barra superior (Volver y título) y la
+  inferior (play/pausa, ±10 s, volumen con silencio, **un solo** botón «Ajustes del episodio»,
+  pantalla completa, tiempo actual/restante y progreso) se ocultan juntas a los 3 s sin
+  movimiento real del ratón mientras reproduce, también en pantalla completa, y vuelven al mover
+  el ratón o pulsar una tecla; siguen visibles en pausa, error, búfer, atasco, panel abierto o fin
+  de episodio. El panel de «Ajustes del episodio» contiene las fuentes/calidades y los subtítulos
+  VTT/SRT (no hay accesos duplicados que abran la misma ventana); el cambio de fuente conserva la
+  posición, una fuente rota pasa a la siguiente y «Reintentar» vuelve a resolver con `refresh`.
+  Estados visibles:
   «Cargando episodio…» con spinner y Pausa desactivado al abrir, «Almacenando en búfer…» si la
   posición no avanza más de 2 s reproduciendo y «La reproducción se detuvo» a los 4 s con
   «Reintentar» y «Elegir otra fuente». Al terminar ofrece «Siguiente episodio» con el siguiente
@@ -203,6 +208,9 @@ por su protección SSRF, así que el cuerpo de las pistas se comprueba contra un
   el estado «ya avisado» sí queda marcado. Los clics del menú de bandeja siguen sin automatizarse.
 - La navegación completa con Tab fuera del reproductor y el contraste de todos los estados no se
   auditaron; el foco visible de `Boton` y las teclas del reproductor sí se probaron.
+- El ocultado de controles se probó con ratón simulado por eventos hover en ventana offscreen y
+  con captura de la ventana real offscreen a los 7 s (sin barras); el movimiento físico del ratón
+  sobre la sesión niri no se automatizó.
 - El AppImage es Linux x86_64 y se probó en CachyOS/Arch con la sesión Wayland/niri:
   arranca con su servidor Bun y Qt empaquetados, busca con `--query`, carga los QML y
   cierra sin bandeja con código 0. No se probó en una máquina sin Qt ni en otra
