@@ -7,6 +7,7 @@
 #include <QFileInfo>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QHoverEvent>
 #include <QMediaPlayer>
 #include <QMetaObject>
 #include <QObject>
@@ -273,6 +274,25 @@ QObject *hijo(QObject *raiz, const QString &nombre) {
     return nullptr;
 }
 
+bool hayTextoVisible(QObject *raiz, const QString &texto) {
+    QList<QObject *> todos;
+    recorrer(raiz, &todos);
+    for (QObject *objeto : todos) {
+        const QVariant valor = objeto->property("text");
+        if (valor.isValid() && valor.toString() == texto
+                && objeto->property("visible").toBool()) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void moverRaton(QQuickWindow &ventana, const QPointF &nuevo, const QPointF &anterior) {
+    QHoverEvent evento(QEvent::HoverMove, nuevo, ventana.mapToGlobal(nuevo.toPoint()), anterior);
+    QCoreApplication::sendEvent(&ventana, &evento);
+    QCoreApplication::processEvents();
+}
+
 struct EntornoReproductor {
     QQmlEngine motor;
     ApiFalsa api;
@@ -535,6 +555,25 @@ private slots:
         QTest::qWait(300);
         QCoreApplication::processEvents();
         QCOMPARE(e.reproductor->playbackState(), int(MediaPlayerFalso::PausedState));
+        // En pausa queda el símbolo de pausa fijo en el centro (no un destello).
+        QVERIFY(!e.raiz->property("iconoCentralVisible").toBool());
+        QObject *indicadorPausa = hijo(e.raiz.data(), QStringLiteral("indicadorPausa"));
+        QVERIFY(indicadorPausa != nullptr);
+        QVERIFY(indicadorPausa->property("visible").toBool());
+        QObject *iconoPausa = hijo(e.raiz.data(), QStringLiteral("iconoPausaPermanente"));
+        QVERIFY(iconoPausa != nullptr);
+        QCOMPARE(iconoPausa->property("nombre").toString(), QStringLiteral("pausa"));
+        QCOMPARE(iconoPausa->property("tamano").toInt(), 64);
+        QVERIFY(hayTextoVisible(e.raiz.data(), QStringLiteral("Pausa")));
+        QTest::qWait(900);
+        QVERIFY2(indicadorPausa->property("visible").toBool(),
+                 "el símbolo de pausa desapareció estando en pausa");
+
+        // Espacio reanuda: el indicador fijo se va y hay confirmación breve.
+        QTest::keyClick(&e.ventana, Qt::Key_Space);
+        QCoreApplication::processEvents();
+        QCOMPARE(e.reproductor->playbackState(), int(MediaPlayerFalso::PlayingState));
+        QVERIFY(!indicadorPausa->property("visible").toBool());
         QCOMPARE(e.raiz->property("iconoCentral").toString(), QStringLiteral("play"));
         QVERIFY(e.raiz->property("iconoCentralVisible").toBool());
         QObject *iconoCentral = hijo(e.raiz.data(), QStringLiteral("iconoCentral"));
@@ -543,17 +582,15 @@ private slots:
         QTest::qWait(750);
         QVERIFY(!e.raiz->property("iconoCentralVisible").toBool());
 
-        // Espacio reanuda; K pausa y vuelve a reproducir.
-        QTest::keyClick(&e.ventana, Qt::Key_Space);
-        QCoreApplication::processEvents();
-        QCOMPARE(e.reproductor->playbackState(), int(MediaPlayerFalso::PlayingState));
-        QCOMPARE(e.raiz->property("iconoCentral").toString(), QStringLiteral("pausa"));
+        // K pausa y vuelve a reproducir.
         QTest::keyClick(&e.ventana, Qt::Key_K);
         QCoreApplication::processEvents();
         QCOMPARE(e.reproductor->playbackState(), int(MediaPlayerFalso::PausedState));
+        QVERIFY(indicadorPausa->property("visible").toBool());
         QTest::keyClick(&e.ventana, Qt::Key_K);
         QCoreApplication::processEvents();
         QCOMPARE(e.reproductor->playbackState(), int(MediaPlayerFalso::PlayingState));
+        QVERIFY(!indicadorPausa->property("visible").toBool());
 
         // Doble clic: pantalla completa sin alternar la reproducción.
         QTest::mouseDClick(&e.ventana, Qt::LeftButton, Qt::NoModifier, QPoint(480, 270));
@@ -565,6 +602,47 @@ private slots:
         QCoreApplication::processEvents();
         QVERIFY(!e.raiz->property("pantallaCompleta").toBool());
         QCOMPARE(volver.count(), 0);
+    }
+
+    void unSoloBotonAbreLosAjustesDelEpisodio() {
+        EntornoReproductor e;
+        QVERIFY(e.iniciar(m_rutaQml, QDir(m_temporal.path()).filePath(QStringLiteral("iconos"))));
+        e.prepararSesion();
+        QList<QObject *> todos;
+        recorrer(e.raiz.data(), &todos);
+        int accesos = 0;
+        for (QObject *objeto : todos) {
+            if (objeto->objectName() == QStringLiteral("botonAjustesEpisodio")) accesos++;
+        }
+        QCOMPARE(accesos, 1);
+        QVERIFY(hijo(e.raiz.data(), QStringLiteral("botonFuente")) == nullptr);
+        QVERIFY(hijo(e.raiz.data(), QStringLiteral("botonSubtitulos")) == nullptr);
+        QObject *boton = hijo(e.raiz.data(), QStringLiteral("botonAjustesEpisodio"));
+        QVERIFY(boton != nullptr && boton->property("visible").toBool());
+        auto *botonItem = qobject_cast<QQuickItem *>(boton);
+        QVERIFY(botonItem != nullptr);
+        // Clic real sobre el botón: la capa que detecta movimiento no puede
+        // robar pulsaciones a los controles.
+        QTest::mouseClick(&e.ventana, Qt::LeftButton, Qt::NoModifier,
+                          botonItem->mapToScene(QPointF(botonItem->width() / 2,
+                                                        botonItem->height() / 2)).toPoint());
+        QCoreApplication::processEvents();
+        QVERIFY(e.raiz->property("panelAbierto").toBool());
+        QObject *panel = hijo(e.raiz.data(), QStringLiteral("panelAjustes"));
+        QVERIFY(panel != nullptr && panel->property("visible").toBool());
+        QVERIFY(hayTextoVisible(e.raiz.data(), QStringLiteral("Ajustes del episodio")));
+        QVERIFY(hayTextoVisible(e.raiz.data(), QStringLiteral("Fuente")));
+        QVERIFY(hayTextoVisible(e.raiz.data(), QStringLiteral("Subtítulos")));
+        // Cerrar con un clic real en el botón del panel.
+        QObject *cerrar = hijo(e.raiz.data(), QStringLiteral("botonCerrarPanel"));
+        auto *cerrarItem = qobject_cast<QQuickItem *>(cerrar);
+        QVERIFY(cerrarItem != nullptr);
+        QTest::mouseClick(&e.ventana, Qt::LeftButton, Qt::NoModifier,
+                          cerrarItem->mapToScene(QPointF(cerrarItem->width() / 2,
+                                                         cerrarItem->height() / 2)).toPoint());
+        QCoreApplication::processEvents();
+        QVERIFY(!e.raiz->property("panelAbierto").toBool());
+        QVERIFY(!panel->property("visible").toBool());
     }
 
     void tecladoSaltaYControlaVolumenYSilencio() {
@@ -658,6 +736,77 @@ private slots:
         QCOMPARE(e.api.llamadas.first().id, qint64(7));
         QCOMPARE(e.api.llamadas.first().posicion, 42.5);
         QCOMPARE(e.api.llamadas.first().duracion, 1440.0);
+    }
+
+    void controlesSeOcultanSinMovimientoYVuelvenConTeclado() {
+        EntornoReproductor e;
+        QVERIFY(e.iniciar(m_rutaQml, QDir(m_temporal.path()).filePath(QStringLiteral("iconos"))));
+        e.prepararSesion();
+        QTimer avance;
+        avance.setInterval(100);
+        QObject::connect(&avance, &QTimer::timeout, [&e]() {
+            e.reproductor->setPosition(e.reproductor->position() + 100);
+        });
+        avance.start();
+        QVERIFY(QMetaObject::invokeMethod(e.raiz.data(), "mostrarControlesTemporal"));
+        QTest::qWait(1400);
+        QVERIFY2(e.raiz->property("controlesVisibles").toBool(),
+                 "los controles se ocultaron antes de los 3 s");
+
+        QTest::qWait(2100);
+        QObject *barra = hijo(e.raiz.data(), QStringLiteral("barraControles"));
+        QObject *superior = hijo(e.raiz.data(), QStringLiteral("barraSuperior"));
+        QVERIFY(barra != nullptr && superior != nullptr);
+        const QString diagnostico =
+            QStringLiteral("visibles=%1 siempre=%2 cargando=%3 buffer=%4 atasco=%5 panel=%6 fin=%7 error=%8 estado=%9")
+                .arg(e.raiz->property("controlesVisibles").toBool())
+                .arg(e.raiz->property("controlesSiempre").toBool())
+                .arg(e.raiz->property("cargandoEpisodio").toBool())
+                .arg(e.raiz->property("enBuffer").toBool())
+                .arg(e.raiz->property("atasco").toBool())
+                .arg(e.raiz->property("panelAbierto").toBool())
+                .arg(e.raiz->property("finDeEpisodio").toBool())
+                .arg(e.raiz->property("errorRepro").toString())
+                .arg(e.reproductor->playbackState());
+        QVERIFY2(!e.raiz->property("controlesVisibles").toBool(), qPrintable(diagnostico));
+        QVERIFY2(!barra->property("visible").toBool(), qPrintable(diagnostico));
+        QVERIFY2(!superior->property("visible").toBool(),
+                 "la barra superior sigue visible mientras reproduce sin mover el ratón");
+
+        // Mover el ratón sobre el vídeo los vuelve a mostrar.
+        moverRaton(e.ventana, QPointF(480, 270), QPointF(0, 0));
+        QVERIFY(e.raiz->property("controlesVisibles").toBool());
+        QVERIFY(barra->property("visible").toBool());
+        QVERIFY(superior->property("visible").toBool());
+
+        // Otra vez quieto 3 s: se ocultan igual aunque el cursor esté encima.
+        QTest::qWait(3400);
+        QVERIFY2(!e.raiz->property("controlesVisibles").toBool(),
+                 "los controles no se volvieron a ocultar con el cursor quieto");
+        QVERIFY(!barra->property("visible").toBool());
+        QVERIFY(!superior->property("visible").toBool());
+
+        // Una tecla (salto) los vuelve a mostrar.
+        QTest::keyClick(&e.ventana, Qt::Key_Right);
+        QCoreApplication::processEvents();
+        QVERIFY(e.raiz->property("controlesVisibles").toBool());
+        QVERIFY(barra->property("visible").toBool());
+
+        // En pantalla completa también se ocultan; el ratón encima de la zona
+        // de controles los rescata.
+        QTest::keyClick(&e.ventana, Qt::Key_F);
+        QCoreApplication::processEvents();
+        QVERIFY(e.raiz->property("pantallaCompleta").toBool());
+        QTest::qWait(3400);
+        QVERIFY2(!e.raiz->property("controlesVisibles").toBool(),
+                 "en pantalla completa no se ocultaron los controles");
+        QVERIFY(!barra->property("visible").toBool());
+        QVERIFY(!superior->property("visible").toBool());
+        moverRaton(e.ventana, QPointF(700, 500), QPointF(480, 270));
+        QVERIFY(e.raiz->property("controlesVisibles").toBool());
+        QVERIFY(barra->property("visible").toBool());
+        QVERIFY(superior->property("visible").toBool());
+        avance.stop();
     }
 
     void campoDeTextoConservaEspacio() {

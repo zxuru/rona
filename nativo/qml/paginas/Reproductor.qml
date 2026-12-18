@@ -53,6 +53,8 @@ Item {
         && siguienteEpisodio !== undefined && siguienteEpisodio.ref !== undefined
     readonly property bool controlesSiempre: reproductor.playbackState !== MediaPlayer.PlayingState
         || cargandoEpisodio || enBuffer || atasco || errorRepro !== "" || panelAbierto || finDeEpisodio
+    readonly property bool enPausa: sesionIniciada && !saliendo && !atasco && !cargandoEpisodio
+        && reproductor.playbackState === MediaPlayer.PausedState
 
     property var pistasSubtitulo: []
     property int indiceSubtitulo: 0
@@ -227,16 +229,20 @@ Item {
             finDeEpisodio = false
             reproductor.setPosition(0)
             reproductor.play()
-            confirmarIcono("pausa")
+            confirmarIcono("play")
             mostrarControlesTemporal()
             return
         }
         if (reproductor.playbackState === MediaPlayer.PlayingState) {
+            // Al pausar queda un indicador central permanente (icono de pausa y
+            // texto «Pausa») hasta reanudar, en vez de un destello de 600 ms.
             reproductor.pause()
-            confirmarIcono("play")
+            iconoTimer.stop()
+            iconoCentralVisible = false
+            iconoCentral = ""
         } else {
             reproductor.play()
-            confirmarIcono("pausa")
+            confirmarIcono("play")
         }
         mostrarControlesTemporal()
     }
@@ -573,9 +579,36 @@ Item {
         }
     }
 
-    HoverHandler {
-        onPointChanged: {
-            if (pagina.visible) pagina.mostrarControlesTemporal()
+    // Capa superior invisible que sólo escucha hover: al estar siempre encima
+    // del contenido, ocultar o mostrar barras bajo un cursor quieto no la hace
+    // entrar ni salir. Sólo un cambio real de posición del puntero vuelve a
+    // enseñar los controles; antes el patrón anterior reaccionaba al cambio de
+    // elemento hover y los dejaba siempre visibles en bucle.
+    Item {
+        id: detectorRaton
+        anchors.fill: parent
+        z: 100
+        HoverHandler {
+            id: hoverRaton
+            property point ultimoPunto: Qt.point(-100000, -100000)
+            onHoveredChanged: {
+                if (hovered) {
+                    ultimoPunto = point.position
+                    if (pagina.visible) pagina.mostrarControlesTemporal()
+                } else {
+                    ultimoPunto = Qt.point(-100000, -100000)
+                }
+            }
+            onPointChanged: {
+                if (!pagina.visible) return
+                const p = point.position
+                if (Math.abs(p.x - ultimoPunto.x) < 0.5
+                        && Math.abs(p.y - ultimoPunto.y) < 0.5) {
+                    return
+                }
+                ultimoPunto = p
+                pagina.mostrarControlesTemporal()
+            }
         }
     }
 
@@ -651,9 +684,6 @@ Item {
         anchors.fill: parent
         hoverEnabled: true
         acceptedButtons: Qt.LeftButton
-        onPositionChanged: {
-            if (containsMouse) pagina.mostrarControlesTemporal()
-        }
         onClicked: clicVideo.restart()
         onDoubleClicked: {
             clicVideo.stop()
@@ -676,6 +706,40 @@ Item {
             nombre: pagina.iconoCentral
             tamano: 64
             color: "#ffffff"
+        }
+    }
+
+    // Mientras está en pausa, el símbolo queda fijo en el centro (no bloquea
+    // el clic para reanudar ni tapa subtítulos).
+    Rectangle {
+        id: indicadorPausa
+        objectName: "indicadorPausa"
+        visible: pagina.enPausa && !pagina.iconoCentralVisible
+        anchors.centerIn: parent
+        width: 148
+        height: 148
+        radius: 74
+        color: "#99000000"
+        z: 6
+
+        Column {
+            anchors.centerIn: parent
+            spacing: 4
+            Comp.Icono {
+                objectName: "iconoPausaPermanente"
+                anchors.horizontalCenter: parent.horizontalCenter
+                nombre: "pausa"
+                tamano: 64
+                color: "#ffffff"
+            }
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: Textos.t("repro.pausa")
+                color: "#ffffff"
+                font.family: Tema.fuente
+                font.pixelSize: 12
+                font.bold: true
+            }
         }
     }
 
@@ -769,6 +833,10 @@ Item {
 
     Rectangle {
         id: barraSuperior
+        objectName: "barraSuperior"
+        visible: pagina.controlesVisibles || pagina.controlesSiempre
+        opacity: visible ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: 120 } }
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
@@ -776,14 +844,12 @@ Item {
         color: "#cc08080a"
         z: 8
 
-        // Consume clics en el hueco de la barra para que no alternen el vídeo y
-        // mantiene visibles los controles al mover el ratón por encima.
+        // Consume clics en el hueco de la barra para que no alternen el vídeo.
         MouseArea {
             anchors.fill: parent
             hoverEnabled: true
             acceptedButtons: Qt.AllButtons
             onPressed: function(mouse) { mouse.accepted = true }
-            onPositionChanged: pagina.mostrarControlesTemporal()
         }
 
         RowLayout {
@@ -811,15 +877,6 @@ Item {
                 font.bold: true
                 elide: Text.ElideRight
                 Layout.fillWidth: true
-            }
-
-            Comp.Boton {
-                objectName: "botonAjustesEpisodio"
-                variante: "icono"
-                icono: "fuente"
-                texto: Textos.t("repro.ajustesEpisodio")
-                focusPolicy: Qt.NoFocus
-                onPulsado: pagina.alternarPanelAjustes()
             }
         }
     }
@@ -856,6 +913,7 @@ Item {
     Comp.Boton {
         objectName: "botonSaltar"
         visible: pagina.saltoVisible !== null
+            && (pagina.controlesVisibles || pagina.controlesSiempre)
         anchors.right: barraControles.right
         anchors.rightMargin: 24
         anchors.bottom: barraControles.top
@@ -935,6 +993,7 @@ Item {
 
     Rectangle {
         id: barraControles
+        objectName: "barraControles"
         visible: pagina.controlesVisibles || pagina.controlesSiempre
         opacity: visible ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 120 } }
@@ -950,7 +1009,6 @@ Item {
             hoverEnabled: true
             acceptedButtons: Qt.AllButtons
             onPressed: function(mouse) { mouse.accepted = true }
-            onPositionChanged: pagina.mostrarControlesTemporal()
         }
 
         ColumnLayout {
@@ -1086,24 +1144,16 @@ Item {
 
                 Item { Layout.fillWidth: true }
 
+                // Un único acceso abre el panel que contiene fuentes y
+                // subtítulos; antes tres botones distintos abrían la misma ventana.
                 Comp.Boton {
-                    objectName: "botonFuente"
+                    objectName: "botonAjustesEpisodio"
                     variante: "secundaria"
                     pequeno: true
                     icono: "fuente"
-                    texto: Textos.t("repro.fuente")
+                    texto: Textos.t("repro.ajustesEpisodio")
                     focusPolicy: Qt.NoFocus
-                    onPulsado: pagina.alternarPanelAjustes(true)
-                }
-
-                Comp.Boton {
-                    objectName: "botonSubtitulos"
-                    variante: "secundaria"
-                    pequeno: true
-                    icono: "subtitulos"
-                    texto: Textos.t("repro.subtitulosTitulo")
-                    focusPolicy: Qt.NoFocus
-                    onPulsado: pagina.alternarPanelAjustes(true)
+                    onPulsado: pagina.alternarPanelAjustes()
                 }
 
                 Comp.Boton {
