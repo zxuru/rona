@@ -154,6 +154,14 @@ Al cerrar la ventana pide el cierre ordenado del servidor.
   servidor empaquetado está junto al binario (`usr/bin/rona-servidor` o `lib/rona/rona-servidor`),
   `Servidor` lo lanza directamente sin necesitar Bun ni el árbol de fuentes. No incluye
   `libqgtk3.so` ni WebKit/GTK; el script falla si aparece algo con `webkit` o `gtk` en el AppDir.
+  Detecta Qt del sistema (`/usr/lib/qt6`) o el Qt oficial de Qt Group (`QT_ROOT_DIR` o `qmake6`;
+  también se pueden fijar `RONA_QT_PLUGINS`, `RONA_QT_QML` y `RONA_QT_LIBS`).
+- **CI y releases**: `.github/workflows/ci.yml` ejecuta `bun run nativo:test` en Linux con Qt 6.8.3
+  oficial (en PRs, cola de merge y pushes a `feat/sin-webview`). `.github/workflows/release.yml`
+  compila y prueba el cliente, construye el AppImage con Qt 6.8.3, hace un arranque de humo
+  offscreen, escribe `SHA256SUMS.txt` y lo publica en la release de GitHub; también publica la
+  imagen Docker del servidor en GHCR. El AppImage sale sin firma de código y la app todavía no
+  tiene actualizador automático.
 
 ## Consumo y batería (Linux)
 

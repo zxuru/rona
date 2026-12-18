@@ -58,8 +58,11 @@ Eliminado del árbol de la rama:
   `leer-version-esquema`, `playwright.config.ts`.
 - Dependencias de `package.json`: `@tauri-apps/api`, `@tauri-apps/plugin-updater`,
   `@tauri-apps/cli`, `@playwright/test`.
-- Flujos de GitHub: `release.yml` (artefactos Tauri/AppImage). `ci.yml` queda con instalación,
-  tipos, lint y pruebas del servidor; `release-please.yml` sólo gestiona versión y changelog.
+- Se retiró el `release.yml` antiguo (artefactos Tauri/portables). En su lugar hay flujos
+  nativos: `ci.yml` añade el trabajo `nativo-linux` (Qt 6.8 oficial, CMake y
+  `bun run nativo:test` en Linux); `release.yml` construye y publica el AppImage x86_64 con su
+  `SHA256SUMS.txt` y la imagen Docker del servidor en GHCR; `release-please.yml` gestiona
+  versión/changelog y lanza `release.yml` sobre el tag recién creado.
 - `release-please-config.json`, `scripts/version.ts`, `tsconfig.json`, `biome.json`,
   `tests/seguridad.test.ts` y `scripts/workspaces.test.ts` ajustados a los paquetes que quedan.
 
@@ -155,16 +158,21 @@ Eliminado del árbol de la rama:
       anterior, guías de la SPA, diseño/revisión web, releases, persistencia y seguridad de la
       etapa web— están en `docs/historial/`, con su índice en `docs/historial/README.md`; la guía
       de Docker se reescribió para el servidor sin interfaz.
-- [ ] CI: añadir trabajo de compilación Qt para Linux (y Windows) cuando la imagen tenga Qt 6.8+.
-      **Pendiente**; no se tocó CI.
+- [x] CI de Linux: `ci.yml` incluye `nativo-linux` con Qt 6.8.3 oficial, CMake y
+      `bun run nativo:test`; también corre en pushes a `feat/sin-webview`. `release.yml` construye
+      el AppImage con Qt 6.8.3, lo arranca en humo offscreen, escribe `SHA256SUMS.txt` y lo publica
+      en la release (más la imagen Docker en GHCR). Verificado en local con el mismo Qt 6.8.3
+      oficial y con `actionlint`; **pendiente** la primera ejecución real en GitHub Actions.
+      Windows y Android siguen sin trabajo de CI.
 - [x] Empaquetado Linux: `.desktop`, iconos, AppImage sin WebKitGTK. Hecho con
       `packaging/linux/empaquetar.sh`: AppImage x86_64 con Qt, plugins, QML y servidor Bun
       compilado; `ldd` y búsqueda de archivos no encuentran WebKitGTK ni GTK. Flatpak no se genera
       y sólo se probó en CachyOS con esta sesión.
 - [ ] Verificar que ningún binario, dependencia ni flujo de empaquetado menciona WebView, WebKitGTK,
       WebView2, Tauri, React, Vite, `hls.js`, `driver.js` ni `playwright`. Verificado en el binario
-      y el AppImage (sin WebKitGTK/GTK y con el servidor compilado); quedan la revisión global de
-      flujos/CI, Windows y Android, y las menciones deliberadas de la comprobación de empaquetado.
+      y el AppImage (sin WebKitGTK/GTK y con el servidor compilado); los flujos de CI/release ya
+      son nativos para Linux. Quedan Windows y Android y las menciones deliberadas de la
+      comprobación de empaquetado.
 
 ## Criterio para decir «ya no existe WebView»
 

@@ -113,10 +113,12 @@ repositorio: lo que no se mide no se da por hecho.
     profundidad el manejo de argumentos, enlaces `rona://`, socket de instancia única y el
     empaquetado. Windows y Android están pendientes: el seguro de muerte del servidor hijo con
     `PR_SET_PDEATHSIG` se probó sólo en Linux y el Job Object de Windows no está implementado.
-17. **No hay actualizador automático ni AppImage firmado en esta rama.** El empaquetado de Linux
-    (`packaging/linux/empaquetar.sh`) construye un AppImage local; se probó en CachyOS con Wayland.
-    No se ha probado en otra distribución ni en una máquina sin Qt. No instales una copia que no
-    provenga de una construcción que controles.
+17. **No hay actualizador automático ni firma de código en esta rama.** El flujo `release.yml`
+    publica el AppImage de Linux (sin firmar) con su `SHA256SUMS.txt` y la imagen Docker del
+    servidor; el SHA-256 permite comprobar la descarga, pero no hay firma criptográfica ni
+    actualización dentro de la aplicación. El AppImage con Qt 6.8.3 se probó en CachyOS con Wayland
+    y en arranque offscreen; no se ha probado en otra distribución ni en una máquina sin Qt. No
+    instales una copia que no provenga de la release oficial o de una construcción que controles.
 18. **Descargas: el guard SSRF del motor no tiene la excepción de loopback.** Una descarga cuyo
     upstream esté en loopback acaba en `failed` con «destino no permitido: loopback»; por eso la
     bajada completa y la pausa a mitad de transferencia no se han verificado en local con el
