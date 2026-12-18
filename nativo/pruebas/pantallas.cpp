@@ -521,26 +521,56 @@ private slots:
         QVERIFY(pagina.api.vecesBiblioteca >= 1);
         QVERIFY(pagina.api.vecesEpisodiosVistos >= 1);
 
-        // Mientras la ficha no llega, el esqueleto está visible: portada 190×270,
-        // barras de título/sinopsis y seis filas de 58 px.
+        // Mientras la ficha no llega, el esqueleto está visible: portada 200×300,
+        // barras de título/chips/sinopsis y seis filas de 58 px.
         QCOMPARE(pagina.raiz->property("cargando").toBool(), true);
         QVERIFY(contarPorNombre(pagina.raiz.data(), QStringLiteral("esqueletoFicha"), true) >= 11);
         QObject *esqueletoPortada = hijo(pagina.raiz.data(), QStringLiteral("esqueletoFicha"));
         QVERIFY(esqueletoPortada != nullptr);
-        QCOMPARE(esqueletoPortada->property("width").toReal(), 190.0);
-        QCOMPARE(esqueletoPortada->property("height").toReal(), 270.0);
+        QCOMPARE(esqueletoPortada->property("width").toReal(), 200.0);
+        QCOMPARE(esqueletoPortada->property("height").toReal(), 300.0);
 
         QVariantMap fichaDatos;
         fichaDatos.insert(QStringLiteral("title"), QStringLiteral("Aurora Nocturna"));
+        fichaDatos.insert(QStringLiteral("titleAlt"), QStringLiteral("Aurora de prueba"));
         fichaDatos.insert(QStringLiteral("year"), 2019);
         fichaDatos.insert(QStringLiteral("format"), QStringLiteral("series"));
         fichaDatos.insert(QStringLiteral("status"), QStringLiteral("finished"));
-        fichaDatos.insert(QStringLiteral("synopsis"), QStringLiteral("Sinopsis de prueba."));
+        fichaDatos.insert(QStringLiteral("episodeCount"), 2);
+        fichaDatos.insert(QStringLiteral("synopsis"),
+                          QStringLiteral("Una sinopsis larga de prueba para comprobar que la ficha pliega el texto y ofrece leer más sin ocupar toda la pantalla. ")
+                              .repeated(4));
         fichaDatos.insert(QStringLiteral("genres"), QStringList{QStringLiteral("Drama")});
+        fichaDatos.insert(QStringLiteral("studios"), QStringList{QStringLiteral("Estudio Prueba")});
         emit pagina.api.fichaLista(fichaDatos);
         QCoreApplication::processEvents();
         QCOMPARE(pagina.raiz->property("cargando").toBool(), false);
         QCOMPARE(contarPorNombre(pagina.raiz.data(), QStringLiteral("esqueletoFicha"), true), 0);
+
+        // La cabecera usa etiquetas legibles, no los valores crudos de la API.
+        QVERIFY(hayTextoVisible(pagina.raiz.data(), QStringLiteral("Serie")));
+        QVERIFY(hayTextoVisible(pagina.raiz.data(), QStringLiteral("Finalizado")));
+        QVERIFY(hayTextoVisible(pagina.raiz.data(), QStringLiteral("2 episodios")));
+        QVERIFY(hayTextoVisible(pagina.raiz.data(), QStringLiteral("Estudio: Estudio Prueba")));
+        QVERIFY2(!hayTextoVisible(pagina.raiz.data(), QStringLiteral("finished")),
+                 "el estado crudo de la API no debe verse en la ficha");
+
+        // Sinopsis plegada a 4 líneas y enlace para desplegar/plegar.
+        QObject *textoSinopsis = hijo(pagina.raiz.data(), QStringLiteral("textoSinopsis"));
+        QObject *enlaceSinopsis = hijo(pagina.raiz.data(), QStringLiteral("botonLeerSinopsis"));
+        QVERIFY(textoSinopsis != nullptr && enlaceSinopsis != nullptr);
+        QVERIFY(visible(enlaceSinopsis));
+        QCOMPARE(textoSinopsis->property("maximumLineCount").toInt(), 4);
+        QVERIFY(hayTextoVisible(pagina.raiz.data(), QStringLiteral("Leer más")));
+        QVERIFY(QMetaObject::invokeMethod(enlaceSinopsis, "clicked"));
+        QCoreApplication::processEvents();
+        QCOMPARE(pagina.raiz->property("sinopsisExpandida").toBool(), true);
+        QVERIFY(textoSinopsis->property("maximumLineCount").toInt() > 4);
+        QVERIFY(hayTextoVisible(pagina.raiz.data(), QStringLiteral("Leer menos")));
+        QVERIFY(QMetaObject::invokeMethod(enlaceSinopsis, "clicked"));
+        QCoreApplication::processEvents();
+        QCOMPARE(pagina.raiz->property("sinopsisExpandida").toBool(), false);
+        QCOMPARE(textoSinopsis->property("maximumLineCount").toInt(), 4);
 
         emit pagina.api.favoritosListos(QVariantList{});
         emit pagina.api.quieroVerListos(QVariantList{});
@@ -614,6 +644,13 @@ private slots:
                         {QStringLiteral("animeRef"), refMapa(QStringLiteral("fixture"), QStringLiteral("aurora-nocturna"))},
                         {QStringLiteral("number"), 2}, {QStringLiteral("title"), QStringLiteral("Episodio 2")},
                         {QStringLiteral("mode"), QStringLiteral("sub")}, {QStringLiteral("durationS"), 1440}}});
+        QCoreApplication::processEvents();
+
+        // Sin progreso todavía, la acción principal es «Ver Ep. 1».
+        QObject *principal = hijo(pagina.raiz.data(), QStringLiteral("botonPrincipalFicha"));
+        QVERIFY(principal != nullptr && visible(principal));
+        QCOMPARE(principal->property("texto").toString(), QStringLiteral("Ver Ep. 1"));
+
         emit pagina.api.episodiosVistosListos(QStringLiteral("otra"), QVariantList{
             QVariantMap{{QStringLiteral("number"), 1}, {QStringLiteral("finished"), true}, {QStringLiteral("ratio"), 1.0}}});
         QCoreApplication::processEvents();
@@ -624,7 +661,19 @@ private slots:
             QVariantMap{{QStringLiteral("number"), 2}, {QStringLiteral("finished"), false}, {QStringLiteral("ratio"), 0.5}}});
         QCoreApplication::processEvents();
         QVERIFY(hayTextoVisible(pagina.raiz.data(), QStringLiteral("Visto")));
-        QVERIFY(hayTextoVisible(pagina.raiz.data(), QStringLiteral("50 %")));
+        QVERIFY(hayTextoQueContenga(pagina.raiz.data(), QStringLiteral("50 %")));
+        QVERIFY(hayTextoQueContenga(pagina.raiz.data(), QStringLiteral("12 min restantes")));
+
+        // Con el episodio 1 visto y el 2 a medias, la acción principal continúa
+        // el 2 y sólo esa fila lleva el «Ver» primario; el resumen usa singular.
+        QCOMPARE(principal->property("texto").toString(), QStringLiteral("Continuar Ep. 2"));
+        QCOMPARE(textoDe(pagina.raiz.data(), QStringLiteral("resumenEpisodios")),
+                 QStringLiteral("1 visto · 1 en curso · 1 restante"));
+        QObject *ver0 = hijo(pagina.raiz.data(), QStringLiteral("botonVer_0"));
+        QObject *ver1 = hijo(pagina.raiz.data(), QStringLiteral("botonVer_1"));
+        QVERIFY(ver0 != nullptr && ver1 != nullptr);
+        QCOMPARE(ver0->property("variante").toString(), QStringLiteral("secundaria"));
+        QCOMPARE(ver1->property("variante").toString(), QStringLiteral("primaria"));
 
         // Descargar el episodio llama al alta con la referencia y el modo.
         QVERIFY(pulsar(pagina.raiz.data(), QStringLiteral("botonDescargar_0")));
@@ -672,6 +721,30 @@ private slots:
         QCoreApplication::processEvents();
         QVERIFY(hayTextoVisible(pagina.raiz.data(), QStringLiteral("Relacionados")));
         QVERIFY(hayTextoVisible(pagina.raiz.data(), QStringLiteral("Otra saga")));
+
+        // Series largas: sólo se montan 24 filas al principio y el botón pide el
+        // resto; así un título de cientos de capítulos no ralentiza la ficha.
+        QVariantList muchos;
+        for (int i = 1; i <= 30; i++) {
+            muchos.append(QVariantMap{
+                {QStringLiteral("ref"), refMapa(QStringLiteral("fixture"),
+                                                QStringLiteral("aurora-nocturna#%1").arg(i))},
+                {QStringLiteral("animeRef"), refMapa(QStringLiteral("fixture"), QStringLiteral("aurora-nocturna"))},
+                {QStringLiteral("number"), i},
+                {QStringLiteral("title"), QStringLiteral("Episodio %1").arg(i)},
+                {QStringLiteral("mode"), QStringLiteral("sub")},
+                {QStringLiteral("durationS"), 1440}});
+        }
+        emit pagina.api.episodiosListos(muchos);
+        QCoreApplication::processEvents();
+        QCOMPARE(pagina.raiz->property("totalEpisodios").toInt(), 30);
+        QCOMPARE(pagina.raiz->property("episodiosVisibles").toInt(), 24);
+        QCOMPARE(pagina.raiz->property("hayMasEpisodios").toBool(), true);
+        QVERIFY(hayTextoVisible(pagina.raiz.data(), QStringLiteral("Mostrar más episodios (quedan 6)")));
+        QVERIFY(pulsar(pagina.raiz.data(), QStringLiteral("botonMasEpisodios")));
+        QCOMPARE(pagina.raiz->property("episodiosVisibles").toInt(), 30);
+        QCOMPARE(pagina.raiz->property("hayMasEpisodios").toBool(), false);
+        QVERIFY(!visible(hijo(pagina.raiz.data(), QStringLiteral("botonMasEpisodios"))));
     }
 
     void fichaErrorMuestraAvisoYReintento() {

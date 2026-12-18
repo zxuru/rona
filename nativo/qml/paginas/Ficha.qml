@@ -14,6 +14,11 @@ Item {
     property string errorCarga: ""
     property var relacionados: []
 
+    // Presentación de la ficha: sinopsis plegable y lista de episodios por lotes
+    // para que un título de cientos de capítulos no monte cientos de filas.
+    property bool sinopsisExpandida: false
+    property int episodiosVisibles: 24
+
     // Marcas del usuario: las listas que devuelve el servidor y el estado del
     // título abierto. Se pinta el cambio al pulsar y se confirma con la lista real.
     property var favoritos: []
@@ -38,6 +43,11 @@ Item {
     readonly property string idPortada: proveedor.length > 0 && referencia.length > 0
         ? portadas.idPara(proveedor, referencia) : ""
     readonly property bool modoSkeleton: cargando && errorCarga.length === 0
+    readonly property bool haySinopsis: !!(ficha && ficha.synopsis && String(ficha.synopsis).length > 0)
+    readonly property bool sinopsisLarga: haySinopsis && String(ficha.synopsis).length > 280
+    readonly property int totalEpisodios: episodios ? episodios.length : 0
+    readonly property bool hayMasEpisodios: episodiosVisibles < totalEpisodios
+    readonly property var sugerencia: calcularSugerencia()
 
     function solicitarPortada() {
         if (proveedor.length > 0 && referencia.length > 0) {
@@ -74,6 +84,149 @@ Item {
             }
         }
         return null
+    }
+
+    function tipoDe(datos) {
+        if (!datos) return ""
+        var formato = String(datos.format || "")
+        var clase = String(datos.kind || "")
+        if (formato === "movie" || clase === "movie") return Textos.t("tipo.pelicula")
+        if (formato === "series" || clase === "tv") return Textos.t("tipo.serie")
+        if (clase === "ova" || clase === "ona" || clase === "special") {
+            return Textos.t("tipo." + clase)
+        }
+        return ""
+    }
+
+    function etiquetaEstado() {
+        var estado = String((pagina.ficha && pagina.ficha.status) || "")
+        if (estado.length === 0 || estado === "unknown") return ""
+        return Textos.t("estado." + estado)
+    }
+
+    function esPelicula() {
+        var f = pagina.ficha || ({})
+        return String(f.format || "") === "movie" || String(f.kind || "") === "movie"
+    }
+
+    // Episodio que más ayuda a continuar: primero uno empezado a medias; si no,
+    // el primer capítulo sin terminar; si ya está todo visto, el primero.
+    function calcularSugerencia() {
+        if (!pagina.episodios || pagina.episodios.length === 0) return null
+        var primero = pagina.episodios[0]
+        var primeroEnCurso = null
+        var primeroSinTerminar = null
+        for (var i = 0; i < pagina.episodios.length; i++) {
+            var ep = pagina.episodios[i]
+            if (!ep) continue
+            var visto = pagina.vistoDe(ep.number)
+            var terminado = visto !== null && visto.finished === true
+            if (visto !== null && !terminado && Number(visto.ratio) > 0.02
+                    && primeroEnCurso === null) {
+                primeroEnCurso = ep
+            }
+            if (!terminado && primeroSinTerminar === null) primeroSinTerminar = ep
+        }
+        if (primeroEnCurso !== null) return { episodio: primeroEnCurso, motivo: "continuar" }
+        if (primeroSinTerminar !== null) return { episodio: primeroSinTerminar, motivo: "empezar" }
+        return { episodio: primero, motivo: "rever" }
+    }
+
+    function esSugerido(ep) {
+        var s = pagina.sugerencia
+        if (!s || !s.episodio || !s.episodio.ref || !ep || !ep.ref) return false
+        return s.episodio.ref.providerId === ep.ref.providerId
+            && s.episodio.ref.value === ep.ref.value
+    }
+
+    function textoPrincipal() {
+        var s = pagina.sugerencia
+        if (!s || !s.episodio) return ""
+        if (pagina.esPelicula()) {
+            return s.motivo === "continuar"
+                ? Textos.t("ficha.continuarPelicula") : Textos.t("ficha.verPelicula")
+        }
+        var numero = s.episodio.number !== undefined ? s.episodio.number : "?"
+        if (s.motivo === "continuar") return Textos.t("ficha.continuarEp", { n: numero })
+        if (s.motivo === "empezar") return Textos.t("ficha.verEp", { n: numero })
+        return Textos.t("ficha.volverVer")
+    }
+
+    function progresoEpisodio(ep, visto) {
+        if (!visto || visto.finished === true) return 0
+        var ratio = Number(visto.ratio)
+        if (!isFinite(ratio) || ratio <= 0.02) return 0
+        return Math.max(0, Math.min(1, ratio))
+    }
+
+    function textoMetaEpisodio(ep, visto) {
+        if (!ep) return ""
+        var partes = []
+        var duracion = Number(ep.durationS)
+        if (duracion > 0) partes.push(Tema.duracion(duracion))
+        if (String(ep.mode || "") === "dub") partes.push(Textos.t("ficha.doblaje"))
+        var ratio = pagina.progresoEpisodio(ep, visto)
+        if (ratio > 0) {
+            partes.push(Math.round(ratio * 100) + " %")
+            if (duracion > 0 && ratio < 1) {
+                var restante = Math.max(1, Math.ceil(duracion * (1 - ratio) / 60))
+                partes.push(Textos.t("inicio.minRestantes", { min: restante }))
+            }
+        }
+        return partes.join(" · ")
+    }
+
+    function chipsMeta() {
+        var chips = []
+        var f = pagina.ficha || ({})
+        var formato = pagina.tipoDe(f)
+        if (formato.length > 0) chips.push({ texto: formato, tono: "acento" })
+        if (f.year !== undefined && f.year !== null && String(f.year).length > 0) {
+            chips.push({ texto: String(f.year), tono: "neutro" })
+        }
+        var estado = pagina.etiquetaEstado()
+        if (estado.length > 0) {
+            chips.push({ texto: estado, tono: String(f.status || "") === "airing" ? "vivo" : "neutro" })
+        }
+        var total = Number(f.episodeCount)
+        if (isFinite(total) && total > 0) {
+            chips.push({ texto: Textos.t("ficha.episodiosTotal", { n: total }), tono: "neutro" })
+        }
+        return chips
+    }
+
+    function resumenEpisodios() {
+        if (!pagina.episodios || pagina.episodios.length === 0) return ""
+        var terminados = 0
+        var enCurso = 0
+        var restantes = 0
+        for (var i = 0; i < pagina.episodios.length; i++) {
+            var ep = pagina.episodios[i]
+            var visto = ep ? pagina.vistoDe(ep.number) : null
+            if (visto !== null && visto.finished === true) {
+                terminados++
+            } else if (pagina.progresoEpisodio(ep, visto) > 0) {
+                enCurso++
+                restantes++
+            } else {
+                restantes++
+            }
+        }
+        var partes = []
+        if (terminados > 0) {
+            partes.push(terminados === 1
+                ? Textos.t("ficha.unVisto") : Textos.t("ficha.nVistos", { n: terminados }))
+        }
+        if (enCurso > 0) partes.push(Textos.t("ficha.nEnCurso", { n: enCurso }))
+        if (partes.length > 0) {
+            partes.push(restantes === 1
+                ? Textos.t("ficha.unRestante") : Textos.t("ficha.nRestantes", { n: restantes }))
+        }
+        return partes.join(" · ")
+    }
+
+    function mostrarMasEpisodios() {
+        pagina.episodiosVisibles = Math.min(pagina.totalEpisodios, pagina.episodiosVisibles + 24)
     }
 
     function alternarFavorito() {
@@ -136,6 +289,8 @@ Item {
         pagina.ficha = ({})
         pagina.episodios = []
         pagina.relacionados = []
+        pagina.sinopsisExpandida = false
+        pagina.episodiosVisibles = 24
         api.cargarFicha(pagina.proveedor, pagina.referencia)
         if (pagina.visible) recargarBiblioteca()
     }
@@ -155,8 +310,12 @@ Item {
             pagina.ficha = datos
             pagina.cargando = false
             pagina.errorCarga = ""
+            pagina.sinopsisExpandida = false
         }
-        function onEpisodiosListos(lista) { pagina.episodios = lista }
+        function onEpisodiosListos(lista) {
+            pagina.episodios = lista
+            pagina.episodiosVisibles = 24
+        }
         function onRelacionadosListos(proveedor, referencia, items) {
             if (proveedor !== pagina.proveedor || referencia !== pagina.referencia) return
             pagina.relacionados = items || []
@@ -247,6 +406,8 @@ Item {
         errorCarga = ""
         cargando = true
         descargandoClave = ""
+        sinopsisExpandida = false
+        episodiosVisibles = 24
         olvidarMarcas()
         solicitarPortada()
         if (visible) recargarBiblioteca()
@@ -259,6 +420,8 @@ Item {
         errorCarga = ""
         cargando = true
         descargandoClave = ""
+        sinopsisExpandida = false
+        episodiosVisibles = 24
         olvidarMarcas()
         solicitarPortada()
         if (visible) recargarBiblioteca()
@@ -272,15 +435,18 @@ Item {
 
     ScrollView {
         anchors.fill: parent
-        anchors.leftMargin: 36
-        anchors.rightMargin: 20
-        anchors.topMargin: 24
+        anchors.leftMargin: 32
+        anchors.rightMargin: 24
+        anchors.topMargin: 20
         anchors.bottomMargin: 20
         clip: true
         contentWidth: availableWidth
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
         Column {
-            width: Math.max(640, pagina.width - 60)
+            id: contenido
+            width: Math.min(1160, parent.width)
+            x: Math.max(0, (parent.width - width) / 2)
             spacing: 22
 
             Comp.Boton {
@@ -293,35 +459,48 @@ Item {
             }
 
             // Ficha que no llegó: aviso claro y reintento; sin esqueleto latiendo.
-            Column {
+            Rectangle {
                 visible: !pagina.cargando && pagina.errorCarga.length > 0
                 width: parent.width
-                spacing: 12
-                Text {
-                    objectName: "errorFicha"
-                    width: parent.width
-                    text: Textos.t("ficha.error", { mensaje: pagina.errorCarga })
-                    color: Tema.peligro
-                    font.family: Tema.fuente
-                    font.pixelSize: 14
-                    wrapMode: Text.WordWrap
-                }
-                Comp.Boton {
-                    objectName: "botonReintentarFicha"
-                    texto: Textos.t("app.reintentar")
-                    icono: "reintentar"
-                    variante: "secundaria"
-                    onPulsado: pagina.reintentarCarga()
+                height: columnaError.implicitHeight + 36
+                radius: 14
+                color: Tema.superficie
+                border.color: Tema.peligro
+                border.width: 1
+
+                Column {
+                    id: columnaError
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.margins: 18
+                    spacing: 12
+                    Text {
+                        objectName: "errorFicha"
+                        width: parent.width
+                        text: Textos.t("ficha.error", { mensaje: pagina.errorCarga })
+                        color: Tema.peligro
+                        font.family: Tema.fuente
+                        font.pixelSize: 14
+                        wrapMode: Text.WordWrap
+                    }
+                    Comp.Boton {
+                        objectName: "botonReintentarFicha"
+                        texto: Textos.t("app.reintentar")
+                        icono: "reintentar"
+                        variante: "secundaria"
+                        onPulsado: pagina.reintentarCarga()
+                    }
                 }
             }
 
-            // Esqueleto con las mismas medidas que el contenido real: portada
-            // 190×270, dos barras de título, tres de sinopsis y 6 filas de 58 px.
+            // Esqueleto con las medidas del contenido real: portada 200×300,
+            // título, chips, sinopsis y seis filas de episodio de 58 px.
             Column {
                 id: esqueleto
                 visible: pagina.modoSkeleton
                 width: parent.width
-                spacing: 22
+                spacing: 24
 
                 RowLayout {
                     width: parent.width
@@ -329,27 +508,50 @@ Item {
 
                     Comp.Esqueleto {
                         objectName: "esqueletoFicha"
-                        Layout.preferredWidth: 190
-                        Layout.preferredHeight: 270
+                        Layout.preferredWidth: 200
+                        Layout.preferredHeight: 300
+                        radius: 14
                         Layout.alignment: Qt.AlignTop
                     }
 
                     ColumnLayout {
                         Layout.fillWidth: true
                         Layout.alignment: Qt.AlignTop
-                        spacing: 12
+                        spacing: 10
 
                         Comp.Esqueleto {
                             objectName: "esqueletoFicha"
-                            Layout.preferredWidth: 360
-                            Layout.preferredHeight: 30
+                            Layout.preferredWidth: 420
+                            Layout.preferredHeight: 34
                         }
                         Comp.Esqueleto {
                             objectName: "esqueletoFicha"
-                            Layout.preferredWidth: 220
-                            Layout.preferredHeight: 20
+                            Layout.preferredWidth: 240
+                            Layout.preferredHeight: 18
                         }
-                        Item { width: 1; height: 6 }
+                        Row {
+                            spacing: 6
+                            topPadding: 4
+                            Comp.Esqueleto {
+                                objectName: "esqueletoFicha"
+                                width: 78
+                                height: 26
+                                radius: 13
+                            }
+                            Comp.Esqueleto {
+                                objectName: "esqueletoFicha"
+                                width: 64
+                                height: 26
+                                radius: 13
+                            }
+                            Comp.Esqueleto {
+                                objectName: "esqueletoFicha"
+                                width: 96
+                                height: 26
+                                radius: 13
+                            }
+                        }
+                        Item { width: 1; height: 4 }
                         Comp.Esqueleto {
                             objectName: "esqueletoFicha"
                             Layout.fillWidth: true
@@ -365,19 +567,43 @@ Item {
                             Layout.preferredWidth: 280
                             Layout.preferredHeight: 14
                         }
+                        Item { width: 1; height: 4 }
+                        Row {
+                            spacing: 8
+                            Comp.Esqueleto {
+                                objectName: "esqueletoFicha"
+                                width: 130
+                                height: 32
+                            }
+                            Comp.Esqueleto {
+                                objectName: "esqueletoFicha"
+                                width: 150
+                                height: 32
+                            }
+                            Comp.Esqueleto {
+                                objectName: "esqueletoFicha"
+                                width: 110
+                                height: 32
+                            }
+                        }
                     }
                 }
 
                 Column {
                     width: parent.width
                     spacing: 8
+                    Comp.Esqueleto {
+                        objectName: "esqueletoFicha"
+                        width: 150
+                        height: 24
+                    }
                     Repeater {
                         model: 6
                         delegate: Comp.Esqueleto {
                             objectName: "esqueletoFicha"
                             width: parent.width
                             height: 58
-                            radius: 8
+                            radius: 10
                         }
                     }
                 }
@@ -386,18 +612,20 @@ Item {
             Column {
                 visible: !pagina.cargando && pagina.errorCarga.length === 0
                 width: parent.width
-                spacing: 22
+                spacing: 26
 
+                // Cabecera: portada, identidad del título, sinopsis plegable y
+                // acciones. Una sola acción principal (continuar o empezar).
                 RowLayout {
                     width: parent.width
                     spacing: 28
 
                     Rectangle {
                         id: portadaFicha
-                        Layout.preferredWidth: 190
-                        Layout.preferredHeight: 270
+                        Layout.preferredWidth: 200
+                        Layout.preferredHeight: 300
                         Layout.alignment: Qt.AlignTop
-                        radius: Tema.radio
+                        radius: 14
                         color: Tema.colorPara(pagina.ficha.title || "")
                         border.color: Tema.regla
                         border.width: 1
@@ -442,62 +670,155 @@ Item {
                         Layout.alignment: Qt.AlignTop
                         spacing: 9
 
+                        Flow {
+                            Layout.fillWidth: true
+                            spacing: 6
+                            visible: pagina.chipsMeta().length > 0
+
+                            Repeater {
+                                model: pagina.chipsMeta()
+                                delegate: Rectangle {
+                                    readonly property bool esAcento: modelData.tono === "acento"
+                                    readonly property bool esVivo: modelData.tono === "vivo"
+                                    width: chipMetaTexto.implicitWidth + 20
+                                    height: 26
+                                    radius: 13
+                                    color: esAcento
+                                        ? Qt.rgba(Tema.acento.r, Tema.acento.g, Tema.acento.b, 0.12)
+                                        : (esVivo
+                                            ? Qt.rgba(Tema.exito.r, Tema.exito.g, Tema.exito.b, 0.12)
+                                            : Tema.elevada)
+                                    border.width: 1
+                                    border.color: esAcento
+                                        ? Qt.rgba(Tema.acento.r, Tema.acento.g, Tema.acento.b, 0.42)
+                                        : (esVivo
+                                            ? Qt.rgba(Tema.exito.r, Tema.exito.g, Tema.exito.b, 0.42)
+                                            : Tema.regla)
+
+                                    Text {
+                                        id: chipMetaTexto
+                                        anchors.centerIn: parent
+                                        text: modelData.texto
+                                        color: parent.esAcento ? Tema.acento
+                                            : (parent.esVivo ? Tema.exito : Tema.textoDim)
+                                        font.family: Tema.fuente
+                                        font.pixelSize: 12
+                                        font.bold: parent.esAcento || parent.esVivo
+                                    }
+                                }
+                            }
+                        }
+
                         Text {
                             Layout.fillWidth: true
                             text: pagina.ficha.title || Textos.t("ficha.sinTitulo")
                             color: Tema.texto
                             font.family: Tema.fuente
-                            font.pixelSize: 32
+                            font.pixelSize: 34
                             font.bold: true
+                            lineHeight: 1.05
                             wrapMode: Text.WordWrap
                         }
 
                         Text {
+                            Layout.fillWidth: true
                             visible: !!pagina.ficha.titleAlt
                             text: pagina.ficha.titleAlt || ""
                             color: Tema.textoDim
                             font.family: Tema.fuente
-                            font.pixelSize: 15
-                        }
-
-                        Text {
-                            text: [pagina.ficha.year, pagina.ficha.format, pagina.ficha.status]
-                                .filter(function(v) { return v !== undefined && v !== null && v !== "" })
-                                .join("  ·  ")
-                            color: Tema.textoDim
-                            font.family: Tema.mono
-                            font.pixelSize: 12
-                        }
-
-                        Text {
-                            text: (pagina.ficha.genres || []).join("  ·  ")
-                            color: Tema.acento
-                            font.family: Tema.fuente
-                            font.pixelSize: 13
-                            font.bold: true
+                            font.pixelSize: 16
+                            wrapMode: Text.WordWrap
                         }
 
                         Text {
                             Layout.fillWidth: true
+                            visible: (pagina.ficha.genres || []).length > 0
+                            text: (pagina.ficha.genres || []).join("  ·  ")
+                            color: Tema.textoDim
+                            font.family: Tema.fuente
+                            font.pixelSize: 13
+                            wrapMode: Text.WordWrap
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            visible: (pagina.ficha.studios || []).length > 0
+                            text: Textos.t("ficha.estudios", {
+                                n: (pagina.ficha.studios || []).join(" · ")
+                            })
+                            color: Tema.textoDim
+                            font.family: Tema.fuente
+                            font.pixelSize: 12
+                            elide: Text.ElideRight
+                        }
+
+                        Text {
+                            id: textoSinopsis
+                            objectName: "textoSinopsis"
+                            Layout.fillWidth: true
+                            Layout.topMargin: 4
+                            visible: pagina.haySinopsis
                             text: pagina.ficha.synopsis || ""
                             color: Tema.texto
                             font.family: Tema.fuente
                             font.pixelSize: 14
-                            lineHeight: 1.35
+                            lineHeight: 1.38
                             wrapMode: Text.WordWrap
+                            maximumLineCount: pagina.sinopsisExpandida ? 100000 : 4
+                            elide: Text.ElideRight
+                        }
+
+                        AbstractButton {
+                            id: enlaceSinopsis
+                            objectName: "botonLeerSinopsis"
+                            visible: pagina.sinopsisLarga
+                            Layout.preferredHeight: 20
+                            Layout.alignment: Qt.AlignLeft
+                            text: pagina.sinopsisExpandida
+                                ? Textos.t("ficha.leerMenos") : Textos.t("ficha.leerMas")
+                            hoverEnabled: true
+                            focusPolicy: Qt.StrongFocus
+                            Accessible.role: Accessible.Button
+                            Accessible.name: text
+
+                            contentItem: Text {
+                                text: enlaceSinopsis.text
+                                color: enlaceSinopsis.hovered || enlaceSinopsis.visualFocus
+                                    ? Tema.acento : Tema.acentoFuerte
+                                font.family: Tema.fuente
+                                font.pixelSize: 13
+                                font.bold: true
+                                font.underline: enlaceSinopsis.hovered || enlaceSinopsis.visualFocus
+                            }
+                            background: Item {}
+                            onClicked: pagina.sinopsisExpandida = !pagina.sinopsisExpandida
                         }
 
                         Flow {
                             Layout.fillWidth: true
-                            spacing: 10
-                            topPadding: 4
+                            Layout.topMargin: 6
+                            spacing: 8
 
+                            Comp.Boton {
+                                objectName: "botonPrincipalFicha"
+                                visible: pagina.sugerencia !== null
+                                texto: pagina.textoPrincipal()
+                                icono: "play"
+                                variante: "primaria"
+                                pequeno: true
+                                enabled: pagina.sugerencia !== null
+                                onPulsado: {
+                                    if (pagina.sugerencia !== null) {
+                                        pagina.reproducir(pagina.sugerencia.episodio)
+                                    }
+                                }
+                            }
                             Comp.Boton {
                                 objectName: "botonFavorito"
                                 icono: "corazon"
                                 texto: pagina.esFavorito
                                     ? Textos.t("ficha.quitarFavorito") : Textos.t("ficha.anadirFavorito")
-                                variante: pagina.esFavorito ? "primaria" : "secundaria"
+                                variante: pagina.esFavorito ? "activo" : "secundaria"
                                 pequeno: true
                                 enabled: !pagina.ocupadoFavorito && pagina.proveedor.length > 0 && pagina.referencia.length > 0
                                 onPulsado: pagina.alternarFavorito()
@@ -507,7 +828,7 @@ Item {
                                 icono: "reloj"
                                 texto: pagina.enQuieroVer
                                     ? Textos.t("ficha.quitarQuieroVer") : Textos.t("ficha.anadirQuieroVer")
-                                variante: pagina.enQuieroVer ? "primaria" : "secundaria"
+                                variante: pagina.enQuieroVer ? "activo" : "secundaria"
                                 pequeno: true
                                 enabled: !pagina.ocupadoQuieroVer && pagina.proveedor.length > 0 && pagina.referencia.length > 0
                                 onPulsado: pagina.alternarQuieroVer()
@@ -517,7 +838,7 @@ Item {
                                 icono: "visto"
                                 texto: pagina.marcadoVisto
                                     ? Textos.t("ficha.quitarVisto") : Textos.t("ficha.marcarVisto")
-                                variante: pagina.marcadoVisto ? "primaria" : "secundaria"
+                                variante: pagina.marcadoVisto ? "activo" : "secundaria"
                                 pequeno: true
                                 enabled: !pagina.ocupadoVisto && pagina.proveedor.length > 0 && pagina.referencia.length > 0
                                 onPulsado: pagina.alternarVisto()
@@ -526,120 +847,247 @@ Item {
                     }
                 }
 
-                Text {
-                    text: pagina.episodios.length > 0
-                        ? Textos.t("ficha.episodios", { n: pagina.episodios.length })
-                        : Textos.t("ficha.sinEpisodios")
-                    color: Tema.texto
-                    font.family: Tema.fuente
-                    font.pixelSize: 20
-                    font.bold: true
+                Rectangle {
+                    width: parent.width
+                    height: 1
+                    color: Tema.regla
                 }
 
+                // Episodios: una sola superficie con separadores finos, no una
+                // tarjeta por fila. El episodio sugerido lleva el único «Ver»
+                // primario; el resto son secundarios. El progreso va junto al
+                // título, no flotando al otro extremo de la fila.
                 Column {
                     width: parent.width
-                    spacing: 8
+                    spacing: 12
 
-                    Repeater {
-                        model: pagina.episodios
-                        delegate: Rectangle {
-                            id: fila
-                            property var ep: modelData
-                            readonly property string claveEp: (ep && ep.ref)
-                                ? ep.ref.providerId + String.fromCharCode(31) + ep.ref.value : ""
-                            readonly property var visto: pagina.vistoDe(ep.number)
+                    RowLayout {
+                        width: parent.width
+                        spacing: 10
+
+                        Rectangle {
+                            width: 4
+                            height: 22
+                            radius: 2
+                            color: Tema.acento
+                        }
+                        Text {
+                            text: pagina.episodios.length > 0
+                                ? Textos.t("ficha.episodios", { n: pagina.episodios.length })
+                                : Textos.t("ficha.sinEpisodios")
+                            color: Tema.texto
+                            font.family: Tema.fuente
+                            font.pixelSize: 22
+                            font.bold: true
+                        }
+                        Item { Layout.fillWidth: true }
+                        Text {
+                            objectName: "resumenEpisodios"
+                            visible: pagina.resumenEpisodios().length > 0
+                            text: pagina.resumenEpisodios()
+                            color: Tema.textoDim
+                            font.family: Tema.fuente
+                            font.pixelSize: 12
+                        }
+                    }
+
+                    Rectangle {
+                        visible: pagina.episodios.length > 0
+                        width: parent.width
+                        height: 1
+                        color: Tema.regla
+                    }
+
+                    Rectangle {
+                        visible: pagina.episodios.length > 0
+                        width: parent.width
+                        height: listaEpisodios.height
+                        radius: 14
+                        color: Tema.superficie
+                        border.color: Tema.regla
+                        border.width: 1
+                        clip: true
+
+                        Column {
+                            id: listaEpisodios
                             width: parent.width
-                            height: 58
-                            radius: 8
-                            color: raton.containsMouse ? Tema.elevada : Tema.superficie
-                            border.color: raton.containsMouse ? Tema.acento : Tema.regla
-                            border.width: 1
 
-                            MouseArea {
-                                id: raton
-                                objectName: "filaEpisodio_" + index
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: pagina.reproducir(fila.ep)
-                            }
+                            Repeater {
+                                model: Math.min(pagina.episodios.length, pagina.episodiosVisibles)
+                                delegate: Rectangle {
+                                    id: fila
+                                    property var ep: pagina.episodios[index]
+                                    readonly property string claveEp: (ep && ep.ref)
+                                        ? ep.ref.providerId + String.fromCharCode(31) + ep.ref.value : ""
+                                    readonly property var visto: ep ? pagina.vistoDe(ep.number) : null
+                                    readonly property bool terminado: visto !== null && visto.finished === true
+                                    readonly property real progreso: pagina.progresoEpisodio(ep, visto)
+                                    readonly property bool esSugerido: pagina.esSugerido(ep)
+                                    readonly property string meta: pagina.textoMetaEpisodio(ep, visto)
 
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.leftMargin: 16
-                                anchors.rightMargin: 10
-                                spacing: 12
+                                    width: parent.width
+                                    height: 58
+                                    color: raton.containsMouse ? Tema.elevada : "transparent"
 
-                                Text {
-                                    text: fila.ep.number !== undefined ? String(fila.ep.number) : "?"
-                                    color: Tema.acento
-                                    font.family: Tema.mono
-                                    font.pixelSize: 14
-                                    font.bold: true
-                                    Layout.preferredWidth: 36
-                                }
+                                    Rectangle {
+                                        visible: index > 0
+                                        anchors.top: parent.top
+                                        x: 16
+                                        width: parent.width - 16
+                                        height: 1
+                                        color: Tema.regla
+                                        opacity: 0.8
+                                    }
 
-                                Text {
-                                    text: fila.ep.title || ("Episodio " + fila.ep.number)
-                                    color: Tema.texto
-                                    font.family: Tema.fuente
-                                    font.pixelSize: 14
-                                    elide: Text.ElideRight
-                                    Layout.fillWidth: true
-                                }
+                                    Rectangle {
+                                        visible: fila.esSugerido
+                                        anchors.left: parent.left
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: 3
+                                        height: 32
+                                        radius: 1
+                                        color: Tema.acento
+                                    }
 
-                                Text {
-                                    visible: fila.visto !== null && fila.visto.finished === true
-                                    text: Textos.t("ficha.visto")
-                                    color: Tema.exito
-                                    font.family: Tema.mono
-                                    font.pixelSize: 11
-                                    font.bold: true
-                                }
+                                    MouseArea {
+                                        id: raton
+                                        objectName: "filaEpisodio_" + index
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: pagina.reproducir(fila.ep)
+                                    }
 
-                                Text {
-                                    visible: fila.visto !== null && fila.visto.finished !== true
-                                        && Number(fila.visto.ratio) > 0.02
-                                    text: fila.visto !== null
-                                        ? Math.round(Number(fila.visto.ratio) * 100) + " %" : ""
-                                    color: Tema.acento
-                                    font.family: Tema.mono
-                                    font.pixelSize: 11
-                                }
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 16
+                                        anchors.rightMargin: 10
+                                        spacing: 12
 
-                                Text {
-                                    visible: fila.ep.durationS !== undefined && fila.ep.durationS > 0
-                                    text: fila.ep.durationS !== undefined ? Tema.duracion(fila.ep.durationS) : ""
-                                    color: Tema.textoDim
-                                    font.family: Tema.mono
-                                    font.pixelSize: 11
-                                }
+                                        Rectangle {
+                                            Layout.preferredWidth: 34
+                                            Layout.preferredHeight: 34
+                                            Layout.alignment: Qt.AlignVCenter
+                                            radius: 17
+                                            color: fila.terminado
+                                                ? Qt.rgba(Tema.exito.r, Tema.exito.g, Tema.exito.b, 0.12)
+                                                : (fila.esSugerido
+                                                    ? Qt.rgba(Tema.acento.r, Tema.acento.g, Tema.acento.b, 0.12)
+                                                    : Tema.elevada)
+                                            border.width: 1
+                                            border.color: fila.terminado
+                                                ? Qt.rgba(Tema.exito.r, Tema.exito.g, Tema.exito.b, 0.42)
+                                                : (fila.esSugerido ? Tema.acento : Tema.regla)
 
-                                // Descargar: icono secundario que sólo se ve al pasar el
-                                // ratón por la fila o al enfocarlo; no cambia el ancho.
-                                Comp.Boton {
-                                    id: botonDescarga
-                                    objectName: "botonDescargar_" + index
-                                    variante: "icono"
-                                    icono: "descargar"
-                                    texto: pagina.descargandoClave === fila.claveEp
-                                        ? Textos.t("descargas.enviando") : Textos.t("descargas.descargar")
-                                    enabled: pagina.descargandoClave !== fila.claveEp
-                                    opacity: enabled && (raton.containsMouse || botonDescarga.hovered
-                                        || botonDescarga.activeFocus) ? 1 : (enabled ? 0 : 0.45)
-                                    onPulsado: pagina.descargar(fila.ep)
-                                }
+                                            Text {
+                                                anchors.centerIn: parent
+                                                text: fila.ep.number !== undefined ? String(fila.ep.number) : "?"
+                                                color: fila.terminado ? Tema.exito
+                                                    : (fila.esSugerido ? Tema.acento : Tema.textoDim)
+                                                font.family: Tema.mono
+                                                font.pixelSize: 13
+                                                font.bold: fila.esSugerido || fila.terminado
+                                            }
+                                        }
 
-                                Comp.Boton {
-                                    objectName: "botonVer_" + index
-                                    variante: "primaria"
-                                    icono: "play"
-                                    pequeno: true
-                                    texto: Textos.t("ficha.ver")
-                                    onPulsado: pagina.reproducir(fila.ep)
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            Layout.alignment: Qt.AlignVCenter
+                                            spacing: 2
+
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: fila.ep.title || ("Episodio " + fila.ep.number)
+                                                color: Tema.texto
+                                                font.family: Tema.fuente
+                                                font.pixelSize: 14
+                                                font.bold: fila.esSugerido
+                                                elide: Text.ElideRight
+                                            }
+
+                                            Text {
+                                                Layout.fillWidth: true
+                                                visible: fila.meta.length > 0
+                                                text: fila.meta
+                                                color: fila.progreso > 0 ? Tema.acento : Tema.textoDim
+                                                font.family: Tema.fuente
+                                                font.pixelSize: 11
+                                                elide: Text.ElideRight
+                                            }
+
+                                            Rectangle {
+                                                visible: fila.progreso > 0 && fila.progreso < 0.999
+                                                Layout.fillWidth: true
+                                                Layout.maximumWidth: 220
+                                                Layout.preferredHeight: 3
+                                                Layout.topMargin: 2
+                                                radius: 1.5
+                                                color: Tema.elevada
+
+                                                Rectangle {
+                                                    width: Math.max(4, parent.width * Math.max(0, Math.min(1, fila.progreso)))
+                                                    height: parent.height
+                                                    radius: parent.radius
+                                                    color: Tema.acento
+                                                }
+                                            }
+                                        }
+
+                                        Text {
+                                            visible: fila.terminado
+                                            Layout.alignment: Qt.AlignVCenter
+                                            text: Textos.t("ficha.visto")
+                                            color: Tema.exito
+                                            font.family: Tema.fuente
+                                            font.pixelSize: 11
+                                            font.bold: true
+                                        }
+
+                                        // Descargar: icono secundario, visible pero discreto
+                                        // en reposo; se realza al pasar el ratón o enfocar.
+                                        Comp.Boton {
+                                            id: botonDescarga
+                                            objectName: "botonDescargar_" + index
+                                            Layout.alignment: Qt.AlignVCenter
+                                            variante: "icono"
+                                            icono: "descargar"
+                                            texto: pagina.descargandoClave === fila.claveEp
+                                                ? Textos.t("descargas.enviando") : Textos.t("descargas.descargar")
+                                            enabled: pagina.descargandoClave !== fila.claveEp
+                                            opacity: enabled
+                                                ? ((raton.containsMouse || botonDescarga.hovered
+                                                    || botonDescarga.activeFocus) ? 1 : 0.6)
+                                                : 0.45
+                                            onPulsado: pagina.descargar(fila.ep)
+                                        }
+
+                                        Comp.Boton {
+                                            objectName: "botonVer_" + index
+                                            Layout.alignment: Qt.AlignVCenter
+                                            variante: fila.esSugerido && !fila.terminado
+                                                ? "primaria" : "secundaria"
+                                            icono: "play"
+                                            pequeno: true
+                                            texto: Textos.t("ficha.ver")
+                                            onPulsado: pagina.reproducir(fila.ep)
+                                        }
+                                    }
                                 }
                             }
                         }
+                    }
+
+                    Comp.Boton {
+                        objectName: "botonMasEpisodios"
+                        visible: pagina.hayMasEpisodios
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        texto: Textos.t("ficha.masEpisodios", {
+                            n: Math.max(0, pagina.totalEpisodios - pagina.episodiosVisibles)
+                        })
+                        icono: "mas"
+                        variante: "secundaria"
+                        pequeno: true
+                        onPulsado: pagina.mostrarMasEpisodios()
                     }
                 }
 
@@ -656,7 +1104,7 @@ Item {
                 }
             }
 
-            Item { width: 1; height: 24 }
+            Item { width: 1; height: 20 }
         }
     }
 }

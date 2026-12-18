@@ -26,27 +26,31 @@ Basic.Button {
         ? variante : (destacado ? "primaria" : "secundaria")
     readonly property bool esPrimario: varianteEfectiva === "primaria"
     readonly property bool esIcono: varianteEfectiva === "icono"
+    readonly property bool esActivo: varianteEfectiva === "activo"
     readonly property int tamanoIcono: iconoTamano > 0
         ? iconoTamano : (esIcono ? (grande ? 24 : 20) : (pequeno ? 16 : 18))
     readonly property color colorTexto: esPrimario
-        ? Tema.textoSobreAcento : (sobreVideo ? "#f8f5ef" : Tema.texto)
+        ? Tema.textoSobreAcento : (esActivo ? Tema.acento : (sobreVideo ? "#f8f5ef" : Tema.texto))
     readonly property color colorFondo: esIcono
         ? (down
             ? (sobreVideo ? "#40ffffff" : Tema.presionado)
             : (hovered ? (sobreVideo ? "#26ffffff" : Tema.elevada) : "transparent"))
         : (esPrimario
             ? (down ? Tema.acentoFuerte : (hovered ? Qt.lighter(Tema.acento, 1.12) : Tema.acento))
-            : sobreVideo
-                ? (down ? "#40ffffff" : (hovered ? "#2effffff" : "#1affffff"))
-                : (down ? Tema.presionado
-                        : (hovered
-                            ? (Tema.nombre === "light" ? Qt.lighter(Tema.elevada, 1.04)
-                                                       : Qt.lighter(Tema.elevada, 1.18))
-                            : Tema.elevada)))
+            : esActivo
+                ? Qt.rgba(Tema.acento.r, Tema.acento.g, Tema.acento.b,
+                          down ? 0.26 : (hovered ? 0.2 : 0.12))
+                : sobreVideo
+                    ? (down ? "#40ffffff" : (hovered ? "#2effffff" : "#1affffff"))
+                    : (down ? Tema.presionado
+                            : (hovered
+                                ? (Tema.nombre === "light" ? Qt.lighter(Tema.elevada, 1.04)
+                                                           : Qt.lighter(Tema.elevada, 1.18))
+                                : Tema.elevada)))
     readonly property color colorSimbolo: esIcono && hovered && enabled
         ? (sobreVideo ? "#ffffff" : Tema.acento) : colorTexto
     readonly property color colorBorde: esPrimario || esIcono
-        ? "transparent" : (sobreVideo ? "#38ffffff" : Tema.bordeFuerte)
+        ? "transparent" : (esActivo ? Tema.acento : (sobreVideo ? "#38ffffff" : Tema.bordeFuerte))
     readonly property string textoTooltip: {
         if (atajo.length > 0) {
             return texto + (ayuda.length > 0 ? " · " + ayuda : "") + "  (" + atajo + ")"
