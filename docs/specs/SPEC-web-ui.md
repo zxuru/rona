@@ -33,14 +33,15 @@ El motor sigue siendo el servidor Bun/TypeScript de `packages/`.
 | **Inicio** | Continuar viendo con barra de progreso, «Ep. N · X min restantes» y «Quitar del historial» como icono al pasar el ratón; «Recomendado para ti» (`/api/recommendations`) y banda de géneros derivada de sus etiquetas reales; Novedades, Tendencias, Favoritos y Quiero ver; esqueleto de 2×5 tarjetas durante la carga y error con «Reintentar»; meta «año · tipo · n.º de episodios» sólo con datos reales | El resto de tramos de la antigua web (destacado, parrilla de emisión, filas de gusto) |
 | **Buscar** | Campo con 280 ms de espera y búsqueda incremental por SSE; rejilla de resultados; 8 tarjetas de esqueleto mientras busca; estados de vacío inicial («¿Qué quieres ver?»), cero resultados con «Borrar búsqueda» y error con «Reintentar»; chip «Filtro +18 activo · Cambiar en Ajustes» cuando `adultContent` está activo (sin cifra inventada: el servidor no informa cuántos ocultó) | Búsqueda dentro de resultados o filtros avanzados |
 | **Ficha** | Portada 190×270, sinopsis, géneros, estado y episodios; botones Favoritos, «Quiero ver» y «Marcar como visto»; «Visto»/porcentaje por episodio; fila completa clicable con un único botón primario «Ver» y «Descargar» como icono secundario; fila «Relacionados» con `/api/anime/:p/:r/related`; esqueleto (portada, 2 barras de título, 3 de sinopsis, 6 filas de 58 px) y error con «Reintentar» | Marcar un episodio suelto como visto (la API no tiene esa ruta: se deriva del progreso); relaciones de AniList (`/anilist-related`) |
-| **Reproductor** | Un único botón «Ajustes del episodio» abre el panel lateral con fuentes/calidades y subtítulos VTT/SRT; cambio de fuente conservando posición, siguiente fuente automática si falla y «Reintentar» con `refresh`; subtítulos con fondo negro al 70 %, 22 px, máximo 2 líneas; saltos opening/ending/resumen; clic en el vídeo pausa/reproduce (en pausa queda fijo el símbolo de 64 px y «Pausa»; al reanudar, confirmación central de 600 ms); doble clic y `F` alternan pantalla completa; teclado Espacio/K, ←/→ ±10 s (Shift ±30 s), ↑/↓ volumen ±5 %, M silencio, Escape con prioridad panel → pantalla completa → salir; barras superior e inferior se ocultan juntas a los 3 s sin movimiento real del ratón mientras reproduce (también en pantalla completa) y vuelven al moverlo o pulsar una tecla, siempre visibles en pausa/error/búfer/atasco/panel/fin; «Cargando episodio…», «Almacenando en búfer…» a los 2 s y «La reproducción se detuvo» a los 4 s con «Reintentar»/«Elegir otra fuente»; «Siguiente episodio» al terminar; barra lateral oculta; guardado cada 10 s y parada/guardado al salir por cualquier ruta | Pistas ASS; selector de pista de audio; lanzar mpv; autoavance de episodio y cuenta atrás |
+| **Reproductor** | Interfaz de cristal con degradados, progreso y volumen propios; un único botón «Ajustes del episodio» abre la tarjeta lateral con fuentes/calidades y subtítulos VTT/SRT; cambio de fuente conservando posición, siguiente fuente automática si falla y «Reintentar» con `refresh`; subtítulos con fondo negro al 70 %, 22 px, máximo 2 líneas; saltos opening/ending/resumen; clic en el vídeo pausa/reproduce (en pausa, símbolo central de 64 px sin texto; al reanudar, confirmación central de 600 ms); doble clic y `F` alternan pantalla completa; teclado Espacio/K, ←/→ ±10 s (Shift ±30 s), ↑/↓ volumen ±5 %, M silencio, Escape con prioridad panel → pantalla completa → salir; barras superior e inferior, botón de salto y símbolo de pausa se funden juntos en 280 ms a los 3 s sin movimiento real del ratón (reproduciendo o en pausa, también en pantalla completa) y vuelven al moverlo sobre el vídeo o pulsar una tecla; siempre visibles en carga/error/búfer/atasco/panel/fin; «Cargando episodio…», «Almacenando en búfer…» a los 2 s y «La reproducción se detuvo» a los 4 s con «Reintentar»/«Elegir otra fuente»; «Siguiente episodio» al terminar; barra lateral oculta; guardado cada 10 s y parada/guardado al salir por cualquier ruta | Pistas ASS; selector de pista de audio; lanzar mpv; autoavance de episodio y cuenta atrás |
 | **Descargas** | Lista las descargas, crea desde la ficha, pausa, reanuda, quita y enseña carpeta y espacio libre/ocupado; sondea mientras hay trabajo activo | Elegir carpeta, convertir a MP4, borrar completadas en bloque, reproducir el archivo bajado; verificar una bajada completa en local (el motor rechaza loopback) |
 | **Ajustes** | Tema sistema/oscuro/claro, idioma es/en, proveedores con estado y motivo de rechazo, activar/desactivar, orden automático por velocidad o manual, contenido para adultos, aviso de modo restringido y rutas de datos | Presencia de Discord, alta/instalación de plugins o repositorios; `locked` es de sólo lectura porque lo fija el servidor (`RONA_LOCKED`) |
 
 La interfaz usa iconos SVG monocromos propios (`nativo/qml/iconos/*.svg`, trazo 1,75 sobre
 lienzo de 24) a través de `Icono.qml` y del proveedor `image://icono`; `Boton.qml` ofrece variantes
-primaria, secundaria e icono (36×36 mínimo), hover, pressed, disabled, anillo de foco de teclado de
-2 px y tooltip con el atajo cuando existe.
+primaria, secundaria e icono (36×36 mínimo, radio 9), hover, pressed, disabled, anillo de foco de
+teclado de 2 px y tooltip con el atajo cuando existe. Los botones sobre el vídeo usan `sobreVideo`
+(cristal oscuro, texto claro) y el panel del reproductor es una tarjeta flotante con radio 18.
 
 Fuera de esta rama y pendientes: watch party y cast, actualizador, Windows, Android y Android TV.
 
@@ -219,16 +220,17 @@ nativo/
 - [x] Ficha con relaciones de saga. **Medido en `cargaFichaYEpisodios` (la llamada real a
       `/api/anime/fixture/aurora-nocturna/related` llega y emite lista) y en `prueba-pantallas`
       (la fila aparece sólo con datos de la ficha actual).**
-- [x] Reproductor con clic, teclado, Escape por prioridades, pantalla completa, controles que se
-      ocultan, indicador de pausa persistente, un solo acceso a ajustes del episodio, estados de
-      carga/búfer/atasco, subtítulos con fondo y «Siguiente episodio».
+- [x] Reproductor con clic, teclado, Escape por prioridades, pantalla completa, interfaz que se
+      oculta con fundido (también en pausa), símbolo de pausa sin texto, un solo acceso a ajustes
+      del episodio, estados de carga/búfer/atasco, subtítulos con fondo y «Siguiente episodio».
       **Medido en `prueba-reproductor` (`clicYTecladoAlternanPausaConIconoCentral`,
       `unSoloBotonAbreLosAjustesDelEpisodio`,
       `controlesSeOcultanSinMovimientoYVuelvenConTeclado`,
+      `enPausaSeOcultanSimboloEInterfazConFundido`,
       `tecladoSaltaYControlaVolumenYSilencio`, `escapeRespetaPrioridadYAlSalirGuardaYDetiene`,
       `campoDeTextoConservaEspacio`, `cargaBufferYAtascoSeVenYOfrecenSalida`,
-      `siguienteEpisodioApareceAlTerminar`) y en capturas offscreen con controles visibles y a
-      los 7 s ocultos.**
+      `siguienteEpisodioApareceAlTerminar`) y en capturas offscreen con controles visibles, en
+      pausa con el símbolo sin texto, panel abierto y a los 7 s sin interfaz.**
 - [x] Esqueletos y estados de error con «Reintentar» en Inicio, Buscar y Ficha. **Medido en
       `prueba-inicio` (`errorDeCargaCambiaEsqueletoPorAvisoYReintento`), `prueba-buscar`
       (`estadosVacioSinResultadosErrorYFiltroAdultos`) y `prueba-pantallas`

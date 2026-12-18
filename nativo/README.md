@@ -35,9 +35,11 @@ Al cerrar la ventana pide el cierre ordenado del servidor.
 - **Interfaz**: iconos SVG monocromos propios en `qml/iconos/` (23 archivos, trazo 1,75 sobre
   lienzo de 24) teñidos con `Tema.texto`/`Tema.textoDim`/`Tema.acento` mediante el proveedor
   `image://icono` (`src/iconos.*`). `Boton.qml` tiene variantes primaria, secundaria e icono
-  (mínimo 36×36), hover, pressed, disabled, anillo de foco de teclado de 2 px y tooltip con el
-  atajo cuando existe. La barra lateral (Inicio, Buscar, Descargas, Ajustes), la barra superior del
-  reproductor y las acciones principales llevan icono; el resto son botones de texto.
+  (mínimo 36×36, radio 9 y transición de color), hover, pressed, disabled, anillo de foco de
+  teclado de 2 px y tooltip con el atajo cuando existe. La opción `sobreVideo` da a los botones
+  que van encima del vídeo fondo de cristal oscuro y texto claro en ambos temas. La barra lateral
+  (Inicio, Buscar, Descargas, Ajustes), la barra superior del reproductor y las acciones
+  principales llevan icono; el resto son botones de texto.
 - **Inicio**: Continuar viendo con barra de progreso de 4 px, «Ep. N · X min restantes» y
   «Quitar del historial» como icono sobre la portada (visible al pasar el ratón o enfocar, sin
   mover la tarjeta); «Recomendado para ti» con `GET /api/recommendations?limit=10`; banda de
@@ -70,22 +72,25 @@ Al cerrar la ventana pide el cierre ordenado del servidor.
   completas (`GET /api/downloads/space`). Refresca mientras hay algo en cola o
   bajando y se para cuando todo está quieto.
 - **Reproductor**: `MediaPlayer` + `VideoOutput` de Qt Multimedia, con barra lateral oculta para
-  usar todo el ancho y «← Volver» en la barra superior. Clic sobre el vídeo pausa/reproduce:
-  al pausar queda fijo en el centro el símbolo de pausa de 64 px con el texto «Pausa» hasta
-  reanudar; al volver a reproducir hay una confirmación central de 600 ms. Doble clic y `F`
-  alternan pantalla completa. Teclado con foco en la ventana y sin robar teclas a campos de texto:
-  Espacio/K pausa, ←/→ ±10 s (Shift ±30 s), ↑/↓ volumen ±5 %, M silencio, F pantalla completa y
-  Escape con prioridad: cierra el panel de ajustes del episodio, luego sale de pantalla completa
-  y por último sale al mismo destino que «Volver» (la ficha de origen o la sección anterior),
-  guardando posición y deteniendo el `MediaPlayer`. La barra superior (Volver y título) y la
-  inferior (play/pausa, ±10 s, volumen con silencio, **un solo** botón «Ajustes del episodio»,
-  pantalla completa, tiempo actual/restante y progreso) se ocultan juntas a los 3 s sin
-  movimiento real del ratón mientras reproduce, también en pantalla completa, y vuelven al mover
-  el ratón o pulsar una tecla; siguen visibles en pausa, error, búfer, atasco, panel abierto o fin
-  de episodio. El panel de «Ajustes del episodio» contiene las fuentes/calidades y los subtítulos
-  VTT/SRT (no hay accesos duplicados que abran la misma ventana); el cambio de fuente conserva la
-  posición, una fuente rota pasa a la siguiente y «Reintentar» vuelve a resolver con `refresh`.
-  Estados visibles:
+  usar todo el ancho, barra superior flotante con degradado y «← Volver», y barra inferior de
+  cristal con degradado, progreso propio con tirador, tiempos actual/restante y volumen propio.
+  Clic sobre el vídeo pausa/reproduce: al pausar aparece en el centro un símbolo de pausa de
+  64 px **sin texto**, dentro de un doble círculo oscuro; al volver a reproducir hay una
+  confirmación central de 600 ms. Doble clic y `F` alternan pantalla completa. Teclado con foco
+  en la ventana y sin robar teclas a campos de texto: Espacio/K pausa, ←/→ ±10 s (Shift ±30 s),
+  ↑/↓ volumen ±5 %, M silencio, F pantalla completa y Escape con prioridad: cierra el panel de
+  ajustes del episodio, luego sale de pantalla completa y por último sale al mismo destino que
+  «Volver» (la ficha de origen o la sección anterior), guardando posición y deteniendo el
+  `MediaPlayer`. La barra superior (Volver y título), la inferior (play/pausa, ±10 s, volumen con
+  silencio, **un solo** botón «Ajustes del episodio», pantalla completa, tiempo actual/restante y
+  progreso), el botón de salto y el símbolo de pausa se ocultan juntos con un fundido de 280 ms
+  a los 3 s sin movimiento real del ratón, tanto reproduciendo como en pausa y también en
+  pantalla completa; vuelven al mover el ratón sobre el vídeo o pulsar una tecla. Siguen siempre
+  visibles mientras carga, almacena en búfer, se atasca, hay error, el panel está abierto o
+  termina el episodio. El panel de «Ajustes del episodio» es una tarjeta de cristal flotante con
+  las fuentes/calidades y los subtítulos VTT/SRT (no hay accesos duplicados que abran la misma
+  ventana); el cambio de fuente conserva la posición, una fuente rota pasa a la siguiente y
+  «Reintentar» vuelve a resolver con `refresh`. Estados visibles:
   «Cargando episodio…» con spinner y Pausa desactivado al abrir, «Almacenando en búfer…» si la
   posición no avanza más de 2 s reproduciendo y «La reproducción se detuvo» a los 4 s con
   «Reintentar» y «Elegir otra fuente». Al terminar ofrece «Siguiente episodio» con el siguiente
@@ -94,7 +99,7 @@ Al cerrar la ventana pide el cierre ordenado del servidor.
 - **Subtítulos externos**: selector de pistas VTT/SRT devueltas por `stream/resolve` dentro del
   panel de ajustes del episodio. El cliente pide el texto al proxy con su cookie, lo analiza y lo
   pinta sobre el vídeo con máximo 2 líneas, 22 px, fondo negro al 70 %, radio 4, relleno de 12 px y
-  anclado 28 px sobre la barra de controles; las pistas ASS no se ofrecen.
+  anclado 22 px sobre la zona inferior de controles; las pistas ASS no se ofrecen.
 - **Saltos**: pide `/api/skip-times` tras resolver el id de AniList con
   `/enrichment` y muestra «Saltar opening/ending/resumen» cuando la reproducción
   entra en un intervalo.
@@ -208,9 +213,10 @@ por su protección SSRF, así que el cuerpo de las pistas se comprueba contra un
   el estado «ya avisado» sí queda marcado. Los clics del menú de bandeja siguen sin automatizarse.
 - La navegación completa con Tab fuera del reproductor y el contraste de todos los estados no se
   auditaron; el foco visible de `Boton` y las teclas del reproductor sí se probaron.
-- El ocultado de controles se probó con ratón simulado por eventos hover en ventana offscreen y
-  con captura de la ventana real offscreen a los 7 s (sin barras); el movimiento físico del ratón
-  sobre la sesión niri no se automatizó.
+- El ocultado de controles se probó con ratón simulado por eventos hover en ventana offscreen,
+  incluido el fundido de salida/entrada y el caso de pausa, y con capturas reales offscreen a los
+  7 s (sin interfaz reproduciendo y en pausa); el movimiento físico del ratón sobre la sesión
+  niri no se automatizó.
 - El AppImage es Linux x86_64 y se probó en CachyOS/Arch con la sesión Wayland/niri:
   arranca con su servidor Bun y Qt empaquetados, busca con `--query`, carga los QML y
   cierra sin bandeja con código 0. No se probó en una máquina sin Qt ni en otra
