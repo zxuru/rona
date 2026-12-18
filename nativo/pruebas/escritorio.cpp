@@ -311,6 +311,12 @@ private slots:
         // «Salir» (el mismo método que la acción del menú) debe terminar el
         // cliente, el servidor Bun y cualquier hijo sin dejar restos.
         if (!QFileInfo::exists(binarioAplicacion())) QSKIP("falta rona-nativa compilada");
+        // En un runner sin escritorio ni anfitrión de bandeja (por ejemplo
+        // GitHub Actions con QT_QPA_PLATFORM=offscreen), QSystemTrayIcon no
+        // está disponible y cerrar la ventana termina la app: no hay nada que
+        // probar aquí; se omite en vez de fallar.
+        if (!QSystemTrayIcon::isSystemTrayAvailable())
+            QSKIP("no hay bandeja disponible en este entorno");
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
         QProcess app;
