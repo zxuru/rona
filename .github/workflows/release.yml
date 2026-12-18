@@ -1,0 +1,443 @@
+name: Release
+
+# Publica los artefactos de Linux desde un tag `vX.Y.Z`:
+#   - `dist/rona-<versión>-x86_64.AppImage` con Qt 6.8 oficial, plugins, QML y
+#     el servidor Bun compilado dentro (lo construye packaging/linux/empaquetar.sh).
+#   - `dist/SHA256SUMS.txt` con la suma SHA-256 del AppImage.
+#   - la imagen Docker del servidor en GHCR (amd64 + arm64), como antes.
+#
+# El tag lo crea el PR de release de `release-please` (en borrador) y
+# `release-please.yml` lanza este workflow con `workflow_dispatch` sobre el tag.
+# También responde a un push de tag `vX.Y.Z`.
+#
+# `workflow_dispatch` sin `publish=true` sirve para recorrer la cadena sin
+# publicar nada: comprueba la versión, pasa tipos/lint/pruebas, compila y prueba
+# el cliente nativo, construye el AppImage, hace un arranque de humo offscreen y
+# deja los artefactos en el resumen del workflow. `publish=true` sólo se permite
+# si el commit es ancestro de `main`. La versión siempre se deriva de
+# `package.json` y se valida con `version:check`.
+#
+# Aquí no hay firma de código ni actualizador automático todavía: el AppImage se
+# publica sin firmar y el SHA-256 permite comprobar la descarga. Windows y
+# Android tendrán sus propios trabajos cuando existan sus clientes nativos.
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publicar la release en GitHub. Sin marcar: sólo artefactos.'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  BUN_VERSION: '1.4.5'
+  QT_VERSION: '6.8.3'
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # Qué se publica y con qué versión. Un tag que no coincide con package.json
+  # produciría artefactos que dicen una cosa y un tag que dice otra.
+  comprobar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      publicar: ${{ steps.version.outputs.publicar }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+      docker_tags: ${{ steps.version.outputs.docker_tags }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # `merge-base --is-ancestor` necesita la historia del commit del tag.
+          fetch-depth: 0
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+
+      - name: Caché de Bun
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-
+
+      - name: Resolver la versión y el tag
+        id: version
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          EVENT_NAME: ${{ github.event_name }}
+          ENTRADA_PUBLICAR: ${{ inputs.publish }}
+        run: |
+          set -euo pipefail
+
+          publicar=false
+          if [ "$REF_TYPE" = "tag" ]; then
+            tag="$REF_NAME"
+            bun run version:check "$tag"
+            version="${tag#v}"
+            if [ "$EVENT_NAME" = "push" ]; then
+              publicar=true
+            else
+              publicar="${ENTRADA_PUBLICAR:-false}"
+            fi
+          else
+            version="$(bun run scripts/version.ts current)"
+            bun run version:check "v$version"
+            tag="v$version"
+            publicar="${ENTRADA_PUBLICAR:-false}"
+          fi
+
+          if [ "$publicar" != "true" ] && [ "$publicar" != "false" ]; then
+            echo "::error::publish debe ser true o false (llegó: $publicar)."
+            exit 1
+          fi
+
+          # Un prerelease (1.2.3-rc.1) no mueve «latest» ni en GHCR ni en GitHub.
+          case "$version" in
+            *-*) prerelease=true ;;
+            *) prerelease=false ;;
+          esac
+
+          docker_tags="ghcr.io/zxuru/rona:$version"
+          if [ "$prerelease" = false ]; then
+            docker_tags="$docker_tags"$'\n'"ghcr.io/zxuru/rona:latest"
+          fi
+
+          {
+            echo "version=$version"
+            echo "tag=$tag"
+            echo "publicar=$publicar"
+            echo "prerelease=$prerelease"
+            echo "docker_tags<<FIN_TAGS"
+            echo "$docker_tags"
+            echo "FIN_TAGS"
+          } >> "$GITHUB_OUTPUT"
+          echo "Se va a construir la $version ($tag); publicar: $publicar; prerelease: $prerelease"
+
+      - name: Comprobar que lo que se publica viene de main
+        if: steps.version.outputs.publicar == 'true'
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_SHA no es ancestro de origin/main: no se publica fuera de main."
+            exit 1
+          fi
+
+      - name: Instalar dependencias
+        run: bun install --frozen-lockfile
+
+      - name: Auditar las dependencias
+        # picomatch queda mitigado por patches/picomatch@4.0.7.patch.
+        run: bun audit --ignore GHSA-fc5q-39xc-vjpf
+
+      - name: Tipos
+        run: bun run typecheck
+
+      - name: Estilo y formato
+        run: bun run lint
+
+      - name: Pruebas
+        run: bun test
+
+  # AppImage x86_64 para Linux. Se compila con el Qt 6.8 oficial (no el de
+  # Ubuntu, que es anterior) y se prueba el cliente nativo antes de empaquetar.
+  appimage:
+    needs: comprobar
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      VERSION: ${{ needs.comprobar.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+
+      - name: Caché de Bun
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-
+
+      - name: Instalar Qt 6.8 oficial con Multimedia
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: linux
+          target: desktop
+          arch: linux_gcc_64
+          modules: qtmultimedia
+          cache: true
+
+      - name: Dependencias del sistema para Qt Quick y Multimedia
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            patchelf libgl1-mesa-dev libegl1-mesa-dev \
+            libx11-xcb-dev libxkbcommon-dev libxkbcommon-x11-0 libxcb-xkb1 \
+            libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
+            libxcb-render-util0 libxcb-xinerama0 libxcb-shape0 \
+            libfontconfig-dev libfreetype-dev libglib2.0-dev \
+            libpulse-dev libasound2-dev \
+            libavcodec-dev libavformat-dev libavutil-dev libswresample-dev libswscale-dev \
+            libva-dev libva-drm2 libva2
+
+      - name: Instalar dependencias
+        run: bun install --frozen-lockfile
+
+      - name: Compilar y probar el cliente nativo
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: bun run nativo:test
+
+      - name: Construir el AppImage
+        run: packaging/linux/empaquetar.sh
+
+      - name: Comprobar el AppImage y escribir SHA256SUMS.txt
+        run: |
+          set -euo pipefail
+          cd dist
+          test -x "rona-${VERSION}-x86_64.AppImage"
+          sha256sum "rona-${VERSION}-x86_64.AppImage" > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Arranque de humo del AppImage (offscreen)
+        run: |
+          set -euo pipefail
+          base="$RUNNER_TEMP/rona-humo"
+          rm -rf "$base"
+          mkdir -p "$base/config" "$base/data" "$base/cache"
+          log="$base/app.log"
+          env APPIMAGE_EXTRACT_AND_RUN=1 QT_QPA_PLATFORM=offscreen \
+            RONA_CONFIG_DIR="$base/config" \
+            RONA_DATA_DIR="$base/data" \
+            RONA_CACHE_DIR="$base/cache" \
+            RONA_ANILIST_OFFLINE=1 RONA_ANISKIP_OFFLINE=1 \
+            RONA_SIN_BANDEJA=1 RONA_SOCKET="$base/rona.sock" RONA_CIERRE_MS=5000 \
+            timeout 25s "dist/rona-${VERSION}-x86_64.AppImage" --sin-bandeja > "$log" 2>&1
+          if grep -q '\[qml\]' "$log"; then
+            cat "$log"
+            echo "::error::El AppImage arrancó con errores de QML."
+            exit 1
+          fi
+          echo "AppImage arrancó y cerró sin errores de QML."
+
+      - name: Resumen de los artefactos
+        run: |
+          set -euo pipefail
+          sha="$(cut -d' ' -f1 dist/SHA256SUMS.txt)"
+          {
+            echo "### RoNa ${VERSION} para Linux"
+            echo
+            echo "| Archivo | Tamaño |"
+            echo "|---|---|"
+            find dist -maxdepth 1 -type f -printf '%f %s\n' |
+              sort |
+              awk '{printf "| %s | %.1f MB |\n", $1, $2/1048576}'
+            echo
+            echo "SHA-256: $sha"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Subir los artefactos de Linux
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: appimage-linux-x64
+          path: |
+            dist/rona-*-x86_64.AppImage
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 7
+
+  # Imagen Docker del servidor (sin interfaz) en GHCR, amd64 + arm64. No crea
+  # una release: sólo publica la imagen cuando `publicar` es true; sin publicar
+  # se construye igual para comprobar que el Dockerfile sigue siendo válido.
+  docker:
+    needs: comprobar
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Preparar QEMU para arm64
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: arm64
+
+      - name: Preparar Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Entrar en GHCR
+        if: needs.comprobar.outputs.publicar == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Construir y publicar
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v6
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: ${{ needs.comprobar.outputs.publicar == 'true' }}
+          tags: ${{ needs.comprobar.outputs.docker_tags }}
+          labels: |
+            org.opencontainers.image.version=${{ needs.comprobar.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=rona-release
+          cache-to: type=gha,mode=max,scope=rona-release
+
+  # Un solo sitio con todos los artefactos. Los checksums se calculan en el
+  # trabajo `appimage` y aquí se vuelven a comprobar antes de tocar la release.
+  publicar:
+    needs: [comprobar, appimage, docker]
+    if: needs.comprobar.outputs.publicar == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Bajar los artefactos
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: appimage-linux-x64
+          path: dist
+
+      - name: Verificar las sumas SHA-256
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum -c SHA256SUMS.txt
+          ls -l
+
+      - name: Enseñar qué se va a publicar
+        run: |
+          set -euo pipefail
+          echo "### RoNa ${{ needs.comprobar.outputs.version }}"
+          echo "| Archivo | Tamaño |"
+          echo "|---|---|"
+          find dist -maxdepth 1 -type f -printf '%f %s\n' |
+            sort |
+            awk '{printf "| %s | %.1f MB |\n", $1, $2/1048576}'
+
+      - name: Crear el borrador y publicarlo
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.comprobar.outputs.tag }}
+          VERSION: ${{ needs.comprobar.outputs.version }}
+          PRERELEASE: ${{ needs.comprobar.outputs.prerelease }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+
+          # El cuerpo del changelog sale del CHANGELOG.md que escribió
+          # release-please: la sección de esta versión, ni una línea más.
+          if [ -f CHANGELOG.md ]; then
+            awk -v v="$VERSION" '
+              $0 ~ "^## \\[" v "\\]" { dentro = 1; next }
+              dentro && /^## \[/ { dentro = 0 }
+              dentro { print }
+            ' CHANGELOG.md > "$RUNNER_TEMP/notas.md"
+          fi
+
+          # Resolver la release por id, nunca por tag: la API de tag no devuelve
+          # borradores y se acabaría creando una release duplicada.
+          listar() {
+            gh api --paginate "repos/$REPO/releases?per_page=100" \
+              --jq ".[] | select(.tag_name == \"$TAG\" and .draft == $1) | .id"
+          }
+          primera() { awk 'NR == 1 { print; exit }' <<< "$1"; }
+
+          publicado="$(primera "$(listar false)")"
+          if [ -n "$publicado" ]; then
+            echo "ya hay una release publicada para $TAG (id $publicado): no se toca" >&2
+            exit 1
+          fi
+
+          borrador="$(primera "$(listar true)")"
+          if [ -z "$borrador" ]; then
+            cuerpo="$RUNNER_TEMP/cuerpo.json"
+            if [ -s "$RUNNER_TEMP/notas.md" ]; then
+              jq -n --arg tag "$TAG" --arg sha "$GITHUB_SHA" --rawfile body "$RUNNER_TEMP/notas.md" \
+                '{tag_name: $tag, target_commitish: $sha, name: $tag, draft: true, body: $body}' > "$cuerpo"
+            else
+              jq -n --arg tag "$TAG" --arg sha "$GITHUB_SHA" \
+                '{tag_name: $tag, target_commitish: $sha, name: $tag, draft: true, body: ""}' > "$cuerpo"
+            fi
+            borrador="$(gh api --method POST "repos/$REPO/releases" --input "$cuerpo" --jq .id)"
+            echo "borrador creado: $borrador"
+          fi
+
+          # Reintento sobre el mismo borrador: se borran sólo los assets que
+          # este job vuelve a subir (el AppImage y SHA256SUMS.txt).
+          upload_url="$(gh api "repos/$REPO/releases/$borrador" --jq .upload_url)"
+          upload_url="${upload_url%\{*}"
+          for f in dist/*; do
+            [ -f "$f" ] || continue
+            nombre="$(basename "$f")"
+            id="$(gh api --paginate "repos/$REPO/releases/$borrador/assets?per_page=100" \
+              --jq ".[] | select(.name == \"$nombre\") | .id" | head -n 1)"
+            if [ -n "$id" ]; then gh api --method DELETE "repos/$REPO/releases/assets/$id" >/dev/null; fi
+          done
+
+          for f in dist/*; do
+            [ -f "$f" ] || continue
+            echo "subiendo $(basename "$f")"
+            gh api --method POST "$upload_url?name=$(basename "$f")" \
+              -H "Content-Type: application/octet-stream" --input "$f" >/dev/null
+          done
+
+          nombres="$(gh api --paginate "repos/$REPO/releases/$borrador/assets?per_page=100" --jq '.[].name')"
+          fallos=0
+          for f in dist/*; do
+            [ -f "$f" ] || continue
+            nombre="$(basename "$f")"
+            if ! grep -Fxq "$nombre" <<< "$nombres"; then
+              echo "falta $nombre en $TAG" >&2
+              fallos=1
+            fi
+          done
+          if [ "$fallos" -ne 0 ]; then
+            echo "la release quedó incompleta y no se publica" >&2
+            exit 1
+          fi
+
+          if [ "$PRERELEASE" = 'true' ]; then
+            make_latest=false
+          else
+            make_latest=true
+          fi
+          gh api --method PATCH "repos/$REPO/releases/$borrador" \
+            -F draft=false -F prerelease="$PRERELEASE" -F make_latest="$make_latest" >/dev/null
+
+          sigue_borrador="$(gh api "repos/$REPO/releases/$borrador" --jq '.draft')"
+          if [ "$sigue_borrador" != "false" ]; then
+            echo "$TAG sigue en borrador" >&2
+            exit 1
+          fi
+
+          echo "publicada: $TAG (id $borrador, $(wc -l <<< "$nombres" | tr -d ' ') assets)"

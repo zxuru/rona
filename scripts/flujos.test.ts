@@ -1,0 +1,109 @@
+import { describe, expect, test } from 'bun:test'
+import { readdir, readFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { ROOT } from './workspaces'
+
+const WORKFLOWS = join(ROOT, '.github/workflows')
+
+interface Paso {
+  uses?: string
+  name?: string
+  run?: string
+  with?: Record<string, unknown>
+}
+
+interface Trabajo {
+  needs?: string | string[]
+  steps?: Paso[]
+  outputs?: Record<string, string>
+}
+
+interface Flujo {
+  on: Record<string, unknown>
+  jobs: Record<string, Trabajo>
+}
+
+async function leerFlujos(): Promise<Map<string, Flujo>> {
+  const flujos = new Map<string, Flujo>()
+  for (const archivo of (await readdir(WORKFLOWS)).filter((nombre) => nombre.endsWith('.yml'))) {
+    const texto = await readFile(join(WORKFLOWS, archivo), 'utf8')
+    flujos.set(archivo, Bun.YAML.parse(texto) as Flujo)
+  }
+  return flujos
+}
+
+describe('flujos de GitHub', () => {
+  test('todos parsean, tienen trabajos y fijan las acciones por SHA', async () => {
+    const flujos = await leerFlujos()
+    expect([...flujos.keys()]).toContain('ci.yml')
+    expect([...flujos.keys()]).toContain('release.yml')
+    expect([...flujos.keys()]).toContain('release-please.yml')
+
+    for (const [archivo, flujo] of flujos) {
+      expect(Object.keys(flujo.jobs).length, archivo).toBeGreaterThan(0)
+      for (const [nombre, trabajo] of Object.entries(flujo.jobs)) {
+        for (const paso of trabajo.steps ?? []) {
+          if (paso.uses === undefined) continue
+          if (paso.uses.startsWith('./')) continue
+          expect(paso.uses, `${archivo}:${nombre}`).toMatch(/^[^@]+@[0-9a-f]{40}$/)
+        }
+      }
+    }
+  })
+
+  test('CI compila y prueba el cliente nativo de Linux', async () => {
+    const flujos = await leerFlujos()
+    const ci = flujos.get('ci.yml')
+    expect(ci).toBeDefined()
+    expect(Object.keys(ci?.on ?? {})).toContain('pull_request')
+    expect(Object.keys(ci?.on ?? {})).toContain('push')
+
+    const nativo = ci?.jobs['nativo-linux']
+    expect(nativo).toBeDefined()
+    const pasos = nativo?.steps ?? []
+    const qt = pasos.find((paso) => paso.uses?.includes('install-qt-action'))
+    expect(qt).toBeDefined()
+    expect(String(qt?.with?.version)).toContain('QT_VERSION')
+    expect(String(qt?.with?.modules)).toContain('qtmultimedia')
+    expect(pasos.some((paso) => paso.run?.includes('bun run nativo:test'))).toBe(true)
+  })
+
+  test('release publica el AppImage de Linux y release-please lo lanza', async () => {
+    const flujos = await leerFlujos()
+    const release = flujos.get('release.yml')
+    expect(release).toBeDefined()
+    expect(Object.keys(release?.on ?? {})).toContain('push')
+    const dispatch = release?.on.workflow_dispatch as
+      | { inputs?: Record<string, { default?: boolean; type?: string }> }
+      | undefined
+    expect(dispatch?.inputs?.publish?.type).toBe('boolean')
+    expect(dispatch?.inputs?.publish?.default).toBe(false)
+
+    expect(Object.keys(release?.jobs ?? {})).toEqual(
+      expect.arrayContaining(['comprobar', 'appimage', 'docker', 'publicar']),
+    )
+    const appimage = release?.jobs.appimage
+    expect(appimage?.needs).toBe('comprobar')
+    const pasos = appimage?.steps ?? []
+    expect(pasos.some((paso) => paso.uses?.includes('install-qt-action'))).toBe(true)
+    expect(pasos.some((paso) => paso.run?.includes('bun run nativo:test'))).toBe(true)
+    expect(pasos.some((paso) => paso.run?.includes('packaging/linux/empaquetar.sh'))).toBe(true)
+    expect(pasos.some((paso) => paso.run?.includes('sha256sum'))).toBe(true)
+    expect(
+      pasos.some((paso) => String(paso.uses ?? '').startsWith('actions/upload-artifact@')),
+    ).toBe(true)
+
+    const publicar = release?.jobs.publicar
+    expect(publicar?.needs).toEqual(expect.arrayContaining(['comprobar', 'appimage', 'docker']))
+    expect(
+      publicar?.steps?.some((paso) => paso.uses?.startsWith('actions/download-artifact@')),
+    ).toBe(true)
+
+    const rp = flujos.get('release-please.yml')
+    const lanzar = rp?.jobs['release-please']?.steps?.find((paso) =>
+      paso.run?.includes('gh workflow run release.yml'),
+    )
+    expect(lanzar).toBeDefined()
+    expect(lanzar?.run).toContain('-f publish=true')
+  })
+})

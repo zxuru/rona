@@ -1,9 +1,21 @@
 name: Release Please
 
-# Abre el PR de versión con Conventional Commits. En esta rama sin WebView no
-# hay artefactos Tauri/AppImage que publicar desde un tag: el cliente nativo se
-# empaquetará por plataforma cuando exista su empaquetado (ver
-# docs/plan-sin-webview.md).
+# El changelog y el número de versión, a partir de los Conventional Commits.
+#
+# Abre un PR de release con el CHANGELOG.md escrito y la versión subida en los
+# package.json. Mientras ese PR no se fusione, no pasa nada más. Al fusionarlo,
+# release-please crea el tag vX.Y.Z y deja la release en borrador; el último
+# paso lanza `release.yml` con workflow_dispatch sobre ese tag (el tag lo crea
+# release-please con GITHUB_TOKEN y GitHub no inicia workflows por eventos de
+# ese token, pero workflow_dispatch sí está exento). `release.yml` construye y
+# publica el AppImage de Linux con su SHA-256 y, si se pide, la imagen Docker.
+#
+# `force-tag-creation` y `draft` en release-please-config.json son necesarios:
+# el tag tiene que existir antes del dispatch y la release nace en borrador
+# para que nadie la vea sin artefactos.
+#
+# Requiere en Settings → Actions → General → Workflow permissions:
+# «Allow GitHub Actions to create and approve pull requests».
 
 on:
   push:
@@ -13,6 +25,8 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  # Para lanzar `release.yml` con `gh workflow run` desde el último paso.
+  actions: write
 
 concurrency:
   group: release-please-${{ github.ref }}
@@ -28,3 +42,15 @@ jobs:
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+
+      # `release_created` sólo es «true» en el push que fusiona el PR de release.
+      # `--repo` es obligatorio: este job no hace checkout y no hay `.git`.
+      - name: Lanzar la release del tag recién creado
+        if: steps.release.outputs.release_created == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.release.outputs.tag_name }}
+        run: |
+          set -euo pipefail
+          gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG" -f publish=true
+          echo "release.yml lanzado para $TAG"

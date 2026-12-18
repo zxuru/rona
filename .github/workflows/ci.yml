@@ -1,12 +1,20 @@
 name: CI
 
 # Rama sin WebView: el cliente de escritorio es nativo (Qt 6, en `nativo/`) y el
-# servidor sigue siendo Bun + TypeScript. La compilación nativa se prueba en
-# local con `bun run nativo:test`; aquí se mide el servidor y los scripts.
+# servidor sigue siendo Bun + TypeScript. Aquí se miden los tipos, el estilo y
+# las pruebas del servidor y, en un trabajo aparte con Qt 6.8 oficial, la
+# compilación y las pruebas del cliente nativo de Linux.
+#
+# Los pushes a `feat/sin-webview` también pasan el CI para no depender de que
+# exista una pull request abierta. Las acciones de terceros van fijadas por SHA
+# de commit; Dependabot las actualiza.
 
 on:
   pull_request:
   merge_group:
+  push:
+    branches: [feat/sin-webview]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -17,14 +25,15 @@ concurrency:
 
 env:
   BUN_VERSION: '1.4.5'
+  QT_VERSION: '6.8.3'
 
 jobs:
   calidad:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: ${{ env.BUN_VERSION }}
       - name: Instalar dependencias
@@ -35,3 +44,48 @@ jobs:
         run: bun run lint
       - name: Pruebas
         run: bun test
+
+  nativo-linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - name: Caché de Bun
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-
+      - name: Instalar Qt 6.8 oficial con Multimedia
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: linux
+          target: desktop
+          arch: linux_gcc_64
+          modules: qtmultimedia
+          cache: true
+      - name: Dependencias del sistema para Qt Quick y Multimedia
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            patchelf libgl1-mesa-dev libegl1-mesa-dev \
+            libx11-xcb-dev libxkbcommon-dev libxkbcommon-x11-0 libxcb-xkb1 \
+            libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
+            libxcb-render-util0 libxcb-xinerama0 libxcb-shape0 \
+            libfontconfig-dev libfreetype-dev libglib2.0-dev \
+            libpulse-dev libasound2-dev \
+            libavcodec-dev libavformat-dev libavutil-dev libswresample-dev libswscale-dev \
+            libva-dev libva-drm2 libva2
+      - name: Instalar dependencias
+        run: bun install --frozen-lockfile
+      - name: Versión coherente
+        run: bun run version:check
+      - name: Compilar y probar el cliente nativo
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: bun run nativo:test

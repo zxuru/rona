@@ -21,8 +21,45 @@ set -euo pipefail
 RAIZ="$(cd "$(dirname "$0")/../.." && pwd)"
 SALIDA="$RAIZ/dist"
 OBRA="$RAIZ/.tmp/empaquetado"
-QTP="/usr/lib/qt6/plugins"
-QML="/usr/lib/qt6/qml"
+
+# Localización de plugins, módulos QML y bibliotecas de Qt. En Arch/CachyOS
+# viven en /usr/lib/qt6 (y /usr/lib); con el Qt oficial de Qt Group
+# (install-qt-action, aqtinstall) cuelgan de $QT_ROOT_DIR. RONA_QT_PLUGINS,
+# RONA_QT_QML y RONA_QT_LIBS permiten fijarlos a mano.
+detectar_qt() {
+  QTLIB="${RONA_QT_LIBS:-}"
+  if [ -n "${RONA_QT_PLUGINS:-}" ] || [ -n "${RONA_QT_QML:-}" ]; then
+    QTP="${RONA_QT_PLUGINS:-}"
+    QML="${RONA_QT_QML:-}"
+    return
+  fi
+  if [ -n "${QT_ROOT_DIR:-}" ] && [ -d "$QT_ROOT_DIR/plugins" ] && [ -d "$QT_ROOT_DIR/qml" ]; then
+    QTP="$QT_ROOT_DIR/plugins"
+    QML="$QT_ROOT_DIR/qml"
+    if [ -z "$QTLIB" ] && [ -d "$QT_ROOT_DIR/lib" ]; then QTLIB="$QT_ROOT_DIR/lib"; fi
+    return
+  fi
+  local consulta ruta_plugins ruta_qml ruta_libs
+  for consulta in qmake6 qmake; do
+    if command -v "$consulta" >/dev/null 2>&1; then
+      ruta_plugins="$("$consulta" -query QT_INSTALL_PLUGINS 2>/dev/null || true)"
+      ruta_qml="$("$consulta" -query QT_INSTALL_QML 2>/dev/null || true)"
+      if [ -n "$ruta_plugins" ] && [ -n "$ruta_qml" ] \
+         && [ -d "$ruta_plugins" ] && [ -d "$ruta_qml" ]; then
+        QTP="$ruta_plugins"
+        QML="$ruta_qml"
+        if [ -z "$QTLIB" ]; then
+          ruta_libs="$("$consulta" -query QT_INSTALL_LIBS 2>/dev/null || true)"
+          if [ -n "$ruta_libs" ] && [ -d "$ruta_libs" ]; then QTLIB="$ruta_libs"; fi
+        fi
+        return
+      fi
+    fi
+  done
+  QTP="${RONA_QT_PLUGINS:-/usr/lib/qt6/plugins}"
+  QML="${RONA_QT_QML:-/usr/lib/qt6/qml}"
+}
+detectar_qt
 
 # appimagetool "continuous" probado al escribir el script. Si upstream cambia el
 # archivo, se puede pasar otro con APPIMAGETOOL=... o permitir el cambio con
@@ -51,6 +88,7 @@ for herramienta in bun cmake patchelf ldd; do
 done
 if [ ! -d "$QTP" ] || [ ! -d "$QML" ]; then
   echo "No encuentro los plugins/QML de Qt en $QTP y $QML." >&2
+  echo "Instala Qt 6.8+ o define QT_ROOT_DIR (Qt oficial), RONA_QT_PLUGINS y RONA_QT_QML." >&2
   exit 1
 fi
 
@@ -124,7 +162,10 @@ copiar_plugin() {
     fi
   done
 }
-copiar_plugin platforms libqwayland.so libqxcb.so libqoffscreen.so libqminimal.so
+# El Qt de Arch trae `libqwayland.so` y el oficial de Qt Group separa
+# `libqwayland-egl.so` y `libqwayland-generic.so`; se copian las que existan.
+copiar_plugin platforms libqwayland.so libqwayland-egl.so libqwayland-generic.so \
+  libqxcb.so libqoffscreen.so libqminimal.so
 copiar_plugin multimedia libffmpegmediaplugin.so
 copiar_plugin imageformats libqgif.so libqico.so libqjpeg.so libqsvg.so
 copiar_plugin iconengines libqsvgicon.so
@@ -146,6 +187,12 @@ for modulo in QML QtMultimedia QtQml QtQuick; do
 done
 
 echo "==> Reuniendo bibliotecas compartidas necesarias"
+# `ldd` necesita encontrar las bibliotecas de Qt y su FFmpeg aunque el Qt
+# oficial no tenga RPATH global (viven en $QT_ROOT_DIR/lib, fuera de las rutas
+# del sistema). Con Arch no estorba: sus rutas ya están en el ldconfig.
+if [ -n "$QTLIB" ] && [ -d "$QTLIB" ]; then
+  export LD_LIBRARY_PATH="$QTLIB${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+fi
 # Se quedan en el sistema las bibliotecas base del escritorio (glibc, C++,
 # OpenGL, X11/xcb, Wayland, audio, glib/fontconfig...). Se empaquetan Qt,
 # FFmpeg y el resto de dependencias de plugins y QML.
