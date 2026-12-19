@@ -10,7 +10,7 @@
   },
   "dependencies": {
     "@rona/core": "workspace:*",
-    "hono": "^4",
+    "hono": "^5",
     "@rona/provider-sdk": "workspace:*",
     "@rona/catalog-store": "workspace:*",
     "@rona/media-proxy": "workspace:*",
