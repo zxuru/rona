@@ -193,6 +193,12 @@ pub async fn instalar_portable(
 
     // `reqwest` va con `rustls` sin proveedor; si el `check()` del plugin ya
     // instaló `ring`, esto no hace nada y devuelve error, que se ignora.
+    // rustls 0.23.48 marca `ring::default_provider` como obsoleto porque no
+    // trae algoritmos post-cuánticos. Se sigue usando `ring` a propósito: es
+    // el único proveedor que compila este binario (la característica `ring`
+    // de Cargo.toml), el mismo que usa el plugin, y no se añade `aws-lc-rs`
+    // sólo por esto.
+    #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
 
     let cliente = reqwest::Client::builder()
