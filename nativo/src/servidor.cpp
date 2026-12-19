@@ -16,6 +16,16 @@
 #include <unistd.h>
 #endif
 
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
+
 namespace {
 constexpr int TIEMPO_ARRANQUE_MS = 45000;
 constexpr auto PREFIJO_BOOT = "RONA_BOOT ";
@@ -38,11 +48,58 @@ Servidor::Servidor(QObject *parent) : QObject(parent) {
         if (::getppid() != static_cast<pid_t>(padre)) ::_exit(1);
     });
 #endif
+
+#ifdef Q_OS_WIN
+    // El servidor empaquetado es un .exe de consola: sin esta bandera Windows le
+    // abriría una ventana negra al usuario. Los pipes siguen funcionando.
+    m_proceso.setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments *argumentos) {
+        argumentos->flags |= CREATE_NO_WINDOW;
+    });
+#endif
 }
 
 Servidor::~Servidor() {
     detener();
 }
+
+#ifdef Q_OS_WIN
+void Servidor::asignarJobObject() {
+    liberarJobObject();
+    HANDLE trabajo = ::CreateJobObjectW(nullptr, nullptr);
+    if (trabajo == nullptr) return;
+
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limites {};
+    limites.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    if (::SetInformationJobObject(trabajo, JobObjectExtendedLimitInformation, &limites,
+                                  sizeof(limites))
+        == 0) {
+        ::CloseHandle(trabajo);
+        return;
+    }
+
+    HANDLE proceso = ::OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, FALSE,
+                                   static_cast<DWORD>(m_proceso.processId()));
+    if (proceso == nullptr) {
+        ::CloseHandle(trabajo);
+        return;
+    }
+    if (::AssignProcessToJobObject(trabajo, proceso) == 0) {
+        qWarning("No se pudo asociar el servidor al Job Object de RoNa (error %lu)",
+                 static_cast<unsigned long>(::GetLastError()));
+        ::CloseHandle(proceso);
+        ::CloseHandle(trabajo);
+        return;
+    }
+    ::CloseHandle(proceso);
+    m_trabajo = trabajo;
+}
+
+void Servidor::liberarJobObject() {
+    if (m_trabajo == nullptr) return;
+    ::CloseHandle(static_cast<HANDLE>(m_trabajo));
+    m_trabajo = nullptr;
+}
+#endif
 
 void Servidor::cambiarEstado(const QString &nuevo, const QString &mensaje) {
     m_estado = nuevo;
@@ -82,10 +139,15 @@ QString Servidor::servidorEmpaquetado() const {
     if (valido(porEntorno)) return QDir::cleanPath(porEntorno);
 
     const QString dir = QCoreApplication::applicationDirPath();
+#ifdef Q_OS_WIN
+    const QString nombre = QStringLiteral("rona-servidor.exe");
+#else
+    const QString nombre = QStringLiteral("rona-servidor");
+#endif
     const QStringList candidatos = {
-        dir + QStringLiteral("/rona-servidor"),
-        dir + QStringLiteral("/../lib/rona/rona-servidor"),
-        dir + QStringLiteral("/../libexec/rona/rona-servidor"),
+        dir + QLatin1Char('/') + nombre,
+        dir + QStringLiteral("/../lib/rona/") + nombre,
+        dir + QStringLiteral("/../libexec/rona/") + nombre,
     };
     for (const QString &candidato : candidatos) {
         if (valido(candidato)) return QDir::cleanPath(candidato);
@@ -130,7 +192,10 @@ void Servidor::iniciar(const QString &urlExterna) {
         m_proceso.setArguments({QStringLiteral("--no-open")});
         m_proceso.setWorkingDirectory(QFileInfo(empaquetado).absolutePath());
     } else {
-        const QString bun = QStandardPaths::findExecutable(QStringLiteral("bun"));
+        QString bun = QStandardPaths::findExecutable(QStringLiteral("bun"));
+#ifdef Q_OS_WIN
+        if (bun.isEmpty()) bun = QStandardPaths::findExecutable(QStringLiteral("bun.exe"));
+#endif
         if (bun.isEmpty()) {
             fallar(QStringLiteral("No encuentro `bun` en el PATH ni el servidor empaquetado. "
                                   "Instala Bun o usa el paquete de RoNa."));
@@ -149,7 +214,13 @@ void Servidor::iniciar(const QString &urlExterna) {
 
     if (!m_proceso.waitForStarted(3000)) {
         fallar(QStringLiteral("No se pudo lanzar el servidor local: %1").arg(m_proceso.errorString()));
+        return;
     }
+#ifdef Q_OS_WIN
+    // Si RoNa muere de golpe (Administrador de tareas, fallo, cierre de sesión),
+    // cerrar el Job Object mata al servidor y a cualquier nieto que haya lanzado.
+    asignarJobObject();
+#endif
 }
 
 void Servidor::detener() {
@@ -164,20 +235,38 @@ void Servidor::detener() {
         respuesta->deleteLater();
     }
 
-    if (m_proceso.state() == QProcess::NotRunning) return;
+    if (m_proceso.state() == QProcess::NotRunning) {
+#ifdef Q_OS_WIN
+        liberarJobObject();
+#endif
+        return;
+    }
 
     if (m_proceso.state() == QProcess::Running) {
         // El CLI escucha `shutdown` por la entrada estándar para cerrar ordenado,
         // también en Windows, donde no hay SIGTERM de verdad.
         m_proceso.write("shutdown\n");
         m_proceso.closeWriteChannel();
-        if (m_proceso.waitForFinished(4000)) return;
+        if (m_proceso.waitForFinished(4000)) {
+#ifdef Q_OS_WIN
+            liberarJobObject();
+#endif
+            return;
+        }
         m_proceso.terminate();
-        if (m_proceso.waitForFinished(1500)) return;
+        if (m_proceso.waitForFinished(1500)) {
+#ifdef Q_OS_WIN
+            liberarJobObject();
+#endif
+            return;
+        }
     }
 
     m_proceso.kill();
     m_proceso.waitForFinished(1500);
+#ifdef Q_OS_WIN
+    liberarJobObject();
+#endif
 }
 
 void Servidor::alLeerSalida() {

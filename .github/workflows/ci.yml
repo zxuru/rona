@@ -89,3 +89,76 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: bun run nativo:test
+
+  nativo-windows:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - name: Caché de Bun
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-
+      - name: Instalar Qt 6.8 oficial con Multimedia
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: windows
+          target: desktop
+          arch: win64_msvc2022_64
+          modules: qtmultimedia
+          cache: true
+      - name: Instalar dependencias
+        run: bun install --frozen-lockfile
+      - name: Versión coherente
+        run: bun run version:check
+      - name: Compilar y probar el cliente nativo con MSVC
+        run: bun run nativo:test:windows
+      - name: Empaquetar el portable Windows sin WebView2
+        run: bun run nativo:empaquetar:windows
+      - name: Arranque de humo del portable
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $base = Join-Path $env:RUNNER_TEMP 'rona-humo'
+          if (Test-Path $base) { Remove-Item $base -Recurse -Force }
+          New-Item -ItemType Directory -Path "$base\config\providers", "$base\data", "$base\cache" -Force | Out-Null
+          $zip = Get-ChildItem -LiteralPath 'dist' -Filter 'rona-*-windows-x64.zip' | Select-Object -First 1
+          if (-not $zip) { throw 'No se genero el ZIP portable de Windows.' }
+          Expand-Archive -LiteralPath $zip.FullName -DestinationPath $base -Force
+          $app = Get-ChildItem -LiteralPath $base -Recurse -Filter 'rona-nativa.exe' | Select-Object -First 1
+          if (-not $app) { throw 'El ZIP no contiene rona-nativa.exe.' }
+          $env:RONA_CONFIG_DIR = "$base\config"
+          $env:RONA_DATA_DIR = "$base\data"
+          $env:RONA_CACHE_DIR = "$base\cache"
+          $env:RONA_SIN_BANDEJA = '1'
+          $env:RONA_SOCKET = "$base\humo.sock"
+          $env:RONA_CIERRE_MS = '6000'
+          $env:RONA_ANILIST_OFFLINE = '1'
+          $env:RONA_ANISKIP_OFFLINE = '1'
+          $env:QT_FORCE_STDERR_LOGGING = '1'
+          $p = Start-Process -FilePath $app.FullName -WorkingDirectory $app.DirectoryName -PassThru -Wait `
+            -RedirectStandardOutput "$base\out.log" -RedirectStandardError "$base\err.log"
+          Get-Content "$base\err.log" -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { throw "El portable salio con codigo $($p.ExitCode)." }
+          if (Select-String -LiteralPath "$base\err.log" -Pattern '\[qml\]' -Quiet) {
+            throw 'El portable arranco con errores de QML.'
+          }
+          if (Get-Process -Name 'rona-servidor' -ErrorAction SilentlyContinue) {
+            throw 'Quedo rona-servidor.exe vivo despues de cerrar el cliente.'
+          }
+          Write-Host 'El portable arranco, cargo la interfaz y cerro su servidor.'
+      - name: Subir el portable de Windows
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: portable-windows-x64
+          path: |
+            dist/rona-*-windows-x64.zip
+            dist/SHA256SUMS-windows.txt
+          if-no-files-found: error
+          retention-days: 7

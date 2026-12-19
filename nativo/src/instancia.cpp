@@ -4,6 +4,7 @@
 #include <QDir>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QList>
 #include <QLocalSocket>
 #include <QStandardPaths>
 
@@ -32,6 +33,20 @@ QString directorioConfiguracion() {
 
 QString rutaSocketPorDefecto() {
     const QString forzada = qEnvironmentVariable("RONA_SOCKET").trimmed();
+    const QString fuente = !forzada.isEmpty() ? forzada : directorioConfiguracion();
+
+#ifdef Q_OS_WIN
+    // En Windows QLocalServer usa un named pipe, no un archivo: el nombre no
+    // puede llevar letras de unidad ni barras. Se deriva un identificador
+    // estable del mismo valor (RONA_SOCKET o carpeta de configuración), así
+    // RONA_SOCKET sigue aislando perfiles y pruebas sin tocar el disco.
+    const QByteArray huella = QCryptographicHash::hash(
+                                  nombreUsuario().toUtf8() + '\n' + fuente.toUtf8(),
+                                  QCryptographicHash::Sha1)
+                                  .toHex()
+                                  .left(16);
+    return QStringLiteral("rona-nativa-%1").arg(QString::fromLatin1(huella));
+#else
     if (!forzada.isEmpty()) return forzada;
 
     QString runtime = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
@@ -42,6 +57,7 @@ QString rutaSocketPorDefecto() {
                                   .left(8);
     return QDir(runtime).filePath(QStringLiteral("rona-nativa-%1-%2.sock")
                                       .arg(nombreUsuario(), QString::fromLatin1(huella)));
+#endif
 }
 
 }  // namespace
@@ -49,13 +65,20 @@ QString rutaSocketPorDefecto() {
 Instancia::Instancia(QObject *parent) : QObject(parent), m_ruta(rutaSocketPorDefecto()) {}
 
 Instancia::~Instancia() {
+    // Los sockets hijos se destruyen aquí y no en deleteLater: si el bucle de
+    // eventos sigue vivo (pruebas, cambio de instancia), una señal pendiente de
+    // un socket a medio cerrar podría llegar a este objeto ya destruido.
+    const QList<QLocalSocket *> abiertos = m_buffers.keys();
+    m_buffers.clear();
+    for (QLocalSocket *socket : abiertos) {
+        if (socket == nullptr) continue;
+        socket->disconnect(this);
+        delete socket;
+    }
     m_servidor.close();
     // Sólo borra el socket quien lo creó: una segunda instancia que reenvía el
     // enlace y termina no debe quitar el de la ventana viva.
     if (m_escuchando && !m_ruta.isEmpty()) QLocalServer::removeServer(m_ruta);
-    for (auto it = m_buffers.begin(); it != m_buffers.end(); ++it) {
-        if (it.key() != nullptr) it.key()->deleteLater();
-    }
 }
 
 bool Instancia::enviar(const QVariantMap &enlace, int timeoutMs) {
@@ -69,8 +92,11 @@ bool Instancia::enviar(const QVariantMap &enlace, int timeoutMs) {
     linea.append('\n');
 
     if (socket.write(linea) != linea.size()) return false;
-    if (!socket.waitForBytesWritten(timeoutMs)) return false;
     socket.flush();
+    // En Windows el named pipe suele aceptar la escritura en el acto y
+    // bytesToWrite() queda en 0; esperar entonces a bytesWritten daría un
+    // falso error. Sólo se espera si queda algo pendiente en el búfer.
+    if (socket.bytesToWrite() > 0 && !socket.waitForBytesWritten(timeoutMs)) return false;
     socket.disconnectFromServer();
     if (socket.state() != QLocalSocket::UnconnectedState) socket.waitForDisconnected(timeoutMs);
     return true;
@@ -124,5 +150,6 @@ void Instancia::alLeer(QLocalSocket *socket) {
 void Instancia::alDesconectar(QLocalSocket *socket) {
     if (socket == nullptr) return;
     m_buffers.remove(socket);
+    socket->disconnect(this);
     socket->deleteLater();
 }

@@ -16,8 +16,9 @@ pierde o que se mezcla.
 - El commit incluye **sólo** los archivos de esa tarea. Si el árbol ya venía sucio, se commitea
   primero lo pendiente como su propio commit, y lo dice el mensaje.
 - Antes de commitear: `bun run typecheck`, `bun run lint` y `bun test` en verde en los paquetes
-  tocados; si se toca `nativo/`, también `bun run nativo:test`. Si algo está en rojo, se arregla o
-  se declara en el mensaje del commit; no se calla.
+  tocados; si se toca `nativo/`, también `bun run nativo:test` en Linux y
+  `bun run nativo:test:windows` en Windows. Si algo está en rojo, se arregla o se declara en el
+  mensaje del commit; no se calla.
 - El autor es `RoNa <RoNa@localhost>` (configuración local del repositorio).
 
 El detalle del listón, con sus ocho puntos, está en el **Definition of Done** de
@@ -87,11 +88,12 @@ bun run scripts/agente.ts abandonar T60 --si   # destructivo: tira la rama sin i
    `cerrar` pasa, porque lleva `MERGE_HEAD`. El integrador pasa con `RONA_INTEGRADOR=1`.
    Se instala una vez por clon con `bun run hooks:instalar`; sin eso el gancho existe y no corre.
 
-## Android, Windows y TV: pendiente
+## Windows, Android y TV
 
-El plan vive en `docs/plan-sin-webview.md`. En esta rama sólo hay cliente nativo de escritorio
-(Qt 6 Quick/QML en `nativo/`) sobre el servidor Bun; **Windows, Android y TV están pendientes** y no
-se declaran probados sin compilar y ejecutar en su plataforma.
+El plan vive en `docs/plan-sin-webview.md`. En esta rama hay cliente nativo de escritorio
+(Qt 6 Quick/QML en `nativo/`) sobre el servidor Bun; **Windows ya compila, pasa sus pruebas y tiene
+portable**, mientras Android y TV siguen pendientes. Nada se declara probado sin compilar y ejecutar
+en su plataforma.
 
 - **Sin WebView en ninguna plataforma.** No se reintroducen Tauri, React, WebKitGTK, WebView2,
   Android WebView, `hls.js`, Vite ni Playwright como atajo.
@@ -100,8 +102,11 @@ se declaran probados sin compilar y ejecutar en su plataforma.
 - **Android (pendiente).** App Kotlin + Jetpack Compose + Media3/ExoPlayer, sin WebView. La lógica
   que antes corría dentro del WebView (`packages/mobile-runtime`, ya retirado) tiene que vivir en
   Kotlin con SQLite nativo o en un núcleo Rust/JS embebido; no hay atajo WebView.
-- **Windows (pendiente).** Compilar el cliente Qt con MSVC y Qt 6 para Windows (o WinUI 3) y
-  empaquetar sin WebView2 ni consola visible.
+- **Windows (base hecha).** Cliente Qt compilado con MSVC 2022 y Qt 6.8.3, servidor `.exe` sin
+  consola y atado a un Job Object, instancia única por named pipe, portable ZIP sin WebView2 y
+  `nativo-windows` en CI. Pendiente: instalador MSI/NSIS firmado, registro de `rona://`,
+  actualizador, publicación Windows en `release.yml` y prueba en una VM sin Qt ni Visual Studio.
+  Los scripts y pasos están en `nativo/README.md`; no se vuelve a Tauri ni a WebView2.
 - **Cierre de fase.** Criterios medidos, pendientes declarados y commit atómico con sus rutas. Sin
   dispositivo o compilador de la plataforma, una función no se declara medida.
 

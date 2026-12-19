@@ -11,20 +11,16 @@
 #include <QProcessEnvironment>
 #include <QSignalSpy>
 #include <QSystemTrayIcon>
-#include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
 #include <QWindow>
 
-#ifdef Q_OS_LINUX
-#include <cerrno>
-#include <csignal>
-#include <unistd.h>
-#endif
+#include <thread>
 
 #include "argumentos.h"
 #include "bandeja.h"
 #include "instancia.h"
+#include "procesos.h"
 
 namespace {
 
@@ -46,7 +42,8 @@ private:
 };
 
 QString binarioAplicacion() {
-    return QCoreApplication::applicationDirPath() + QStringLiteral("/rona-nativa");
+    return QCoreApplication::applicationDirPath() + QStringLiteral("/rona-nativa")
+           + PruebasProceso::sufijoEjecutable();
 }
 
 QProcessEnvironment entornoAplicacion() {
@@ -59,31 +56,28 @@ QProcessEnvironment entornoAplicacion() {
 
 
 QList<qint64> hijosDe(qint64 pid) {
-#ifdef Q_OS_LINUX
-    QFile archivo(QStringLiteral("/proc/%1/task/%1/children").arg(pid));
-    if (!archivo.open(QIODevice::ReadOnly)) return {};
-    QList<qint64> pids;
-    const QList<QByteArray> partes = archivo.readAll().simplified().split(' ');
-    for (const QByteArray &parte : partes) {
-        bool ok = false;
-        const qint64 valor = parte.toLongLong(&ok);
-        if (ok && valor > 0) pids.append(valor);
-    }
-    return pids;
-#else
-    Q_UNUSED(pid);
-    return {};
-#endif
+    return PruebasProceso::hijosDe(pid);
 }
 
 bool procesoVivo(qint64 pid) {
-    if (pid <= 0) return false;
-#ifdef Q_OS_LINUX
-    if (::kill(static_cast<pid_t>(pid), 0) == 0) return true;
-    return errno != ESRCH;
-#else
-    return false;
-#endif
+    return PruebasProceso::vivo(pid);
+}
+
+// En Windows QLocalServer acepta conexiones desde el bucle de eventos. El
+// envío bloqueante se hace en otro hilo mientras este procesa los eventos,
+// igual que ocurre entre dos procesos reales.
+bool enviarConEventos(Instancia &instancia, const QVariantMap &enlace) {
+    bool correcto = false;
+    bool terminado = false;
+    std::thread emisor([&]() {
+        correcto = instancia.enviar(enlace, 3000);
+        terminado = true;
+    });
+    QElapsedTimer reloj;
+    reloj.start();
+    while (!terminado && reloj.elapsed() < 6000) QTest::qWait(10);
+    emisor.join();
+    return terminado && correcto;
 }
 
 QList<qint64> esperarHijosDe(QProcess &proceso, int ms) {
@@ -175,38 +169,43 @@ private slots:
     }
 
     void segundaInstanciaReenviaElEnlace() {
-        QTemporaryDir dir;
-        QVERIFY(dir.isValid());
+        DirectorioTemporal dir;
+        QVERIFY2(dir.isValid(), qPrintable(dir.errorString() + QStringLiteral(" (temp: ")
+                                             + QDir::tempPath() + QStringLiteral(")")));
         EntornoSocket entorno(dir.filePath(QStringLiteral("una.sock")));
 
         Instancia primera;
         QString error;
         QVERIFY2(primera.escuchar(&error), qPrintable(error));
+#ifndef Q_OS_WIN
+        // En Windows el canal es un named pipe y no deja un archivo que mirar.
         QVERIFY(QFileInfo::exists(primera.rutaSocket()));
+#endif
 
         QSignalSpy espia(&primera, &Instancia::enlaceRecibido);
         Instancia segunda;
-        QVERIFY(segunda.enviar(QVariantMap{
+        QVERIFY(enviarConEventos(segunda, QVariantMap{
             {QStringLiteral("query"), QStringLiteral("aurora")}}));
         QTRY_COMPARE_WITH_TIMEOUT(espia.count(), 1, 3000);
         const QVariantMap enlace = espia.first().first().toMap();
         QCOMPARE(enlace.value(QStringLiteral("query")).toString(), QStringLiteral("aurora"));
 
         // Un segundo lanzamiento sin enlace sólo pide enseñar la ventana.
-        QVERIFY(segunda.enviar({}));
+        QVERIFY(enviarConEventos(segunda, {}));
         QTRY_COMPARE_WITH_TIMEOUT(espia.count(), 2, 3000);
         QVERIFY(espia.at(1).first().toMap().value(QStringLiteral("show")).toBool());
 
         // Ficha codificada como la manda el .desktop.
-        QVERIFY(segunda.enviar(QVariantMap{{QStringLiteral("provider"), QStringLiteral("fixture")},
-                                           {QStringLiteral("ref"), QStringLiteral("aurora-nocturna")}}));
+        QVERIFY(enviarConEventos(
+            segunda, QVariantMap{{QStringLiteral("provider"), QStringLiteral("fixture")},
+                                 {QStringLiteral("ref"), QStringLiteral("aurora-nocturna")}}));
         QTRY_COMPARE_WITH_TIMEOUT(espia.count(), 3, 3000);
         QCOMPARE(espia.at(2).first().toMap().value(QStringLiteral("provider")).toString(),
                  QStringLiteral("fixture"));
     }
 
     void socketHuerfanoSeReemplaza() {
-        QTemporaryDir dir;
+        DirectorioTemporal dir;
         QVERIFY(dir.isValid());
         const QString ruta = dir.filePath(QStringLiteral("huerfano.sock"));
         QFile archivo(ruta);
@@ -222,7 +221,7 @@ private slots:
         QVERIFY2(instancia.escuchar(&error), qPrintable(error));
         QSignalSpy espia(&instancia, &Instancia::enlaceRecibido);
         Instancia otra;
-        QVERIFY(otra.enviar(QVariantMap{{QStringLiteral("query"), QStringLiteral("si")}}));
+        QVERIFY(enviarConEventos(otra, QVariantMap{{QStringLiteral("query"), QStringLiteral("si")}}));
         QTRY_COMPARE_WITH_TIMEOUT(espia.count(), 1, 3000);
         QCOMPARE(espia.first().first().toMap().value(QStringLiteral("query")).toString(),
                  QStringLiteral("si"));
@@ -272,8 +271,10 @@ private slots:
         ambiente.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
         ambiente.insert(QStringLiteral("RONA_SIN_BANDEJA"), QStringLiteral("1"));
         hijo.setProcessEnvironment(ambiente);
-        hijo.start(QCoreApplication::applicationFilePath(), {QStringLiteral("--hijo-cierre")});
-        QVERIFY(hijo.waitForStarted(5000));
+        QVERIFY2(PruebasProceso::iniciarConReintento(
+                     hijo, QCoreApplication::applicationFilePath(),
+                     {QStringLiteral("--hijo-cierre")}),
+                 qPrintable(hijo.errorString()));
         QVERIFY2(hijo.waitForFinished(5000), "el cierre de la ventana sin bandeja no terminó el proceso");
         QCOMPARE(hijo.exitStatus(), QProcess::NormalExit);
         QCOMPARE(hijo.exitCode(), 0);
@@ -284,7 +285,7 @@ private slots:
         // de prueba, carga Main.qml, pide cerrar la ventana y debe salir con 0
         // sin dejar vivo al servidor hijo.
         if (!QFileInfo::exists(binarioAplicacion())) QSKIP("falta rona-nativa compilada");
-        QTemporaryDir dir;
+        DirectorioTemporal dir;
         QVERIFY(dir.isValid());
         QProcess app;
         QProcessEnvironment ambiente = entornoAplicacion();
@@ -293,8 +294,8 @@ private slots:
         ambiente.insert(QStringLiteral("RONA_CIERRE_MS"), QStringLiteral("2200"));
         app.setProcessEnvironment(ambiente);
         app.setWorkingDirectory(QStringLiteral(RONA_RAIZ));
-        app.start(binarioAplicacion());
-        QVERIFY(app.waitForStarted(5000));
+        QVERIFY2(PruebasProceso::iniciarConReintento(app, binarioAplicacion()),
+                 qPrintable(app.errorString()));
         const QList<qint64> hijos = esperarHijosDe(app, 5000);
         QVERIFY2(!hijos.isEmpty(), "no se vio el servidor hijo mientras la ventana estaba abierta");
         QVERIFY2(app.waitForFinished(15000),
@@ -317,7 +318,7 @@ private slots:
         // probar aquí; se omite en vez de fallar.
         if (!QSystemTrayIcon::isSystemTrayAvailable())
             QSKIP("no hay bandeja disponible en este entorno");
-        QTemporaryDir dir;
+        DirectorioTemporal dir;
         QVERIFY(dir.isValid());
         QProcess app;
         QProcessEnvironment ambiente = entornoAplicacion();
@@ -327,8 +328,8 @@ private slots:
         ambiente.insert(QStringLiteral("RONA_SALIR_MS"), QStringLiteral("3000"));
         app.setProcessEnvironment(ambiente);
         app.setWorkingDirectory(QStringLiteral(RONA_RAIZ));
-        app.start(binarioAplicacion());
-        QVERIFY(app.waitForStarted(5000));
+        QVERIFY2(PruebasProceso::iniciarConReintento(app, binarioAplicacion()),
+                 qPrintable(app.errorString()));
         const QList<qint64> hijos = esperarHijosDe(app, 5000);
         QVERIFY2(!hijos.isEmpty(), "no se vio el servidor hijo con la bandeja activa");
 
@@ -351,7 +352,7 @@ private slots:
         const QList<QPair<int, int>> senales = {{SIGTERM, 128 + SIGTERM},
                                                 {SIGINT, 128 + SIGINT}};
         for (const auto &senal : senales) {
-            QTemporaryDir dir;
+            DirectorioTemporal dir;
             QVERIFY(dir.isValid());
             QProcess app;
             QProcessEnvironment ambiente = entornoAplicacion();
@@ -360,8 +361,8 @@ private slots:
                             dir.filePath(QStringLiteral("senal-%1.sock").arg(senal.first)));
             app.setProcessEnvironment(ambiente);
             app.setWorkingDirectory(QStringLiteral(RONA_RAIZ));
-            app.start(binarioAplicacion());
-            QVERIFY(app.waitForStarted(5000));
+            QVERIFY2(PruebasProceso::iniciarConReintento(app, binarioAplicacion()),
+                     qPrintable(app.errorString()));
             const QList<qint64> hijos = esperarHijosDe(app, 5000);
             QVERIFY2(!hijos.isEmpty(), "no se vio el servidor hijo antes de la señal");
             QCOMPARE(::kill(static_cast<pid_t>(app.processId()), senal.first), 0);
@@ -380,7 +381,7 @@ private slots:
 
     void segundaInstanciaRealTerminaYLaPrimeraSigue() {
         if (!QFileInfo::exists(binarioAplicacion())) QSKIP("falta rona-nativa compilada");
-        QTemporaryDir dir;
+        DirectorioTemporal dir;
         QVERIFY(dir.isValid());
         const QString socket = dir.filePath(QStringLiteral("real.sock"));
 
@@ -391,9 +392,25 @@ private slots:
         ambiente.insert(QStringLiteral("RONA_CIERRE_MS"), QStringLiteral("2500"));
         primera.setProcessEnvironment(ambiente);
         primera.setWorkingDirectory(QStringLiteral(RONA_RAIZ));
-        primera.start(binarioAplicacion());
-        QVERIFY(primera.waitForStarted(5000));
+        QVERIFY2(PruebasProceso::iniciarConReintento(primera, binarioAplicacion()),
+                 qPrintable(primera.errorString()));
+#ifdef Q_OS_WIN
+        // El named pipe no es un archivo: se comprueba intentando conectar.
+        {
+            EntornoSocket entorno(socket);
+            QElapsedTimer reloj;
+            reloj.start();
+            bool escucha = false;
+            while (reloj.elapsed() < 10000 && !escucha) {
+                Instancia sonda;
+                escucha = sonda.enviar({});
+                if (!escucha) QTest::qWait(100);
+            }
+            QVERIFY2(escucha, "la primera instancia no abrió el canal local a tiempo");
+        }
+#else
         QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(socket), 10000);
+#endif
         QVERIFY(primera.state() == QProcess::Running);
         const QList<qint64> hijosPrimera = esperarHijosDe(primera, 5000);
         QVERIFY2(!hijosPrimera.isEmpty(), "la primera instancia no arrancó su servidor");
@@ -401,15 +418,20 @@ private slots:
         QProcess segunda;
         segunda.setProcessEnvironment(ambiente);
         segunda.setWorkingDirectory(QStringLiteral(RONA_RAIZ));
-        segunda.start(binarioAplicacion(),
-                      {QStringLiteral("--query"), QStringLiteral("aurora")});
-        QVERIFY(segunda.waitForStarted(5000));
+        QVERIFY2(PruebasProceso::iniciarConReintento(
+                     segunda, binarioAplicacion(),
+                     {QStringLiteral("--query"), QStringLiteral("aurora")}),
+                 qPrintable(segunda.errorString()));
         QVERIFY2(segunda.waitForFinished(5000), "la segunda instancia no terminó al reenviar el enlace");
         QCOMPARE(segunda.exitStatus(), QProcess::NormalExit);
         QCOMPARE(segunda.exitCode(), 0);
 
-        // La segunda no arrancó otro servidor ni borró el socket de la primera.
+        // La segunda no arrancó otro servidor ni borró el canal de la primera.
+#ifndef Q_OS_WIN
         QVERIFY(QFileInfo::exists(socket));
+#else
+        QVERIFY(procesoVivo(primera.processId()));
+#endif
         QCOMPARE(hijosDe(primera.processId()), hijosPrimera);
 
         // La primera sigue viva hasta su cierre programado; luego sale con 0

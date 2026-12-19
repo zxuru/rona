@@ -19,7 +19,6 @@
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QSignalSpy>
-#include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
 #include <QUrl>
@@ -28,6 +27,7 @@
 #include <cmath>
 
 #include "iconos.h"
+#include "procesos.h"
 
 namespace {
 
@@ -991,8 +991,8 @@ private slots:
     }
 
 private:
-    QTemporaryDir m_temporal;
-    QTemporaryDir m_temporalReal;
+    DirectorioTemporal m_temporal;
+    DirectorioTemporal m_temporalReal;
     QString m_rutaQml;
     QString m_rutaQmlReal;
     QString m_tono;

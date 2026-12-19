@@ -18,6 +18,27 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 
+if(MSVC)
+  # Los textos del cliente están en UTF-8 sin BOM; sin /utf-8 MSVC los lee con
+  # la página de códigos local y rompe acentos y eñes.
+  add_compile_options(/utf-8)
+endif()
+
+if(WIN32)
+  enable_language(RC)
+  # Con el generador de Visual Studio los ejecutables suelen quedar en
+  # build/Release; el cliente, las pruebas y los scripts esperan build/.
+  foreach(configuracion RELEASE DEBUG RELWITHDEBINFO MINSIZEREL)
+    set(CMAKE_RUNTIME_OUTPUT_DIRECTORY_${configuracion} "${CMAKE_BINARY_DIR}")
+  endforeach()
+  string(REPLACE "." "," RONA_VERSION_RC "${RONA_VERSION_NUMERICA}")
+  # Ruta relativa al directorio de compilación: rc.exe se atraganta con rutas
+  # absolutas que contienen espacios.
+  file(RELATIVE_PATH RONA_ICO_RC "${CMAKE_CURRENT_BINARY_DIR}"
+       "${CMAKE_CURRENT_SOURCE_DIR}/../packaging/icons/icon.ico")
+  configure_file(win/rona.rc.in "${CMAKE_CURRENT_BINARY_DIR}/rona.rc" @ONLY)
+endif()
+
 find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2 Multimedia Network Widgets Svg)
 
 qt_standard_project_setup(REQUIRES 6.8)
@@ -49,6 +70,12 @@ target_compile_definitions(rona-nativa PRIVATE
   RONA_RAIZ="${CMAKE_CURRENT_SOURCE_DIR}/.."
   RONA_VERSION="${RONA_VERSION}"
 )
+
+if(WIN32)
+  target_sources(rona-nativa PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/rona.rc")
+  # Sin consola visible: es una aplicación de escritorio, no una ventana negra.
+  set_target_properties(rona-nativa PROPERTIES WIN32_EXECUTABLE TRUE)
+endif()
 
 qt_add_resources(rona-nativa "qml"
   PREFIX "/"
@@ -89,16 +116,25 @@ target_link_libraries(rona-nativa PRIVATE
   Qt6::Widgets
   Qt6::Svg
 )
+if(WIN32)
+  # SetCurrentProcessExplicitAppUserModelID: agrupa la ventana con su icono
+  # propio en la barra de tareas y las notificaciones.
+  target_link_libraries(rona-nativa PRIVATE Shell32)
+endif()
 
-install(TARGETS rona-nativa RUNTIME DESTINATION bin)
-install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../packaging/linux/rona.desktop"
-        DESTINATION share/applications)
-foreach(talla 16 32 48 64 128 256 512)
-  install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../packaging/icons/icon-${talla}.png"
-          DESTINATION "share/icons/hicolor/${talla}x${talla}/apps" RENAME rona.png)
-endforeach()
-install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../packaging/icons/icon.svg"
-        DESTINATION share/icons/hicolor/scalable/apps RENAME rona.svg)
+if(WIN32)
+  install(TARGETS rona-nativa RUNTIME DESTINATION .)
+else()
+  install(TARGETS rona-nativa RUNTIME DESTINATION bin)
+  install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../packaging/linux/rona.desktop"
+          DESTINATION share/applications)
+  foreach(talla 16 32 48 64 128 256 512)
+    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../packaging/icons/icon-${talla}.png"
+            DESTINATION "share/icons/hicolor/${talla}x${talla}/apps" RENAME rona.png)
+  endforeach()
+  install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../packaging/icons/icon.svg"
+          DESTINATION share/icons/hicolor/scalable/apps RENAME rona.svg)
+endif()
 
 option(RONA_PRUEBAS_NATIVAS "Construir la prueba de integración del cliente nativo" ON)
 if(RONA_PRUEBAS_NATIVAS)
@@ -192,6 +228,7 @@ if(RONA_PRUEBAS_NATIVAS)
     )
     add_test(NAME pantallas-nativa COMMAND prueba-pantallas)
 
+    find_package(Threads REQUIRED)
     qt_add_executable(prueba-escritorio
       pruebas/escritorio.cpp
       src/argumentos.cpp
@@ -215,6 +252,7 @@ if(RONA_PRUEBAS_NATIVAS)
       Qt6::Gui
       Qt6::Network
       Qt6::Widgets
+      Threads::Threads
     )
     add_test(NAME escritorio-nativa COMMAND prueba-escritorio)
 
@@ -249,17 +287,6 @@ if(RONA_PRUEBAS_NATIVAS)
     )
     target_link_libraries(prueba-servidor PRIVATE Qt6::Test Qt6::Network)
     add_test(NAME servidor-nativo COMMAND prueba-servidor)
-
-    qt_add_executable(ayudante-padre
-      pruebas/ayudante_padre.cpp
-      src/servidor.cpp
-      src/servidor.h
-    )
-    target_include_directories(ayudante-padre PRIVATE src)
-    target_compile_definitions(ayudante-padre PRIVATE
-      RONA_RAIZ="${CMAKE_CURRENT_SOURCE_DIR}/.."
-    )
-    target_link_libraries(ayudante-padre PRIVATE Qt6::Network)
 
     add_executable(bun-falso
       pruebas/bun_falso.cpp

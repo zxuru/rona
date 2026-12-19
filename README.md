@@ -22,12 +22,25 @@ bun install
 bun run nativo          # compila nativo/ y abre la ventana
 ```
 
+En Windows 10/11 x64 hacen falta Visual Studio con C++ (MSVC x64), Qt 6.8+ para MSVC 2022 x64
+con Multimedia y Bun. El script busca Qt en `QT_ROOT_DIR`, `QTDIR` o `C:\Qt\6.8.3\msvc2022_64`:
+
+```powershell
+bun install
+bun run nativo:windows               # compila y abre la ventana
+bun run nativo:test:windows          # compila y ejecuta las 9 suites nativas
+bun run nativo:empaquetar:windows    # genera el portable ZIP en dist/
+```
+
 Otros comandos:
 
 | Comando | Qué hace |
 |---|---|
-| `bun run nativo:build` | Configura y compila `nativo/build/rona-nativa`. |
-| `bun run nativo:test` | Compila y ejecuta la prueba de integración nativa contra el servidor real. |
+| `bun run nativo:build` | Configura y compila `nativo/build/rona-nativa` (Linux). |
+| `bun run nativo:test` | Compila y ejecuta las pruebas nativas en Linux contra el servidor real. |
+| `bun run nativo:build:windows` | Configura con MSVC y compila `nativo/build/rona-nativa.exe`. |
+| `bun run nativo:test:windows` | Compila y ejecuta las pruebas nativas en Windows. |
+| `bun run nativo:empaquetar:windows` | Genera `dist/rona-<versión>-windows-x64.zip` y su SHA-256. |
 | `bun run start` | Arranca sólo el servidor local sin abrir nada. |
 | `bun run typecheck` | Comprueba tipos de TypeScript. |
 | `bun run lint` | Biome sobre el código TypeScript. |
@@ -55,6 +68,8 @@ docs/              plan sin WebView, contratos vivos; historial/ archiva la etap
 
 ## Estado
 
-Funciona en Linux: Inicio, Buscar, Ficha, Reproductor y Ajustes. Es la primera porción vertical;
-las pantallas que faltan y Android/Windows están listadas en el plan. Las pruebas del servidor
-pasan (`bun test`) y la integración nativa también (`bun run nativo:test`).
+Funciona en Linux y Windows: Inicio, Buscar, Ficha, Reproductor, Descargas y Ajustes. En Windows
+el cliente Qt se compila con MSVC, pasa sus pruebas y se empaqueta como portable ZIP sin WebView2.
+Quedan pendientes el instalador y la firma de Windows, Android/TV y lo listado en el plan. Las
+pruebas del servidor pasan (`bun test`) y las nativas también (`bun run nativo:test` en Linux,
+`bun run nativo:test:windows` en Windows).

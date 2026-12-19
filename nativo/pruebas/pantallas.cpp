@@ -17,7 +17,6 @@
 #include <QQuickStyle>
 #include <QScopedPointer>
 #include <QSignalSpy>
-#include <QTemporaryDir>
 #include <QTest>
 #include <QVariantList>
 #include <QVariantMap>
@@ -25,6 +24,7 @@
 #include <memory>
 
 #include "iconos.h"
+#include "procesos.h"
 
 namespace {
 
@@ -820,7 +820,7 @@ private slots:
     }
 
 private:
-    QTemporaryDir m_temporal;
+    DirectorioTemporal m_temporal;
 };
 
 QTEST_MAIN(PantallasNativas)

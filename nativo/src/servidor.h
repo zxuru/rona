@@ -51,6 +51,10 @@ private:
     void fallar(const QString &mensaje);
     QString raizProyecto() const;
     QString servidorEmpaquetado() const;
+#ifdef Q_OS_WIN
+    void asignarJobObject();
+    void liberarJobObject();
+#endif
 
     QString m_estado = QStringLiteral("inactivo");
     QString m_error;
@@ -64,4 +68,7 @@ private:
     QTimer m_tiempo;
     bool m_canjeIniciado = false;
     bool m_detenido = false;
+#ifdef Q_OS_WIN
+    void *m_trabajo = nullptr;  // HANDLE del Job Object; sin windows.h en la cabecera
+#endif
 };

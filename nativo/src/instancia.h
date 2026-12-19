@@ -12,10 +12,12 @@ class QLocalSocket;
 /**
  * Instancia única por usuario y configuración mediante un socket local.
  *
- * La primera ventana escucha en `$XDG_RUNTIME_DIR/rona-nativa-<uid>-<hash>.sock`.
- * Las siguientes le envían una línea JSON con el enlace (`query`, `provider`,
- * `ref`) y terminan sin arrancar otro servidor. `RONA_SOCKET` permite aislar
- * pruebas o ejecuciones con otra configuración.
+ * En Linux la primera ventana escucha en
+ * `$XDG_RUNTIME_DIR/rona-nativa-<uid>-<hash>.sock`; en Windows usa un named pipe
+ * local con acceso sólo para el usuario. Las siguientes le envían una línea
+ * JSON con el enlace (`query`, `provider`, `ref`) y terminan sin arrancar otro
+ * servidor. `RONA_SOCKET` permite aislar pruebas o ejecuciones con otra
+ * configuración (en Windows se deriva de él un nombre de pipe estable).
  */
 class Instancia : public QObject {
     Q_OBJECT

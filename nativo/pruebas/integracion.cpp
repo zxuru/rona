@@ -22,13 +22,13 @@
 #include <QSignalSpy>
 #include <QTcpServer>
 #include <QTcpSocket>
-#include <QTemporaryDir>
 #include <QTest>
 #include <QVariantList>
 #include <QVariantMap>
 
 #include "api.h"
 #include "portadas.h"
+#include "procesos.h"
 #include "servidor.h"
 #include "subtitulos.h"
 
@@ -839,8 +839,8 @@ private slots:
         const QByteArray bloqueoPrevio = qgetenv("RONA_LOCKED");
         const bool habiaBloqueo = qEnvironmentVariableIsSet("RONA_LOCKED");
 
-        QTemporaryDir dir;
-        QVERIFY(dir.isValid());
+        DirectorioTemporal dir;
+        QVERIFY2(dir.isValid(), qPrintable(dir.errorString()));
         QVERIFY(QDir().mkpath(dir.path() + QStringLiteral("/config/providers")));
         QVERIFY(QDir().mkpath(dir.path() + QStringLiteral("/data")));
         qputenv("RONA_CONFIG_DIR", (dir.path() + QStringLiteral("/config")).toUtf8());

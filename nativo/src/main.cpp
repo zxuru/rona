@@ -16,6 +16,17 @@
 #include <signal.h>
 #endif
 
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#include <shobjidl.h>
+#endif
+
 #include "api.h"
 #include "argumentos.h"
 #include "bandeja.h"
@@ -31,6 +42,12 @@ int main(int argc, char **argv) {
     // (que despertaría la GPU dedicada en equipos híbridos). Respeta lo que el
     // usuario haya definido en esas variables.
     Consumo::aplicarAjustesBajoConsumo();
+
+#ifdef Q_OS_WIN
+    // Identidad propia para que la barra de tareas y las notificaciones traten a
+    // RoNa como aplicación independiente y no la agrupen con el lanzador.
+    ::SetCurrentProcessExplicitAppUserModelID(L"RoNa.Native.Desktop");
+#endif
 
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("RoNa"));

@@ -10,7 +10,9 @@
 #include <QStringList>
 #include <QTest>
 
+#ifdef Q_OS_LINUX
 #include <cstdlib>
+#endif
 
 #include "consumo.h"
 
@@ -22,6 +24,7 @@ const char *const kEglDir = "__EGL_VENDOR_LIBRARY_DIRS";
 const char *const kEglFicheros = "__EGL_VENDOR_LIBRARY_FILENAMES";
 const char *const kRonaEglMesa = "RONA_EGL_MESA";
 
+#ifdef Q_OS_LINUX
 class EntornoProtegido {
 public:
     EntornoProtegido() {
@@ -59,9 +62,11 @@ bool mesaEglEnSistema() {
     }
     return false;
 }
+#endif
 
 }  // namespace
 
+#ifdef Q_OS_LINUX
 class ConsumoNativo : public QObject {
     Q_OBJECT
 
@@ -164,6 +169,32 @@ private slots:
         QVERIFY(json.readAll().contains("libEGL_mesa.so.0"));
     }
 };
+#else
+class ConsumoNativo : public QObject {
+    Q_OBJECT
+
+private slots:
+    void enWindowsNoTocaElEntornoDeVideo() {
+        // Los ajustes de VAAPI/EGL son de Linux. En Windows Qt Multimedia usa
+        // su backend de Windows y no debe heredar variables de FFmpeg/EGL.
+        qunsetenv(kDecodificacion);
+        qunsetenv(kCodificacion);
+        qunsetenv(kEglDir);
+        qunsetenv(kEglFicheros);
+        qunsetenv(kRonaEglMesa);
+
+        const Consumo::Resultado resultado = Consumo::aplicarAjustesBajoConsumo();
+
+        QVERIFY(!resultado.ffmpegDecodificacionFijada);
+        QVERIFY(!resultado.ffmpegCodificacionFijada);
+        QVERIFY(!resultado.eglSoloMesaFijado);
+        QVERIFY(resultado.directorioEgl.isEmpty());
+        QVERIFY(!qEnvironmentVariableIsSet(kDecodificacion));
+        QVERIFY(!qEnvironmentVariableIsSet(kCodificacion));
+        QVERIFY(!qEnvironmentVariableIsSet(kEglDir));
+    }
+};
+#endif
 
 QTEST_GUILESS_MAIN(ConsumoNativo)
 #include "consumo.moc"

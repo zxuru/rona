@@ -134,10 +134,24 @@ Eliminado del árbol de la rama:
 
 ### Fase 2. Windows
 
-- [ ] Compilar el cliente Qt con MSVC y Qt 6 para Windows (o WinUI 3 si se exige control nativo
-  estricto; Qt da una sola interfaz para Linux y Windows).
-- [ ] Empaquetar en instalador/portable sin WebView2 ni Bun visible para el usuario.
-- [ ] Análisis de dependencias DLL y prueba en una máquina sin Qt instalado.
+- [x] Compilar el cliente Qt con MSVC y Qt 6 para Windows. Hecho con Qt 6.8.3 MSVC 2022 x64 y
+  Visual Studio 17 2022: `bun run nativo:build:windows` genera `nativo/build/rona-nativa.exe`
+  (subsistema GUI, icono, versión y AppUserModelID). `bun run nativo:test:windows`: las 9 suites
+  pasan (76 casos y 2 omitidos: bandeja real bajo offscreen y señales POSIX). El servidor se lanza
+  sin ventana de consola y queda atado a un Job Object; la instancia única usa named pipes.
+- [x] Empaquetar en portable sin WebView2 ni Bun visible. `packaging/windows/empaquetar.ps1`
+  genera `dist/rona-0.15.2-windows-x64.zip` (72,8 MB; 164,8 MB extraído) con Qt 6.8.3, FFmpeg,
+  QML, runtime VC++ app-local y `rona-servidor.exe`. Arrancó con PATH limpio sin Qt ni Bun, cargó
+  un proveedor local desde disco y cerró con código 0 sin dejar procesos. **Pendiente**: instalador
+  MSI/NSIS, firma de código, registro de `rona://`, actualizador y prueba en una VM limpia.
+- [x] Análisis de dependencias DLL. `dumpbin /dependents` de `rona-nativa.exe` sólo muestra Qt 6,
+  VC++ y DLL del sistema; el paquete incluye las DLL del runtime VC++ junto al ejecutable y el
+  script rechaza WebView2, WebEngine, WebKit, Tauri y `opengl32sw`. **Pendiente** la prueba en una
+  máquina o VM sin Qt ni Visual Studio: aquí se probó con PATH limpio en el mismo equipo.
+- [x] HLS real en Windows: `RONA_GUION=reproducir` con un HLS público (Mux) a través del proxy
+  local; FFmpeg 7.1 de Qt Multimedia abrió las variantes y segmentos y la ventana pintó vídeo.
+  **Pendiente**: tres episodios distintos, seek sistemático, subtítulos, decodificación por
+  hardware y medición de RAM/CPU.
 
 ### Fase 3. Android (sin WebView)
 
@@ -163,16 +177,18 @@ Eliminado del árbol de la rama:
       el AppImage con Qt 6.8.3, lo arranca en humo offscreen, escribe `SHA256SUMS.txt` y lo publica
       en la release (más la imagen Docker en GHCR). Verificado en local con el mismo Qt 6.8.3
       oficial y con `actionlint`; **pendiente** la primera ejecución real en GitHub Actions.
-      Windows y Android siguen sin trabajo de CI.
+      Windows ya tiene `nativo-windows`: compila y prueba con MSVC, empaqueta el portable y hace un
+      arranque de humo. Android sigue sin trabajo de CI y `release.yml` aún no publica Windows.
 - [x] Empaquetado Linux: `.desktop`, iconos, AppImage sin WebKitGTK. Hecho con
       `packaging/linux/empaquetar.sh`: AppImage x86_64 con Qt, plugins, QML y servidor Bun
       compilado; `ldd` y búsqueda de archivos no encuentran WebKitGTK ni GTK. Flatpak no se genera
       y sólo se probó en CachyOS con esta sesión.
 - [ ] Verificar que ningún binario, dependencia ni flujo de empaquetado menciona WebView, WebKitGTK,
       WebView2, Tauri, React, Vite, `hls.js`, `driver.js` ni `playwright`. Verificado en el binario
-      y el AppImage (sin WebKitGTK/GTK y con el servidor compilado); los flujos de CI/release ya
-      son nativos para Linux. Quedan Windows y Android y las menciones deliberadas de la
-      comprobación de empaquetado.
+      y el AppImage (sin WebKitGTK/GTK y con el servidor compilado), y en Windows el ejecutable y
+      el paquete portable (sin WebView2/WebEngine y con `dumpbin`/búsqueda de archivos). Queda
+      Android y la publicación Windows en `release.yml`; las menciones deliberadas de la
+      comprobación de empaquetado se quedan en los scripts.
 
 ## Criterio para decir «ya no existe WebView»
 

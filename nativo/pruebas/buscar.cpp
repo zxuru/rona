@@ -15,12 +15,12 @@
 #include <QQuickStyle>
 #include <QScopedPointer>
 #include <QSignalSpy>
-#include <QTemporaryDir>
 #include <QTest>
 #include <QVariantList>
 #include <QVariantMap>
 
 #include "iconos.h"
+#include "procesos.h"
 
 namespace {
 
@@ -289,7 +289,7 @@ private slots:
     }
 
 private:
-    QTemporaryDir m_temporal;
+    DirectorioTemporal m_temporal;
     QString m_rutaQml;
 };
 

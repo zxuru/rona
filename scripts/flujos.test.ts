@@ -14,6 +14,7 @@ interface Paso {
 
 interface Trabajo {
   needs?: string | string[]
+  'runs-on'?: string
   steps?: Paso[]
   outputs?: Record<string, string>
 }
@@ -66,6 +67,24 @@ describe('flujos de GitHub', () => {
     expect(String(qt?.with?.version)).toContain('QT_VERSION')
     expect(String(qt?.with?.modules)).toContain('qtmultimedia')
     expect(pasos.some((paso) => paso.run?.includes('bun run nativo:test'))).toBe(true)
+  })
+
+  test('CI compila, prueba y empaqueta el cliente nativo de Windows', async () => {
+    const flujos = await leerFlujos()
+    const ci = flujos.get('ci.yml')
+    const nativo = ci?.jobs['nativo-windows']
+    expect(nativo).toBeDefined()
+    expect(nativo?.['runs-on']).toBe('windows-2022')
+    const pasos = nativo?.steps ?? []
+    const qt = pasos.find((paso) => paso.uses?.includes('install-qt-action'))
+    expect(String(qt?.with?.host)).toBe('windows')
+    expect(String(qt?.with?.arch)).toBe('win64_msvc2022_64')
+    expect(String(qt?.with?.modules)).toContain('qtmultimedia')
+    expect(pasos.some((paso) => paso.run?.includes('bun run nativo:test:windows'))).toBe(true)
+    expect(pasos.some((paso) => paso.run?.includes('bun run nativo:empaquetar:windows'))).toBe(true)
+    expect(
+      pasos.some((paso) => String(paso.uses ?? '').startsWith('actions/upload-artifact@')),
+    ).toBe(true)
   })
 
   test('release publica el AppImage de Linux y release-please lo lanza', async () => {

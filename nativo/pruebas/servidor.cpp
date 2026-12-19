@@ -15,15 +15,11 @@
 #include <QSignalSpy>
 #include <QTcpServer>
 #include <QTcpSocket>
-#include <QTemporaryDir>
 #include <QTest>
 
-#ifdef Q_OS_LINUX
-#include <cerrno>
-#include <csignal>
-#include <unistd.h>
-#endif
+#include <cstdio>
 
+#include "procesos.h"
 #include "servidor.h"
 
 namespace {
@@ -106,12 +102,9 @@ private:
     QHash<QByteArray, QByteArray> m_previo;
 };
 
-bool crearBunFalso(const QString &directorio) {
-    const QString origen = QCoreApplication::applicationDirPath() + QStringLiteral("/bun-falso");
-    if (!QFileInfo::exists(origen)) return false;
-    const QString ruta = directorio + QStringLiteral("/bun");
-    if (QFileInfo::exists(ruta)) QFile::remove(ruta);
-    return QFile::link(origen, ruta) || QFile::copy(origen, ruta);
+QString bunFalso() {
+    return QCoreApplication::applicationDirPath() + QStringLiteral("/bun-falso")
+           + PruebasProceso::sufijoEjecutable();
 }
 
 QList<qint64> leerPids(const QString &ruta) {
@@ -128,21 +121,13 @@ QList<qint64> leerPids(const QString &ruta) {
 }
 
 bool procesoVivo(qint64 pid) {
-    if (pid <= 0) return false;
-#ifdef Q_OS_LINUX
-    if (::kill(static_cast<pid_t>(pid), 0) == 0) return true;
-    return errno != ESRCH;
-#else
-    return false;
-#endif
+    return PruebasProceso::vivo(pid);
 }
 
 struct LimpiezaPid {
     qint64 pid = -1;
     ~LimpiezaPid() {
-#ifdef Q_OS_LINUX
-        if (pid > 0 && procesoVivo(pid)) ::kill(static_cast<pid_t>(pid), SIGKILL);
-#endif
+        if (pid > 0 && procesoVivo(pid)) PruebasProceso::terminarForzado(pid);
     }
 };
 
@@ -165,9 +150,7 @@ class ServidorNativo : public QObject {
 private slots:
     void initTestCase() {
         QVERIFY(m_temporal.isValid());
-        QVERIFY(QDir(m_temporal.path()).mkpath(QStringLiteral("bin")));
-        QVERIFY(crearBunFalso(m_temporal.filePath(QStringLiteral("bin"))));
-        m_pathOriginal = QString::fromUtf8(qgetenv("PATH"));
+        QVERIFY2(QFileInfo::exists(bunFalso()), qPrintable(bunFalso()));
     }
 
     void reintentoDetieneElHijoVivoYArrancaDeNuevo() {
@@ -178,8 +161,7 @@ private slots:
         QFile::remove(logPids);
 
         EntornoGuardado entorno;
-        entorno.fijar("PATH", m_temporal.filePath(QStringLiteral("bin")).toUtf8() + ":"
-                                 + m_pathOriginal.toUtf8());
+        entorno.fijar("RONA_SERVIDOR", bunFalso().toUtf8());
         entorno.fijar("RONA_RAIZ", QByteArrayLiteral(RONA_RAIZ));
         entorno.fijar("RONA_NATIVA_URL", QByteArray());
         entorno.fijar("RONA_FAKE_PID_LOG", logPids.toUtf8());
@@ -214,8 +196,7 @@ private slots:
         QFile::remove(logPids);
 
         EntornoGuardado entorno;
-        entorno.fijar("PATH", m_temporal.filePath(QStringLiteral("bin")).toUtf8() + ":"
-                                 + m_pathOriginal.toUtf8());
+        entorno.fijar("RONA_SERVIDOR", bunFalso().toUtf8());
         entorno.fijar("RONA_RAIZ", QByteArrayLiteral(RONA_RAIZ));
         entorno.fijar("RONA_NATIVA_URL", QByteArray());
         entorno.fijar("RONA_FAKE_PID_LOG", logPids.toUtf8());
@@ -230,9 +211,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(leerPids(logPids).size() == 1, 5000);
         const qint64 pid = leerPids(logPids).first();
         QVERIFY(procesoVivo(pid));
-#ifdef Q_OS_LINUX
-        QCOMPARE(::kill(static_cast<pid_t>(pid), SIGKILL), 0);
-#endif
+        QVERIFY(PruebasProceso::terminarForzado(pid));
         QTRY_COMPARE_WITH_TIMEOUT(servidor.estado(), QStringLiteral("error"), 5000);
         QVERIFY(!servidor.error().isEmpty());
     }
@@ -244,25 +223,26 @@ private slots:
         QFile::remove(logPids);
 
         EntornoGuardado entorno;
-        entorno.fijar("PATH", m_temporal.filePath(QStringLiteral("bin")).toUtf8() + ":"
-                                 + m_pathOriginal.toUtf8());
+        entorno.fijar("RONA_SERVIDOR", bunFalso().toUtf8());
         entorno.fijar("RONA_RAIZ", QByteArrayLiteral(RONA_RAIZ));
         entorno.fijar("RONA_NATIVA_URL", QByteArray());
         entorno.fijar("RONA_FAKE_PID_LOG", logPids.toUtf8());
         entorno.fijar("RONA_FAKE_BOOT_URL", canje.urlLogin().toUtf8());
 
-        const QString ayudante =
-            QCoreApplication::applicationDirPath() + QStringLiteral("/ayudante-padre");
-        QVERIFY2(QFileInfo::exists(ayudante), qPrintable(ayudante));
+        // El ayudante es este mismo ejecutable con un argumento: así no depende
+        // de lanzar otro .exe recién compilado que Smart App Control podría
+        // bloquear en Windows.
+        const QString ayudante = QCoreApplication::applicationFilePath();
         QProcess padre;
         QProcessEnvironment ambiente = QProcessEnvironment::systemEnvironment();
         padre.setProcessEnvironment(ambiente);
         padre.setWorkingDirectory(QStringLiteral(RONA_RAIZ));
-        padre.start(ayudante);
-        QVERIFY(padre.waitForStarted(5000));
+        QVERIFY2(PruebasProceso::iniciarConReintento(
+                     padre, ayudante, {QStringLiteral("--ayudante-padre")}),
+                 qPrintable(padre.errorString()));
 
         QByteArray salida;
-        QVERIFY2(esperarMarca(padre, salida, QByteArrayLiteral("LISTO\n"), 10000),
+        QVERIFY2(esperarMarca(padre, salida, QByteArrayLiteral("LISTO"), 10000),
                  qPrintable(QString::fromUtf8(salida) + padre.readAllStandardError()));
         QTRY_VERIFY_WITH_TIMEOUT(leerPids(logPids).size() == 1, 5000);
         const qint64 pidHijo = leerPids(logPids).first();
@@ -282,24 +262,14 @@ private slots:
         const QString logPids = m_temporal.filePath(QStringLiteral("empaquetado.pids"));
         QFile::remove(logPids);
 
-        // Un directorio sin `bun`: si el cliente intentara usar Bun, fallaría.
+        // Un PATH sin `bun`: si el cliente intentara usar Bun, fallaría. El
+        // servidor empaquetado se indica con RONA_SERVIDOR apuntando al falso.
         QVERIFY(QDir(m_temporal.path()).mkpath(QStringLiteral("vacio")));
-        const QString empaquetado = m_temporal.filePath(QStringLiteral("bin/rona-servidor"));
-        QFile::remove(empaquetado);
-        QVERIFY(QFile::copy(QCoreApplication::applicationDirPath()
-                                + QStringLiteral("/bun-falso"),
-                            empaquetado));
-        QVERIFY(QFile::setPermissions(
-            empaquetado, QFileDevice::ReadOwner | QFileDevice::WriteOwner
-                             | QFileDevice::ExeOwner | QFileDevice::ExeGroup
-                             | QFileDevice::ExeOther | QFileDevice::ReadGroup
-                             | QFileDevice::ReadOther));
-
         EntornoGuardado entorno;
         entorno.fijar("PATH", m_temporal.filePath(QStringLiteral("vacio")).toUtf8());
         entorno.fijar("RONA_RAIZ", QByteArrayLiteral(RONA_RAIZ));
         entorno.fijar("RONA_NATIVA_URL", QByteArray());
-        entorno.fijar("RONA_SERVIDOR", empaquetado.toUtf8());
+        entorno.fijar("RONA_SERVIDOR", bunFalso().toUtf8());
         entorno.fijar("RONA_FAKE_PID_LOG", logPids.toUtf8());
         entorno.fijar("RONA_FAKE_BOOT_URL", canje.urlLogin().toUtf8());
 
@@ -317,9 +287,22 @@ private slots:
     }
 
 private:
-    QTemporaryDir m_temporal;
-    QString m_pathOriginal;
+    DirectorioTemporal m_temporal;
 };
 
-QTEST_GUILESS_MAIN(ServidorNativo)
+int main(int argc, char **argv) {
+    if (argc > 1 && qstrcmp(argv[1], "--ayudante-padre") == 0) {
+        QCoreApplication app(argc, argv);
+        Servidor servidor;
+        QObject::connect(&servidor, &Servidor::listo, []() {
+            std::fputs("LISTO\n", stdout);
+            std::fflush(stdout);
+        });
+        servidor.iniciar();
+        return app.exec();
+    }
+    QCoreApplication app(argc, argv);
+    ServidorNativo prueba;
+    return QTest::qExec(&prueba, argc, argv);
+}
 #include "servidor.moc"

@@ -19,13 +19,13 @@
 #include <QQuickStyle>
 #include <QScopedPointer>
 #include <QSet>
-#include <QTemporaryDir>
 #include <QTest>
 #include <QVariantList>
 #include <QVariantMap>
 #include <QSignalSpy>
 
 #include "iconos.h"
+#include "procesos.h"
 
 namespace {
 
@@ -624,7 +624,7 @@ private slots:
     }
 
 private:
-    QTemporaryDir m_temporal;
+    DirectorioTemporal m_temporal;
 };
 
 QTEST_MAIN(InicioNativo)

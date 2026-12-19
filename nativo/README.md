@@ -30,6 +30,75 @@ La aplicación arranca el servidor local (`packages/cli/src/index.ts --no-open`)
 `RONA_BOOT`, canjea el token de arranque por la cookie de sesión y consume la API con Qt Network.
 Al cerrar la ventana pide el cierre ordenado del servidor.
 
+## Windows 10/11 x64
+
+Requisitos:
+
+- Visual Studio 2022 o posterior con la carga de trabajo **Desarrollo para escritorio con C++**
+  (MSVC x64, CMake y el generador de Visual Studio).
+- Qt 6.8 o posterior para MSVC 2022 x64 con el módulo `qtmultimedia`. El script lo busca en
+  `QT_ROOT_DIR`, `QTDIR` o `C:\Qt\<versión>\msvc2022_64`; también se puede pasar `-QtDir`.
+- Bun en el `PATH`.
+
+Instalación de Qt con `aqtinstall` (alternativa al instalador oficial):
+
+```powershell
+uvx --from aqtinstall aqt install-qt windows desktop 6.8.3 win64_msvc2022_64 `
+  -m qtmultimedia --outputdir C:\Qt
+```
+
+Comandos, desde la raíz del repositorio:
+
+| Comando | Qué hace |
+|---|---|
+| `bun run nativo:build:windows` | Configura con MSVC y compila `nativo/build/rona-nativa.exe`. |
+| `bun run nativo:windows` | Compila y abre la ventana. |
+| `bun run nativo:test:windows` | Compila y ejecuta las 9 suites nativas con `QT_QPA_PLATFORM=offscreen`. |
+| `bun run nativo:empaquetar:windows` | Genera el portable y el ZIP en `dist/`. |
+
+`nativo/scripts/construir.ps1` detecta CMake y el generador de Visual Studio, y `nativo/pruebas/ejecutar.ps1`
+prepara los proveedores de prueba en `.tmp\nativo-prueba`, igual que `ejecutar.sh` en Linux.
+Los ejecutables quedan directamente en `nativo/build/` también con el generador de Visual Studio.
+
+**Particularidades de Windows**
+
+- `rona-nativa.exe` es una aplicación GUI (sin ventana de consola) con icono, versión y
+  `AppUserModelID` propios.
+- El servidor se lanza con `CREATE_NO_WINDOW` (sin consola visible) y se asigna a un Job Object con
+  `KILL_ON_JOB_CLOSE`: si RoNa muere de golpe, el servidor y sus hijos mueren con él. El cierre
+  normal sigue pidiendo `shutdown` por la entrada estándar.
+- La instancia única usa un named pipe local (`QLocalServer`) con acceso sólo para el usuario. El
+  valor de `RONA_SOCKET` se transforma en un nombre de pipe estable, así que sigue aislando
+  perfiles y pruebas aunque no sea una ruta de archivo.
+- `consumo.*` (VAAPI/EGL) sólo actúa en Linux. En Windows Qt Multimedia usa su backend FFmpeg para
+  Windows con la aceleración que ofrezca el sistema; queda pendiente medir la decodificación por
+  hardware.
+- No están portados todavía el registro automático de enlaces `rona://`, el instalador MSI/NSIS, la
+  firma de código ni el actualizador.
+
+**Empaquetado portable**
+
+`packaging/windows/empaquetar.ps1` compila el cliente, compila `rona-servidor.exe` con Bun
+(`--compile` y migraciones incrustadas), reúne Qt, plugins, módulos QML, FFmpeg, `D3Dcompiler_47.dll`
+y las DLL del runtime VC++ junto al ejecutable, y genera:
+
+- `dist/rona-<versión>-windows-x64.zip`
+- `dist/SHA256SUMS-windows.txt`
+
+Medido el 18/12/2026 con la versión 0.15.2, Qt 6.8.3 y MSVC 14.44: 166 archivos, 164,8 MB
+descomprimido y 72,8 MB en ZIP. `dumpbin /dependents` de `rona-nativa.exe` sólo muestra Qt 6, VC++
+y DLL del sistema; el paquete no contiene WebView2, WebEngine, WebKit, Tauri, `opengl32sw` ni
+`vc_redist`. Se arrancó el ZIP extraído con un `PATH` limpio (sin Qt ni Bun), cargó un proveedor
+local desde la carpeta de configuración y cerró con código 0 sin dejar procesos. También se
+reprodujo un HLS público (Mux) a través del proxy local: FFmpeg 7.1 abrió variantes y segmentos y
+la ventana pintó vídeo.
+
+Pendiente de probar en una VM limpia sin Qt ni Visual Studio, tres episodios distintos con seek y
+subtítulos, la medición de hardware/RAM/CPU y un instalador NSIS/MSI firmado. La bandeja real se
+comprobó a mano en esta sesión: ocultar con la X dejó viva la aplicación y «Salir» la cerró. Las
+pruebas automáticas de Windows dejan 2 omisiones esperadas: señales POSIX y la bandeja real bajo
+offscreen.
+
 ## Qué hace hoy
 
 - **Interfaz**: iconos SVG monocromos propios en `qml/iconos/` (23 archivos, trazo 1,75 sobre
@@ -223,9 +292,9 @@ también despierta la GPU al consultarla, así que conviene mirar `runtime_statu
 | Variable | Para qué sirve |
 |---|---|
 | `RONA_RAIZ` | Ruta del repositorio si el binario se mueve fuera de `nativo/build`. |
-| `RONA_SERVIDOR` | Ruta a un `rona-servidor` empaquetado; si no, se busca junto al binario y en `../lib/rona`. |
+| `RONA_SERVIDOR` | Ruta a un servidor empaquetado (`rona-servidor` o `rona-servidor.exe`); si no, se busca junto al binario y en `../lib/rona`. |
 | `RONA_NATIVA_URL` o `--url <url-de-arranque>` | Conectarse a un servidor ya arrancado (el token de arranque se canjea una sola vez). |
-| `RONA_SOCKET` | Ruta del socket de instancia única (útil para pruebas o perfiles aislados). |
+| `RONA_SOCKET` | Ruta del socket de instancia única en Linux; en Windows se convierte en un nombre de named pipe estable (útil para pruebas o perfiles aislados). |
 | `RONA_SIN_BANDEJA=1` o `--sin-bandeja` | No crea el icono de bandeja aunque el escritorio lo soporte. |
 | `RONA_GUION=ficha\|buscar\|ajustes\|descargas\|reproducir` | Recorrido automático para desarrollo y capturas. Usa el título `fixture/aurora-nocturna`. |
 | `RONA_CAPTURA=/ruta.png` y `RONA_CAPTURA_MS=6000` | Guarda una captura de la ventana para revisar el render. |
@@ -245,8 +314,11 @@ nativo/
   src/instancia.*          socket local de instancia única
   src/bandeja.*            `QSystemTrayIcon` con mostrar/ocultar y salir
   src/consumo.*            valores por defecto de bajo consumo en Linux (VAAPI, EGL Mesa)
-  src/servidor.*           lanza el servidor empaquetado o el CLI con Bun y canjea la cookie
+  src/servidor.*           lanza el servidor empaquetado o el CLI con Bun, lo ata al Job Object
+                           en Windows y canjea la cookie
   src/api.*                cliente HTTP de la API local
+  win/rona.rc.in           icono, versión y metadatos del ejecutable de Windows
+  scripts/                 construir.ps1, windows.ps1 (Qt/CMake/VS) y pruebas/ejecutar.ps1
   src/portadas.*           proveedor `image://portada/...` con caché y cookie
   src/iconos.*             proveedor `image://icono/...` que tiñe y rasteriza los SVG propios
   src/subtitulos.*         análisis de WebVTT a señales de tiempo
@@ -259,10 +331,12 @@ nativo/
   qml/textos.js            textos de la interfaz en español e inglés
   pruebas/                 integración contra el servidor Bun real, sondas QML,
                            escritorio, prueba HTTP de la API, consumo/batería y
-                           ciclo de vida del hijo
+                           ciclo de vida del hijo; ejecutar.sh (Linux) y ejecutar.ps1
+                           (Windows), con procesos.h para named pipes/Job Object
 packaging/
-  icons/                   maestro icon.svg y PNG generados de la marca
+  icons/                   maestro icon.svg, PNG e icon.ico de la marca
   linux/                   rona.desktop, generar-iconos.sh, instalar.sh y empaquetar.sh
+  windows/                 empaquetar.ps1 (portable ZIP con Qt, FFmpeg y servidor)
 ```
 
 La prueba de integración levanta un servidor HTTP local con una portada PNG, un
