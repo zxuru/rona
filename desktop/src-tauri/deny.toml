@@ -20,6 +20,12 @@ version = 2
 # retirada casi siempre esconde un fallo. Por eso el lock está en 1.14.1 y no en
 # la 1.14.0 que traía.
 yanked = "deny"
+# Desde cargo-deny 0.22, `unmaintained` vale `"workspace"` por defecto: los
+# avisos de crates sin mantener que sólo entran como dependencia transitiva
+# dejan de emitirse, y entonces las cuatro excepciones de abajo sobran y
+# cargo-deny las marca como «no crate matched advisory criteria». Aquí se
+# vuelve a `"all"`: la política es la misma que antes de subir la herramienta.
+unmaintained = "all"
 # Las excepciones. Cuatro avisos abiertos hoy, los cuatro «sin actualización
 # segura» porque los crates son de Tauri o de gtk-rs, no nuestros: subirlos es
 # subir el árbol de Tauri, y eso lo propone Dependabot, no este repositorio.
