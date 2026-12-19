@@ -1,6 +1,6 @@
 [package]
 name = "rona-mobile"
-version = "0.15.2"
+version = "0.15.3"
 description = "RoNa para Android, iOS y Android TV"
 authors = ["RoNa <RoNa@localhost>"]
 license = ""
