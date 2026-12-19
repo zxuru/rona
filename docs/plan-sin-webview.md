@@ -11,9 +11,9 @@ lógica de negocio en Bun/TypeScript se conservan en escritorio.
 
 | Capa | Antes (`main`) | Ahora (`feat/sin-webview`) | Siguiente |
 |---|---|---|---|
-| Interfaz de escritorio | React 19 dentro del WebView de Tauri | **Qt 6 Quick/QML** en `nativo/` | portar el resto de pantallas |
-| Ventana y empaquetado de escritorio | Tauri (WebKitGTK / WebView2 / WKWebView) | binario Qt `rona-nativa` | empaquetar por plataforma |
-| Reproductor | `hls.js` + `<video>` | **Qt Multimedia** (backend FFmpeg) | selector de fuentes, pistas, saltos |
+| Interfaz de escritorio | React 19 dentro del WebView de Tauri | **Qt 6 Quick/QML** en `nativo/` (Linux) | cliente nativo propio en Windows (WinUI 3 o Rust, por decidir) |
+| Ventana y empaquetado de escritorio | Tauri (WebKitGTK / WebView2 / WKWebView) | binario Qt `rona-nativa` y portable Windows | empaquetar por plataforma |
+| Reproductor | `hls.js` + `<video>` | **Qt Multimedia** (backend FFmpeg) en Linux y Windows | el nativo de cada plataforma (Media3 en Android) |
 | Servidor y lógica | Bun + Hono + SQLite en `packages/*` | igual, sin cambios de arquitectura | mantener contrato de API |
 | Proveedores | plugins TypeScript cargados en caliente | igual en escritorio | decidir hospedaje en Android |
 | Android | Tauri + WebView + `packages/mobile-runtime` | retirado de esta rama | app Kotlin + Jetpack Compose + Media3 |
@@ -21,6 +21,55 @@ lógica de negocio en Bun/TypeScript se conservan en escritorio.
 
 No hay un kit que dé controles nativos de sistema en Linux, Windows y Android con una sola
 interfaz. La lógica y la API sí se comparten; la interfaz se escribe una vez por plataforma.
+
+## Ecosistema: una interfaz nativa por plataforma, un mismo progreso
+
+Decisión (18 de diciembre de 2026): cada plataforma tiene su cliente nativo optimizado para su
+sistema y no se busca una única interfaz que sirva para todas. Lo que se comparte es el progreso
+de visualización y el resto del perfil (favoritos, «quiero ver», visto y ajustes), para que se
+pueda empezar un episodio en un dispositivo y continuarlo en otro.
+
+| Plataforma | Interfaz | Reproductor |
+|---|---|---|
+| Linux | Qt 6 Quick/QML (`nativo/`) | Qt Multimedia con FFmpeg |
+| Windows | cliente nativo propio (WinUI 3 en C# o Rust; por decidir) | Media Foundation/MediaPlayerElement o el que se valide |
+| Android y TV | Kotlin + Jetpack Compose | Media3/ExoPlayer |
+
+El progreso no vive en la interfaz: vive en el servidor Bun (`packages/server` y SQLite), que es la
+única fuente de verdad. `watch_event` guarda una fila por visionado (episodio, modo, `position_s`,
+`duration_s`, `started_at`, `finished`) y la API ya expone el contrato que cualquier cliente
+necesita, sin nada específico de Qt, WinUI ni Android:
+
+| Ruta | Para qué sirve |
+|---|---|
+| `POST /api/watch` | Abre el visionado y devuelve su `id`. |
+| `PATCH /api/watch/:id` | Mueve la posición y calcula si el episodio queda terminado. |
+| `GET /api/watch/recent` | Alimenta «Continuar viendo». |
+| `GET /api/watch/history` y `DELETE /api/watch/episode` | Historial y «quitar del historial». |
+| `GET /api/anime/:proveedor/:ref/watched`, `/api/watched-titles`, favoritos y «quiero ver» | Resto del perfil. |
+
+El cliente sólo tiene que hablar HTTP con la cookie de sesión. El cliente Qt ya lo hace; una app
+Android o WinUI que use el mismo servidor comparte progreso sin tocar la base de datos ni crear
+otro almacén.
+
+Lo que falta para que el ecosistema funcione de verdad:
+
+- [ ] **Un servidor común.** Hoy cada cliente arranca su propio servidor local con su propia base.
+      El servidor ya admite modo remoto con `RONA_TOKEN` y Docker (`docs/docker.md`), pero los
+      clientes aún no ofrecen una pantalla para conectarse a él (URL y token por HTTPS). Es la
+      pieza que convierte varias aplicaciones en un ecosistema. El cliente Qt sólo acepta hoy
+      `--url` o `RONA_NATIVA_URL` con el enlace de arranque de un servidor local.
+- [ ] **Identidad estable del episodio.** El progreso se indexa por proveedor y referencia del
+      anime y del episodio. Para que Android y escritorio reconozcan el mismo episodio, ambos deben
+      usar los mismos proveedores y el mismo catálogo del servidor; la misma obra vista desde otro
+      proveedor sería otra fila.
+- [ ] **Sincronización si hay uso sin conexión.** Android podrá descargar episodios y avanzar sin
+      red; al reconectar debe empujar esos cambios al servidor. Hay que decidir qué gana cuando dos
+      dispositivos avanzaron el mismo episodio (la posición más reciente o la mayor posición vista).
+- [ ] **No duplicar el almacén.** Las interfaces no guardan historial propio: leen y escriben en la
+      API. Así una mejora de «Continuar viendo» vale para todas las plataformas.
+- [ ] **Prueba de contrato entre clientes.** Un episodio iniciado en un cliente y continuado en otro
+      debe aparecer en `/api/watch/recent` con la posición del segundo.
 
 ## Cambios ya hechos en la rama
 
@@ -158,6 +207,8 @@ Eliminado del árbol de la rama:
 - [ ] App Kotlin + Jetpack Compose + Media3/ExoPlayer (HLS y PiP reales).
 - [ ] Sacar el núcleo de `packages/mobile-runtime`: Room/SQLite nativo y proveedores en Kotlin, o
   motor Rust/JS embebido con SQLite nativo.
+- [ ] Conectarse al servidor común para compartir progreso con Linux y Windows (ver «Ecosistema»);
+  el historial no se guarda sólo en el dispositivo.
 - [ ] Descargas offline, servicio en primer plano, Android TV (Leanback) y D-pad.
 - [ ] Firma, actualización y Play Store/APK según el plan móvil vigente.
 

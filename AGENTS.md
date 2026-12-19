@@ -90,15 +90,16 @@ bun run scripts/agente.ts abandonar T60 --si   # destructivo: tira la rama sin i
 
 ## Windows, Android y TV
 
-El plan vive en `docs/plan-sin-webview.md`. En esta rama hay cliente nativo de escritorio
-(Qt 6 Quick/QML en `nativo/`) sobre el servidor Bun; **Windows ya compila, pasa sus pruebas y tiene
-portable**, mientras Android y TV siguen pendientes. Nada se declara probado sin compilar y ejecutar
-en su plataforma.
+El plan vive en `docs/plan-sin-webview.md`. Cada plataforma tiene su cliente nativo optimizado para
+su sistema (Linux con Qt 6 Quick/QML en `nativo/`; Windows ya compila, pasa sus pruebas y tiene
+portable; Android y TV pendientes) y todas comparten el progreso de visualización a través del
+servidor Bun. Nada se declara probado sin compilar y ejecutar en su plataforma.
 
 - **Sin WebView en ninguna plataforma.** No se reintroducen Tauri, React, WebKitGTK, WebView2,
   Android WebView, `hls.js`, Vite ni Playwright como atajo.
-- **Un solo núcleo y un solo contrato.** La lógica de producto vive en `packages/*`; el cliente
-  nativo consume la API HTTP y no copia reglas de negocio ni esquemas.
+- **Un solo núcleo, un solo contrato y un solo progreso.** La lógica de producto y el historial
+  viven en `packages/*` y su base de datos; los clientes de cualquier plataforma consumen la misma
+  API HTTP y no copian reglas de negocio, esquemas ni guardan un historial propio.
 - **Android (pendiente).** App Kotlin + Jetpack Compose + Media3/ExoPlayer, sin WebView. La lógica
   que antes corría dentro del WebView (`packages/mobile-runtime`, ya retirado) tiene que vivir en
   Kotlin con SQLite nativo o en un núcleo Rust/JS embebido; no hay atajo WebView.
