@@ -1,0 +1,293 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="RonaWin.Views.HomePage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:RonaWin.Controls"
+    Background="Transparent">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Padding="40,26,40,44" Spacing="30">
+
+            <!-- Cabecera -->
+            <Grid ColumnSpacing="24">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Spacing="8" MaxWidth="660" HorizontalAlignment="Left">
+                    <TextBlock Text="Tu próxima historia empieza aquí" Style="{StaticResource RonaTituloPagina}" FontSize="36" />
+                    <TextBlock
+                        Text="Retoma lo que dejaste a medias o encuentra algo nuevo. Tu progreso viaja contigo a cualquier cliente de RoNa."
+                        Style="{StaticResource RonaSubtitulo}"
+                        FontSize="15" />
+                </StackPanel>
+                <Button
+                    Grid.Column="1"
+                    Style="{StaticResource RonaBotonSecundario}"
+                    VerticalAlignment="Center"
+                    Click="IrBuscar_Click"
+                    AutomationProperties.Name="Buscar anime">
+                    <StackPanel Orientation="Horizontal" Spacing="9">
+                        <FontIcon Glyph="&#xE721;" FontSize="15" />
+                        <TextBlock Text="Buscar anime" />
+                    </StackPanel>
+                </Button>
+            </Grid>
+
+            <InfoBar
+                x:Name="Aviso"
+                IsOpen="False"
+                Severity="Informational"
+                IsClosable="True" />
+
+            <!-- Cargando -->
+            <StackPanel x:Name="CargandoPanel" Orientation="Horizontal" Spacing="12" Margin="0,26,0,10" HorizontalAlignment="Left">
+                <ProgressRing Width="24" Height="24" IsActive="True" Foreground="{StaticResource RonaAcentoBrush}" />
+                <TextBlock Text="Preparando tu inicio…" Foreground="{StaticResource RonaTextoDimBrush}" VerticalAlignment="Center" FontSize="14" />
+            </StackPanel>
+
+            <!-- Continuar viendo -->
+            <StackPanel x:Name="SeccionContinuar" Spacing="10" Visibility="Collapsed">
+                <Grid>
+                    <TextBlock Text="Continuar viendo" Style="{StaticResource RonaSeccion}" />
+                    <TextBlock
+                        x:Name="ContinuarCuenta"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Bottom"
+                        FontSize="12"
+                        Foreground="{StaticResource RonaTextoMutedBrush}" />
+                </Grid>
+                <GridView
+                    x:Name="ContinuarGrid"
+                    IsItemClickEnabled="True"
+                    SelectionMode="None"
+                    ItemClick="Continuar_ItemClick"
+                    Height="164"
+                    Margin="-6,0,0,0"
+                    ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                    ScrollViewer.HorizontalScrollMode="Enabled"
+                    ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                    ScrollViewer.VerticalScrollMode="Disabled">
+                    <GridView.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <ItemsStackPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </GridView.ItemsPanel>
+                    <GridView.ItemTemplate>
+                        <DataTemplate>
+                            <Border
+                                Width="356"
+                                Height="140"
+                                Margin="6,2,10,8"
+                                CornerRadius="16"
+                                Background="{StaticResource RonaSuperficieBrush}"
+                                BorderBrush="{StaticResource RonaBordeBrush}"
+                                BorderThickness="1">
+                                <Grid ColumnSpacing="0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="96" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <controls:CoverImage
+                                        ProviderId="{Binding Ref.ProviderId}"
+                                        Referencia="{Binding Ref.Value}"
+                                        Titulo="{Binding Title}" />
+                                    <StackPanel Grid.Column="1" Margin="14,12,6,12" VerticalAlignment="Center" Spacing="6">
+                                        <TextBlock
+                                            Text="{Binding Title}"
+                                            FontSize="15"
+                                            FontWeight="SemiBold"
+                                            Foreground="{StaticResource RonaTextoBrush}"
+                                            TextWrapping="Wrap"
+                                            MaxLines="2"
+                                            TextTrimming="CharacterEllipsis"
+                                            LineHeight="19" />
+                                        <TextBlock
+                                            Text="{Binding EpisodioTexto}"
+                                            FontSize="12"
+                                            FontWeight="SemiBold"
+                                            Foreground="{StaticResource RonaAcentoClaroBrush}" />
+                                        <ProgressBar
+                                            Value="{Binding ProgresoEscala}"
+                                            Maximum="1"
+                                            Height="4"
+                                            Margin="0,2,0,0"
+                                            Foreground="{StaticResource RonaAcentoBrush}"
+                                            Background="#2C2236" />
+                                        <TextBlock
+                                            Text="{Binding RestanteTexto}"
+                                            FontSize="11"
+                                            Foreground="{StaticResource RonaTextoMutedBrush}" />
+                                    </StackPanel>
+                                    <Border
+                                        Grid.Column="2"
+                                        Width="36"
+                                        Height="36"
+                                        CornerRadius="18"
+                                        Background="{StaticResource RonaAcentoGradient}"
+                                        VerticalAlignment="Center"
+                                        Margin="0,0,14,0">
+                                        <FontIcon Glyph="&#xE768;" FontSize="13" Foreground="#200E07" />
+                                    </Border>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </GridView.ItemTemplate>
+                </GridView>
+            </StackPanel>
+
+            <!-- Novedades -->
+            <StackPanel x:Name="SeccionNovedades" Spacing="10" Visibility="Collapsed">
+                <Grid>
+                    <TextBlock Text="Novedades" Style="{StaticResource RonaSeccion}" />
+                    <TextBlock
+                        Text="Lo último que llegó a tus proveedores"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Bottom"
+                        FontSize="12"
+                        Foreground="{StaticResource RonaTextoMutedBrush}" />
+                </Grid>
+                <GridView
+                    x:Name="NovedadesGrid"
+                    IsItemClickEnabled="True"
+                    SelectionMode="None"
+                    ItemClick="Anime_ItemClick"
+                    Height="306"
+                    Margin="-6,0,0,0"
+                    ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                    ScrollViewer.HorizontalScrollMode="Enabled"
+                    ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                    ScrollViewer.VerticalScrollMode="Disabled">
+                    <GridView.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <ItemsStackPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </GridView.ItemsPanel>
+                    <GridView.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Width="170" Spacing="8" Margin="6,2,12,8">
+                                <Border
+                                    Width="170"
+                                    Height="244"
+                                    CornerRadius="14"
+                                    Background="{StaticResource RonaSuperficieBrush}">
+                                    <controls:CoverImage
+                                        ProviderId="{Binding Ref.ProviderId}"
+                                        Referencia="{Binding Ref.Value}"
+                                        Titulo="{Binding Title}" />
+                                </Border>
+                                <StackPanel Spacing="2">
+                                    <TextBlock
+                                        Text="{Binding Title}"
+                                        FontSize="13"
+                                        FontWeight="SemiBold"
+                                        Foreground="{StaticResource RonaTextoBrush}"
+                                        TextWrapping="Wrap"
+                                        MaxLines="2"
+                                        LineHeight="18"
+                                        TextTrimming="CharacterEllipsis" />
+                                    <TextBlock
+                                        Text="{Binding FichaTexto}"
+                                        FontSize="11"
+                                        Foreground="{StaticResource RonaTextoMutedBrush}"
+                                        TextTrimming="CharacterEllipsis"
+                                        MaxLines="1" />
+                                </StackPanel>
+                            </StackPanel>
+                        </DataTemplate>
+                    </GridView.ItemTemplate>
+                </GridView>
+            </StackPanel>
+
+            <!-- Tendencias -->
+            <StackPanel x:Name="SeccionTendencias" Spacing="10" Visibility="Collapsed">
+                <Grid>
+                    <TextBlock Text="Tendencias" Style="{StaticResource RonaSeccion}" />
+                    <TextBlock
+                        Text="Lo que más se está viendo ahora"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Bottom"
+                        FontSize="12"
+                        Foreground="{StaticResource RonaTextoMutedBrush}" />
+                </Grid>
+                <GridView
+                    x:Name="TendenciasGrid"
+                    IsItemClickEnabled="True"
+                    SelectionMode="None"
+                    ItemClick="Anime_ItemClick"
+                    Height="306"
+                    Margin="-6,0,0,0"
+                    ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                    ScrollViewer.HorizontalScrollMode="Enabled"
+                    ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                    ScrollViewer.VerticalScrollMode="Disabled">
+                    <GridView.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <ItemsStackPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </GridView.ItemsPanel>
+                    <GridView.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Width="170" Spacing="8" Margin="6,2,12,8">
+                                <Border
+                                    Width="170"
+                                    Height="244"
+                                    CornerRadius="14"
+                                    Background="{StaticResource RonaSuperficieBrush}">
+                                    <controls:CoverImage
+                                        ProviderId="{Binding Ref.ProviderId}"
+                                        Referencia="{Binding Ref.Value}"
+                                        Titulo="{Binding Title}" />
+                                </Border>
+                                <StackPanel Spacing="2">
+                                    <TextBlock
+                                        Text="{Binding Title}"
+                                        FontSize="13"
+                                        FontWeight="SemiBold"
+                                        Foreground="{StaticResource RonaTextoBrush}"
+                                        TextWrapping="Wrap"
+                                        MaxLines="2"
+                                        LineHeight="18"
+                                        TextTrimming="CharacterEllipsis" />
+                                    <TextBlock
+                                        Text="{Binding FichaTexto}"
+                                        FontSize="11"
+                                        Foreground="{StaticResource RonaTextoMutedBrush}"
+                                        TextTrimming="CharacterEllipsis"
+                                        MaxLines="1" />
+                                </StackPanel>
+                            </StackPanel>
+                        </DataTemplate>
+                    </GridView.ItemTemplate>
+                </GridView>
+            </StackPanel>
+
+            <!-- Vacío -->
+            <Border
+                x:Name="VacioPanel"
+                Visibility="Collapsed"
+                Background="{StaticResource RonaSuperficieBrush}"
+                BorderBrush="{StaticResource RonaBordeBrush}"
+                BorderThickness="1"
+                CornerRadius="18"
+                Padding="28"
+                HorizontalAlignment="Left"
+                MaxWidth="520">
+                <StackPanel Spacing="10">
+                    <FontIcon Glyph="&#xE7F4;" FontSize="30" Foreground="{StaticResource RonaAcentoClaroBrush}" HorizontalAlignment="Left" />
+                    <TextBlock Text="Todavía no hay nada por aquí" FontSize="20" FontWeight="SemiBold" Foreground="{StaticResource RonaTextoBrush}" />
+                    <TextBlock
+                        Text="Activa tus proveedores en Ajustes o busca un título para empezar a llenar tu biblioteca."
+                        Foreground="{StaticResource RonaTextoDimBrush}"
+                        TextWrapping="Wrap"
+                        LineHeight="21" />
+                    <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,6,0,0">
+                        <Button Content="Buscar un anime" Style="{StaticResource RonaBotonPrimario}" Click="IrBuscar_Click" />
+                        <Button Content="Abrir ajustes" Style="{StaticResource RonaBotonSecundario}" Click="IrAjustes_Click" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

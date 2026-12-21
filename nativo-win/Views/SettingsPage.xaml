@@ -1,0 +1,249 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="RonaWin.Views.SettingsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Background="Transparent">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Padding="40,26,40,44" Spacing="20" MaxWidth="880" HorizontalAlignment="Left">
+
+            <StackPanel Spacing="8">
+                <TextBlock Text="Ajustes" Style="{StaticResource RonaTituloPagina}" />
+                <TextBlock
+                    Text="Se guardan en el servidor de RoNa y valen para todos tus clientes: el de Windows, el de Linux y la interfaz web."
+                    Style="{StaticResource RonaSubtitulo}" />
+            </StackPanel>
+
+            <InfoBar x:Name="Aviso" IsOpen="False" Severity="Informational" IsClosable="True" />
+
+            <StackPanel x:Name="CargandoPanel" Orientation="Horizontal" Spacing="10">
+                <ProgressRing Width="20" Height="20" IsActive="True" Foreground="{StaticResource RonaAcentoBrush}" />
+                <TextBlock Text="Leyendo tus ajustes…" Foreground="{StaticResource RonaTextoDimBrush}" VerticalAlignment="Center" FontSize="14" />
+            </StackPanel>
+
+            <StackPanel x:Name="Formulario" Spacing="16" Visibility="Collapsed">
+
+                <!-- Apariencia -->
+                <Border
+                    Background="{StaticResource RonaSuperficieBrush}"
+                    BorderBrush="{StaticResource RonaBordeBrush}"
+                    BorderThickness="1"
+                    CornerRadius="18"
+                    Padding="24,22,24,22">
+                    <StackPanel Spacing="18">
+                        <StackPanel Spacing="4">
+                            <TextBlock
+                                Text="Apariencia"
+                                FontFamily="Segoe UI Variable Display, Segoe UI"
+                                FontSize="18"
+                                FontWeight="SemiBold"
+                                Foreground="{StaticResource RonaTextoBrush}" />
+                            <TextBlock
+                                Text="El tema y el idioma que usan los clientes que respetan los ajustes del servidor."
+                                FontSize="13"
+                                Foreground="{StaticResource RonaTextoMutedBrush}"
+                                TextWrapping="Wrap" />
+                        </StackPanel>
+
+                        <Grid ColumnSpacing="20">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="260" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="3" VerticalAlignment="Center">
+                                <TextBlock Text="Tema" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource RonaTextoBrush}" />
+                                <TextBlock Text="Oscuro, claro o el que tenga Windows." FontSize="12" Foreground="{StaticResource RonaTextoMutedBrush}" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <ComboBox x:Name="TemaCombo" Grid.Column="1" HorizontalAlignment="Left" MinWidth="200" SelectionChanged="Opcion_Changed">
+                                <ComboBoxItem Content="Oscuro" />
+                                <ComboBoxItem Content="Claro" />
+                                <ComboBoxItem Content="Sistema" />
+                            </ComboBox>
+                        </Grid>
+
+                        <Border Height="1" Background="{StaticResource RonaBordeSuaveBrush}" />
+
+                        <Grid ColumnSpacing="20">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="260" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="3" VerticalAlignment="Center">
+                                <TextBlock Text="Idioma" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource RonaTextoBrush}" />
+                                <TextBlock Text="Idioma de la interfaz y de los mensajes del servidor." FontSize="12" Foreground="{StaticResource RonaTextoMutedBrush}" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <ComboBox x:Name="IdiomaCombo" Grid.Column="1" HorizontalAlignment="Left" MinWidth="200" SelectionChanged="Opcion_Changed">
+                                <ComboBoxItem Content="Español" />
+                                <ComboBoxItem Content="English" />
+                            </ComboBox>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- Proveedores -->
+                <Border
+                    Background="{StaticResource RonaSuperficieBrush}"
+                    BorderBrush="{StaticResource RonaBordeBrush}"
+                    BorderThickness="1"
+                    CornerRadius="18"
+                    Padding="24,22,24,22">
+                    <StackPanel Spacing="18">
+                        <StackPanel Spacing="4">
+                            <TextBlock
+                                Text="Proveedores"
+                                FontFamily="Segoe UI Variable Display, Segoe UI"
+                                FontSize="18"
+                                FontWeight="SemiBold"
+                                Foreground="{StaticResource RonaTextoBrush}" />
+                            <TextBlock
+                                Text="Elige con qué proveedores busca RoNa. Si apagas uno, deja de aparecer en Buscar y en Inicio sin desinstalarlo; puedes volver a encenderlo cuando quieras."
+                                FontSize="13"
+                                Foreground="{StaticResource RonaTextoMutedBrush}"
+                                TextWrapping="Wrap" />
+                        </StackPanel>
+
+                        <Grid ColumnSpacing="20">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="260" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="3" VerticalAlignment="Center">
+                                <TextBlock Text="Prioridad automática" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource RonaTextoBrush}" />
+                                <TextBlock Text="Coloca delante los proveedores que respondieron más rápido. Si la apagas, manda el orden manual (botones Subir y Bajar)." FontSize="12" Foreground="{StaticResource RonaTextoMutedBrush}" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <ToggleSwitch
+                                x:Name="VelocidadSwitch"
+                                Grid.Column="1"
+                                HorizontalAlignment="Left"
+                                VerticalAlignment="Center"
+                                OnContent="Activada"
+                                OffContent="Desactivada"
+                                Toggled="Velocidad_Toggled" />
+                        </Grid>
+
+                        <Border Height="1" Background="{StaticResource RonaBordeSuaveBrush}" />
+
+                        <StackPanel Spacing="10">
+                            <Grid>
+                                <StackPanel Spacing="3">
+                                    <TextBlock Text="Proveedores instalados" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource RonaTextoBrush}" />
+                                    <TextBlock Text="El interruptor decide cuáles se usan. El orden se cambia con Subir y Bajar cuando la prioridad automática está desactivada." FontSize="12" Foreground="{StaticResource RonaTextoMutedBrush}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Grid>
+                            <TextBlock
+                                x:Name="ResumenProveedores"
+                                FontSize="12"
+                                FontWeight="SemiBold"
+                                Foreground="{StaticResource RonaAcentoClaroBrush}" />
+                            <TextBlock x:Name="SinProveedoresTexto" Text="No hay proveedores cargados." FontSize="12" Foreground="{StaticResource RonaTextoMutedBrush}" Visibility="Collapsed" />
+                            <ItemsControl x:Name="ListaProveedores">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border
+                                            Background="#171120"
+                                            BorderBrush="{StaticResource RonaBordeSuaveBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="12"
+                                            Padding="14,10,12,10"
+                                            Margin="0,0,0,8">
+                                            <Grid ColumnSpacing="10">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+
+                                                <!-- Subir / Bajar: solo cuando el orden es manual -->
+                                                <StackPanel
+                                                    Grid.Column="0"
+                                                    Orientation="Horizontal"
+                                                    Spacing="2"
+                                                    VerticalAlignment="Center"
+                                                    Visibility="{Binding MostrarOrden, Converter={StaticResource BoolAVisibilidad}}">
+                                                    <Button
+                                                        Tag="{Binding Id}"
+                                                        Click="ProveedorSubir_Click"
+                                                        IsEnabled="{Binding PuedeSubir}"
+                                                        Style="{StaticResource RonaBotonIcono}"
+                                                        ToolTipService.ToolTip="Subir"
+                                                        AutomationProperties.Name="Subir proveedor">
+                                                        <FontIcon Glyph="&#xE74A;" FontSize="12" />
+                                                    </Button>
+                                                    <Button
+                                                        Tag="{Binding Id}"
+                                                        Click="ProveedorBajar_Click"
+                                                        IsEnabled="{Binding PuedeBajar}"
+                                                        Style="{StaticResource RonaBotonIcono}"
+                                                        ToolTipService.ToolTip="Bajar"
+                                                        AutomationProperties.Name="Bajar proveedor">
+                                                        <FontIcon Glyph="&#xE74B;" FontSize="12" />
+                                                    </Button>
+                                                </StackPanel>
+
+                                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Nombre}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource RonaTextoBrush}" />
+                                                    <TextBlock Text="{Binding Detalle}" FontSize="12" Foreground="{StaticResource RonaTextoMutedBrush}" TextWrapping="Wrap" />
+                                                </StackPanel>
+
+                                                <ToggleSwitch
+                                                    Grid.Column="4"
+                                                    VerticalAlignment="Center"
+                                                    MinWidth="0"
+                                                    IsOn="{Binding Activo, Mode=TwoWay}"
+                                                    IsEnabled="{Binding SePuedeCambiar}"
+                                                    Toggled="Proveedor_Toggled"
+                                                    OnContent="Activo"
+                                                    OffContent="Apagado" />
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- Guardar -->
+                <Grid>
+                    <TextBlock
+                        x:Name="EstadoGuardado"
+                        VerticalAlignment="Center"
+                        FontSize="12"
+                        Foreground="{StaticResource RonaTextoMutedBrush}" />
+                    <Button
+                        x:Name="BotonGuardar"
+                        HorizontalAlignment="Right"
+                        Content="Guardar cambios"
+                        Style="{StaticResource RonaBotonPrimario}"
+                        Click="BotonGuardar_Click" />
+                </Grid>
+            </StackPanel>
+
+            <!-- Acerca de -->
+            <Border
+                Background="#13101A"
+                BorderBrush="{StaticResource RonaBordeSuaveBrush}"
+                BorderThickness="1"
+                CornerRadius="18"
+                Padding="20,18,20,18">
+                <Grid ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Image Width="54" Height="54" Source="ms-appx:///Assets/AppIcon.png" VerticalAlignment="Top" />
+                    <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                        <TextBlock Text="RoNa para Windows" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource RonaTextoBrush}" />
+                        <TextBlock
+                            Text="Cliente nativo WinUI 3 · versión 0.15.2 · mismo servidor y mismo progreso que el cliente de Linux."
+                            FontSize="12"
+                            Foreground="{StaticResource RonaTextoMutedBrush}"
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

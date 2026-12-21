@@ -91,9 +91,9 @@ bun run scripts/agente.ts abandonar T60 --si   # destructivo: tira la rama sin i
 ## Windows, Android y TV
 
 El plan vive en `docs/plan-sin-webview.md`. Cada plataforma tiene su cliente nativo optimizado para
-su sistema (Linux con Qt 6 Quick/QML en `nativo/`; Windows ya compila, pasa sus pruebas y tiene
-portable; Android y TV pendientes) y todas comparten el progreso de visualización a través del
-servidor Bun. Nada se declara probado sin compilar y ejecutar en su plataforma.
+su sistema (Linux con Qt 6 Quick/QML en `nativo/`; Windows con WinUI 3 en C# en `nativo-win/`,
+además del portable Qt; Android y TV pendientes) y todas comparten el progreso de visualización a
+través del servidor Bun. Nada se declara probado sin compilar y ejecutar en su plataforma.
 
 - **Sin WebView en ninguna plataforma.** No se reintroducen Tauri, React, WebKitGTK, WebView2,
   Android WebView, `hls.js`, Vite ni Playwright como atajo.
@@ -108,6 +108,17 @@ servidor Bun. Nada se declara probado sin compilar y ejecutar en su plataforma.
   `nativo-windows` en CI. Pendiente: instalador MSI/NSIS firmado, registro de `rona://`,
   actualizador, publicación Windows en `release.yml` y prueba en una VM sin Qt ni Visual Studio.
   Los scripts y pasos están en `nativo/README.md`; no se vuelve a Tauri ni a WebView2.
+- **Windows propio (WinUI 3, en marcha).** `nativo-win/` es el cliente WinUI 3 en C#/.NET 10:
+  arranca el servidor con Job Object, canjea la sesión, habla la API HTTP/SSE y tiene Inicio
+  (con «Continuar viendo»), Buscar (una tarjeta por obra agrupando proveedores), Ficha con
+  cambio de fuente, Reproductor y Ajustes (tema, idioma y proveedores: interruptor Activo/Apagado
+  por proveedor y orden manual cuando la prioridad automática está apagada). El reproductor pide
+  las playlists con `?mf=1` (modo Media Foundation del proxy: extensiones y `Content-Type` reales,
+  fMP4 sin reempaquetar y TS sin basura delante) y sale sin tumbar la app aunque se vuelva a mitad
+  de carga. `openDb` comprueba que la base escribe de verdad y reintenta si SQLite la abrió en sólo
+  lectura, y un fallo al guardar en caché ya no tumba la respuesta (`readThrough`). Se compila con
+  `bun run nativo-win:build`; pendiente bandeja, descargas, subtítulos, pruebas automáticas,
+  empaquetado y firma. Linux no se toca al cambiar `nativo-win/`.
 - **Cierre de fase.** Criterios medidos, pendientes declarados y commit atómico con sus rutas. Sin
   dispositivo o compilador de la plataforma, una función no se declara medida.
 

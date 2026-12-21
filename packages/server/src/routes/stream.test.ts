@@ -893,6 +893,84 @@ describe('la reescritura de la playlist', () => {
     )
   })
 
+  test('con mf=1 los fMP4 salen como .mp4, con Content-Type de vídeo y sin reempaquetar', async () => {
+    const { init, segmento, playlist } = fmp4DePrueba()
+
+    await conApp(
+      async ({ pedir }) => {
+        const ticket = await ticketDePlaylist(pedir)
+        const lista = await pedir(`${ticket}?mf=1`, { headers: GOOD })
+        const texto = await lista.text()
+
+        // El upstream miente con text/html en el init y en los segmentos, como Mux.
+        expect(texto).toContain(`${ticket}/seg/0.mp4?mf=1`)
+        expect(texto).toContain(`${ticket}/seg/1.mp4?mf=1`)
+        expect(texto).toContain(`${ticket}/key/0.mp4?mf=1`)
+        expect(texto).not.toContain(`${ticket}/seg/0.ts`)
+
+        const clave = await pedir(`${ticket}/key/0.mp4?mf=1`, { headers: GOOD })
+        expect(clave.status).toBe(200)
+        expect(clave.headers.get('content-type')).toBe('video/mp4')
+        expect(new Uint8Array(await clave.arrayBuffer())).toEqual(init)
+
+        const primero = await pedir(`${ticket}/seg/0.mp4?mf=1`, { headers: GOOD })
+        expect(primero.status).toBe(200)
+        expect(primero.headers.get('content-type')).toBe('video/mp4')
+        const bytes = new Uint8Array(await primero.arrayBuffer())
+        // Llegan los bytes originales: un solo moof, sin partir en fragmentos de un segundo.
+        expect(bytes).toEqual(segmento)
+        expect(tiposDeCajas(bytes).filter((tipo) => tipo === 'moof')).toHaveLength(1)
+      },
+      {
+        respuestas: {
+          '/master.m3u8': () =>
+            new Response(playlist, {
+              headers: { 'content-type': 'application/vnd.apple.mpegurl' },
+            }),
+          '/init.mp4': () => new Response(init, { headers: { 'content-type': 'text/html' } }),
+          '/seg-0.mp4': () => new Response(segmento, { headers: { 'content-type': 'text/html' } }),
+          '/seg-1.mp4': () => new Response(segmento, { headers: { 'content-type': 'text/html' } }),
+        },
+      },
+    )
+  })
+
+  test('con mf=1 un TS con basura delante (PNG/ID3) se sirve desde el primer paquete', async () => {
+    const PLAYLIST_TS = ['#EXTM3U', '#EXTINF:4.0,', 'seg-0.ts', '#EXT-X-ENDLIST', ''].join('\n')
+    const basura = new Uint8Array(70).fill(0x89)
+    const paquetes = new Uint8Array(188 * 4)
+    for (let i = 0; i < 4; i += 1) paquetes[i * 188] = 0x47
+    const conBasura = new Uint8Array(basura.byteLength + paquetes.byteLength)
+    conBasura.set(basura, 0)
+    conBasura.set(paquetes, basura.byteLength)
+
+    await conApp(
+      async ({ pedir }) => {
+        const ticket = await ticketDePlaylist(pedir)
+        const lista = await pedir(`${ticket}?mf=1`, { headers: GOOD })
+        expect(await lista.text()).toContain(`${ticket}/seg/0.ts?mf=1`)
+
+        const segmento = await pedir(`${ticket}/seg/0.ts?mf=1`, { headers: GOOD })
+        expect(segmento.status).toBe(200)
+        expect(segmento.headers.get('content-type')).toBe('video/mp2t')
+        const bytes = new Uint8Array(await segmento.arrayBuffer())
+        expect(bytes.byteLength).toBe(paquetes.byteLength)
+        expect(bytes[0]).toBe(0x47)
+        expect(bytes).toEqual(paquetes)
+      },
+      {
+        cuerpo: PLAYLIST_TS,
+        respuestas: {
+          '/master.m3u8': () =>
+            new Response(PLAYLIST_TS, {
+              headers: { 'content-type': 'application/vnd.apple.mpegurl' },
+            }),
+          '/seg-0.ts': () => new Response(conBasura, { headers: { 'content-type': 'image/png' } }),
+        },
+      },
+    )
+  })
+
   test('en una playlist maestra, las sub-playlists llevan .m3u8', async () => {
     const MAESTRA = [
       '#EXTM3U',
@@ -912,6 +990,50 @@ describe('la reescritura de la playlist', () => {
         expect(maestra).not.toContain(`${ticket}/seg/0.ts`)
       },
       { cuerpo: MAESTRA },
+    )
+  })
+
+  test('con mf=1 una maestra encadena la sub-playlist con su propio ticket y extensiones .mp4', async () => {
+    const MAESTRA = [
+      '#EXTM3U',
+      '#EXT-X-STREAM-INF:BANDWIDTH=1400000,RESOLUTION=1280x720',
+      '720/index.m3u8',
+      '',
+    ].join('\n')
+    const HIJA = [
+      '#EXTM3U',
+      '#EXT-X-MAP:URI="init.mp4"',
+      '#EXTINF:4.0,',
+      'seg-0.mp4',
+      '#EXT-X-ENDLIST',
+      '',
+    ].join('\n')
+
+    await conApp(
+      async ({ pedir }) => {
+        const ticket = await ticketDePlaylist(pedir)
+        const maestra = await (await pedir(`${ticket}?mf=1`, { headers: GOOD })).text()
+        expect(maestra).toContain(`${ticket}/seg/0.m3u8?mf=1`)
+
+        const hija = await pedir(`${ticket}/seg/0.m3u8?mf=1`, { headers: GOOD })
+        expect(hija.status).toBe(200)
+        expect(hija.headers.get('content-type')).toBe('application/vnd.apple.mpegurl')
+        const texto = await hija.text()
+        expect(texto).toContain('/seg/0.mp4?mf=1')
+        expect(texto).toContain('/key/0.mp4?mf=1')
+        expect(texto).not.toContain('seg-0.mp4')
+        expect(texto).not.toContain('init.mp4')
+      },
+      {
+        respuestas: {
+          '/master.m3u8': () =>
+            new Response(MAESTRA, {
+              headers: { 'content-type': 'application/vnd.apple.mpegurl' },
+            }),
+          '/720/index.m3u8': () =>
+            new Response(HIJA, { headers: { 'content-type': 'application/vnd.apple.mpegurl' } }),
+        },
+      },
     )
   })
 

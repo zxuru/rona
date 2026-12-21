@@ -82,6 +82,56 @@ export function ticketPath(ticket: string): string {
 }
 
 /**
+ * Cómo se reescriben las URIs de una playlist según el reproductor que la pide.
+ *
+ * - `navegador`: rutas sin extensión; las usa hls.js en la interfaz web.
+ * - `nativo`: extensión y reempaquetado fMP4 para FFmpeg (cliente Qt). FFmpeg
+ *   detecta el contenedor por los bytes y no mira el `Content-Type`.
+ * - `mf`: extensión y `Content-Type` de verdad, sin reempaquetar. Media
+ *   Foundation (el reproductor de WinUI) decide el demuxer por la extensión y
+ *   la cabecera: un `.ts` con cuerpo fMP4 o un inicializador servido como
+ *   `text/html` lo rechaza con `SourceNotSupported` aunque los bytes sean
+ *   válidos. El cliente WinUI pide la playlist con `?mf=1`.
+ */
+type ModoPlaylist = 'navegador' | 'nativo' | 'mf'
+
+function modoDePlaylist(mf: string | undefined, nativo: string | undefined): ModoPlaylist {
+  if (mf === '1') return 'mf'
+  if (nativo === '1') return 'nativo'
+  return 'navegador'
+}
+
+/** ¿El índice `index` de `/key/:index` es el `#EXT-X-MAP` (inicializador fMP4) de esta playlist? */
+function esInicializadorFmp4(texto: string, index: number): boolean {
+  return new RegExp(`#EXT-X-MAP:[^\\n]*?key/${index}(?:\\.mp4)?(?:\\?[^"']*)?["']`).test(texto)
+}
+
+/**
+ * Offset donde empieza de verdad el MPEG-TS de un segmento, o 0 si ya empieza
+ * en sync.
+ *
+ * Varios CDN anteponen basura al segmento (un PNG de 1×1, una etiqueta ID3)
+ * como truco anti-descarga. FFmpeg la salta buscando el byte de sync; Media
+ * Foundation no y se queda esperando hasta fallar. Se busca el primer offset
+ * con cuatro paquetes de 188 bytes seguidos que empiecen por 0x47.
+ */
+export function inicioMpegTs(bytes: Uint8Array): number {
+  if (bytes.length < 188 * 4 || bytes[0] === 0x47) return 0
+  const limite = Math.min(bytes.length - 188 * 4, 4096)
+  for (let i = 1; i <= limite; i++) {
+    if (
+      bytes[i] === 0x47 &&
+      bytes[i + 188] === 0x47 &&
+      bytes[i + 376] === 0x47 &&
+      bytes[i + 564] === 0x47
+    ) {
+      return i
+    }
+  }
+  return 0
+}
+
+/**
  * Las pistas de subtítulos del proveedor, una por ticket.
  *
  * Una pista declarada trae la dirección del upstream igual que la fuente, y el
@@ -169,7 +219,7 @@ async function servePlaylist(
   ticket: string,
   url: string,
   signal: AbortSignal,
-  extensiones = false,
+  modo: ModoPlaylist = 'navegador',
 ): Promise<Response> {
   let leida: Awaited<ReturnType<typeof readCapped>>
 
@@ -204,13 +254,20 @@ async function servePlaylist(
     // Los reproductores nativos con FFmpeg (Qt Multimedia) exigen extensión en
     // las URIs de segmentos y sub-playlists. El cliente nativo pide la playlist
     // con `?nativo=1`; el navegador sigue recibiendo las rutas sin extensión.
+    // El cliente WinUI pide `?mf=1`: extensiones que corresponden al contenedor
+    // real (`.mp4` para fMP4, `.ts` para MPEG-TS) e inicializadores con `.mp4`.
     const esMaestro = texto.includes('#EXT-X-STREAM-INF')
+    const esFmp4 = texto.includes('#EXT-X-MAP:')
+    const esMf = modo === 'mf'
+    const extension = esMaestro ? '.m3u8' : esMf && esFmp4 ? '.mp4' : '.ts'
+    const sufijo = esMf ? '?mf=1' : '?nativo=1'
     reescrita = rewritePlaylist(texto, {
       ticket,
       baseUrl: url,
-      ...(extensiones
+      ...(modo !== 'navegador'
         ? {
-            segPath: (t, i) => `/stream/${t}/seg/${i}${esMaestro ? '.m3u8' : '.ts'}?nativo=1`,
+            segPath: (t, i) => `/stream/${t}/seg/${i}${extension}${sufijo}`,
+            ...(esMf && esFmp4 ? { keyPath: (t, i) => `/stream/${t}/key/${i}.mp4${sufijo}` } : {}),
           }
         : {}),
     })
@@ -380,8 +437,8 @@ function registerPlaylistChild(
     // el mismo 404 que una que no existe.
     const ticket = c.req.param('ticket') ?? ''
     const bruto = c.req.param('index') ?? ''
-    const conExtension = /\.(?:m3u8|ts)$/i.test(bruto)
-    const index = Number(bruto.replace(/\.(?:m3u8|ts)$/i, ''))
+    const conExtension = /\.(?:m3u8|ts|mp4|m4s)$/i.test(bruto)
+    const index = Number(bruto.replace(/\.(?:m3u8|ts|mp4|m4s)$/i, ''))
 
     if (!Number.isInteger(index) || index < 0) {
       return c.json(errorResponseSchema.parse({ error: 'ese índice no es válido' }), 404)
@@ -411,10 +468,19 @@ function registerPlaylistChild(
     // Un segmento de un HLS fMP4 pedido por el cliente nativo se reempaqueta
     // para que vídeo y audio lleguen intercalados; ver `fmp4.ts`. Los
     // inicializadores y las claves no pasan por aquí (`esSegmento` es falso).
-    const reempaquetar =
-      esSegmento && c.req.query('nativo') === '1' && entrada.text.includes('#EXT-X-MAP:')
+    // Sólo el modo FFmpeg (`nativo`): Media Foundation recibe el fMP4 original.
+    const modo = modoDePlaylist(c.req.query('mf'), c.req.query('nativo'))
+    const esFmp4 = entrada.text.includes('#EXT-X-MAP:')
+    const reempaquetar = esSegmento && modo === 'nativo' && esFmp4
 
-    const tipo = contentTypeFor(resourceKind(url))
+    // Media Foundation elige el demuxer por extensión y `Content-Type`. El
+    // upstream miente a menudo (inicializadores fMP4 como `text/html`, TS
+    // disfrazados de PNG), así que en modo `mf` manda lo que dice la playlist.
+    let tipo = contentTypeFor(resourceKind(url))
+    if (modo === 'mf' && resourceKind(url) !== 'playlist') {
+      if (esSegmento) tipo = esFmp4 ? 'video/mp4' : 'video/mp2t'
+      else if (esFmp4 && esInicializadorFmp4(entrada.text, index)) tipo = 'video/mp4'
+    }
     const inicio = performance.now()
     const respuesta = await proxyBytes({
       url,
@@ -446,8 +512,24 @@ function registerPlaylistChild(
         propio,
         url,
         c.req.raw.signal,
-        conExtension || c.req.query('nativo') === '1',
+        conExtension || modo !== 'navegador' ? modo : 'navegador',
       )
+    }
+
+    // MPEG-TS con basura delante (PNG/ID3): Media Foundation no encuentra el
+    // sync y se queda colgado en «abriendo». Sólo en modo `mf`; FFmpeg ya lo
+    // salta solo y en el navegador lo maneja hls.js.
+    if (modo === 'mf' && esSegmento && !esFmp4 && respuesta.ok) {
+      const bytes = new Uint8Array(await respuesta.arrayBuffer())
+      const corte = inicioMpegTs(bytes)
+      return new Response(corte === 0 ? bytes : bytes.subarray(corte), {
+        status: respuesta.status,
+        headers: {
+          'content-type': tipo ?? 'video/mp2t',
+          'content-length': String(bytes.length - corte),
+          'x-content-type-options': 'nosniff',
+        },
+      })
     }
 
     if (reempaquetar && respuesta.ok) {
@@ -592,7 +674,7 @@ export function registerStreamRoutes(app: Hono, options: StreamRouteOptions): vo
       ticket,
       contents.url,
       c.req.raw.signal,
-      c.req.query('nativo') === '1',
+      modoDePlaylist(c.req.query('mf'), c.req.query('nativo')),
     )
   })
 

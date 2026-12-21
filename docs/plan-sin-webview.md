@@ -11,9 +11,9 @@ lógica de negocio en Bun/TypeScript se conservan en escritorio.
 
 | Capa | Antes (`main`) | Ahora (`feat/sin-webview`) | Siguiente |
 |---|---|---|---|
-| Interfaz de escritorio | React 19 dentro del WebView de Tauri | **Qt 6 Quick/QML** en `nativo/` (Linux) | cliente nativo propio en Windows (WinUI 3 o Rust, por decidir) |
-| Ventana y empaquetado de escritorio | Tauri (WebKitGTK / WebView2 / WKWebView) | binario Qt `rona-nativa` y portable Windows | empaquetar por plataforma |
-| Reproductor | `hls.js` + `<video>` | **Qt Multimedia** (backend FFmpeg) en Linux y Windows | el nativo de cada plataforma (Media3 en Android) |
+| Interfaz de escritorio | React 19 dentro del WebView de Tauri | **Qt 6 Quick/QML** en `nativo/` (Linux) y **WinUI 3 en C#** en `nativo-win/` (Windows) | completar paridad en ambos clientes |
+| Ventana y empaquetado de escritorio | Tauri (WebKitGTK / WebView2 / WKWebView) | binario Qt `rona-nativa` y portable Windows; cliente WinUI en `nativo-win/` | empaquetar WinUI y firma por plataforma |
+| Reproductor | `hls.js` + `<video>` | **Qt Multimedia** (backend FFmpeg) en Linux y **MediaPlayerElement/Media Foundation** en Windows | el nativo de cada plataforma (Media3 en Android) |
 | Servidor y lógica | Bun + Hono + SQLite en `packages/*` | igual, sin cambios de arquitectura | mantener contrato de API |
 | Proveedores | plugins TypeScript cargados en caliente | igual en escritorio | decidir hospedaje en Android |
 | Android | Tauri + WebView + `packages/mobile-runtime` | retirado de esta rama | app Kotlin + Jetpack Compose + Media3 |
@@ -32,7 +32,7 @@ pueda empezar un episodio en un dispositivo y continuarlo en otro.
 | Plataforma | Interfaz | Reproductor |
 |---|---|---|
 | Linux | Qt 6 Quick/QML (`nativo/`) | Qt Multimedia con FFmpeg |
-| Windows | cliente nativo propio (WinUI 3 en C# o Rust; por decidir) | Media Foundation/MediaPlayerElement o el que se valide |
+| Windows | WinUI 3 en C# (`nativo-win/`, cliente propio de Windows) | Media Foundation/MediaPlayerElement |
 | Android y TV | Kotlin + Jetpack Compose | Media3/ExoPlayer |
 
 El progreso no vive en la interfaz: vive en el servidor Bun (`packages/server` y SQLite), que es la
@@ -201,6 +201,39 @@ Eliminado del árbol de la rama:
   local; FFmpeg 7.1 de Qt Multimedia abrió las variantes y segmentos y la ventana pintó vídeo.
   **Pendiente**: tres episodios distintos, seek sistemático, subtítulos, decodificación por
   hardware y medición de RAM/CPU.
+
+### Cliente WinUI 3 para Windows (en marcha)
+
+Decisión: Windows usa su propio cliente **WinUI 3 en C#/.NET 10** (`nativo-win/`), sin WebView,
+mientras Linux conserva Qt. Los dos hablan la misma API HTTP y comparten cookie, progreso, marcas
+y ajustes del servidor Bun.
+
+- [x] Proyecto WinUI 3 sin empaquetar (`nativo-win/RonaWin.csproj`) compilado con .NET 10 y
+  Windows App SDK 2.7.2.
+- [x] Arranque del servidor local con Job Object, `RONA_BOOT`, canje de cookie e instancia única.
+- [x] Cliente HTTP/SSE en C# y primera porción vertical: Inicio (con «Continuar viendo»),
+  Buscar (resultados agrupados por obra con sus fuentes), Ficha (cambio de proveedor, marcas y
+  episodios), Reproductor y Ajustes.
+- [x] Ajustes de proveedores en WinUI: interruptor Activo/Apagado por proveedor (`disabledProviders`)
+  y orden manual con Subir/Bajar cuando la prioridad automática está apagada (`providerPriority`).
+  Buscar limpia sus resultados si cambian los proveedores. El cuadro de búsqueda y el botón miden
+  lo mismo (48 px) con el texto centrado.
+- [x] La caché no tumba la respuesta si la base está en sólo lectura (`readThrough` sirve lo del
+  proveedor aunque falle el guardado) y `openDb` verifica al abrir que la conexión escribe y
+  reintenta; `ServerHost` reconoce el error de sólo lectura y reintenta el servidor.
+- [x] Reproductor con `AdaptiveMediaSource` verificado en este equipo con HLS de AnimeAV1 (fMP4)
+  y JKAnime (TS) mediante `?mf=1`: el proxy sirve extensiones y `Content-Type` que Media
+  Foundation acepta, sin reempaquetar fMP4 y limpiando el prefijo PNG/ID3 de los TS. Guarda el
+  avance cada 5 s y al salir; el `Dispose` del reproductor ya no ocurre dentro de
+  `OnNavigatedFrom` (el crash 0xC000027B al volver en caliente quedó reproducido y corregido).
+- [x] Icono oficial de RoNa (`.ico` + PNG) en ejecutable, barra de título y barra lateral; la
+  ventana lo fija también por Win32 (`WM_SETICON` y clase de ventana) para la barra de tareas.
+- [ ] Bandeja del sistema, descargas, subtítulos, pantalla completa propia y selector de servidor
+  remoto.
+- [ ] Pruebas automáticas del cliente, empaquetado autocontenido/MSIX, firma y publicación en
+  `release.yml`.
+- [ ] Verificación visual y de reproducción en un equipo limpio sin Smart App Control bloqueando
+  el binario recién compilado (en este equipo el `.exe` se bloqueó en algunos arranques).
 
 ### Fase 3. Android (sin WebView)
 
