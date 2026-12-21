@@ -54,6 +54,7 @@ import { registerFeedRoute, registerRecentRoute } from './routes/discovery'
 import { registerDownloadsRoute } from './routes/downloads'
 import { registerEpisodesRoute } from './routes/episodes'
 import { registerFavoritesRoutes } from './routes/favorites'
+import { registerListsRoutes } from './routes/lists'
 import { registerPlanToWatchRoutes } from './routes/plan-to-watch'
 import { registerPlayRoutes } from './routes/play'
 import { registerPresenceRoutes } from './routes/presence'
@@ -690,6 +691,9 @@ export function createApp(options: AppOptions): Hono {
     registerFavoritesRoutes(app, { container })
     registerWatchedTitlesRoutes(app, { container })
     registerPlanToWatchRoutes(app, { container })
+    // Las listas personalizadas: otro cuaderno del usuario, aparte de las tres
+    // marcas, con su propio nombre y sus obras.
+    registerListsRoutes(app, { container })
     // El Perfil y el Historial van con las rutas del usuario: son sus listas y su
     // visionado, leídos de la base. No piden nada a un proveedor.
     registerProfileRoutes(app, { container })

@@ -57,6 +57,11 @@ import { createEpisodePageRepository, type StoredEpisodePage } from './repositor
 import { createEpisodesRepository } from './repositories/episodes'
 import { createFavoritesRepository } from './repositories/favorites'
 import { createFeedRepository } from './repositories/feed'
+import {
+  createUserListsRepository,
+  type UserListDetails,
+  type UserListSummary,
+} from './repositories/lists'
 import { createPlanToWatchRepository, type PlanToWatchTitle } from './repositories/plan-to-watch'
 import { createRecentRepository } from './repositories/recent'
 import { createRelatedRepository, type RelatedScope } from './repositories/related'
@@ -331,6 +336,19 @@ export interface CatalogStore {
   setPlanToWatch(ref: ProviderRef, value: boolean): Promise<void>
   listPlanToWatch(): Promise<readonly PlanToWatchTitle[]>
   /**
+   * Las listas personalizadas del usuario.
+   *
+   * Son listas con nombre libre e independientes de las tres marcas anteriores.
+   * Las escrituras pasan por la cola, como el resto: el alta de una lista, su
+   * cambio de nombre y la pertenencia de una obra.
+   */
+  createUserList(name: string): Promise<UserListSummary>
+  renameUserList(id: number, name: string): Promise<UserListSummary | undefined>
+  deleteUserList(id: number): Promise<boolean>
+  listUserLists(ref?: ProviderRef): Promise<readonly UserListSummary[]>
+  getUserList(id: number): Promise<UserListDetails | undefined>
+  setUserListItem(listId: number, ref: ProviderRef, value: boolean): Promise<void>
+  /**
    * La cola de descargas.
    *
    * El alta es idempotente por episodio: pedir dos veces lo mismo devuelve la
@@ -415,6 +433,7 @@ export function createCatalogStore(
     readonly watched: ReturnType<typeof createWatchedEpisodesRepository>
     readonly watchedTitles: ReturnType<typeof createWatchedTitlesRepository>
     readonly planToWatch: ReturnType<typeof createPlanToWatchRepository>
+    readonly userLists: ReturnType<typeof createUserListsRepository>
     readonly downloads: ReturnType<typeof createDownloadRepository>
   }
 
@@ -441,6 +460,7 @@ export function createCatalogStore(
       watched: createWatchedEpisodesRepository(db),
       watchedTitles: createWatchedTitlesRepository(db),
       planToWatch: createPlanToWatchRepository(db),
+      userLists: createUserListsRepository(db),
       downloads: createDownloadRepository(db, ahora),
     })
 
@@ -601,6 +621,24 @@ export function createCatalogStore(
     },
     async listPlanToWatch() {
       return of().planToWatch.listPlanToWatch()
+    },
+    async createUserList(name) {
+      return queue.run(() => of().userLists.createUserList(name))
+    },
+    async renameUserList(id, name) {
+      return queue.run(() => of().userLists.renameUserList(id, name))
+    },
+    async deleteUserList(id) {
+      return queue.run(() => of().userLists.deleteUserList(id))
+    },
+    async listUserLists(ref) {
+      return of().userLists.listUserLists(ref)
+    },
+    async getUserList(id) {
+      return of().userLists.getUserList(id)
+    },
+    async setUserListItem(listId, ref, value) {
+      await queue.run(() => of().userLists.setUserListItem(listId, ref, value))
     },
     async createDownload(input) {
       return queue.run(() => of().downloads.create(input))

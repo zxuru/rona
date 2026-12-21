@@ -304,6 +304,66 @@ describe('redirecciones', () => {
     expect(fake.pedidas[1]).toBe('https://ejemplo.example/otra/ruta.mp4')
   })
 
+  test('una redirección a otro origen no se lleva las credenciales del proveedor', async () => {
+    const cabecerasVistas: Record<string, string>[] = []
+    const impl = async (url: string, init?: RequestInit): Promise<Response> => {
+      cabecerasVistas.push({ ...((init?.headers ?? {}) as Record<string, string>) })
+
+      if (url.startsWith('https://a.example/')) {
+        return new Response(null, {
+          status: 302,
+          headers: { location: 'https://b.example/video.ts' },
+        })
+      }
+
+      return new Response('ok', { status: 200 })
+    }
+
+    await fetchAllowed({
+      url: 'https://a.example/start',
+      headers: {
+        Cookie: 'proveedor=secreto',
+        Authorization: 'Bearer secreto',
+        'Proxy-Authorization': 'Basic secreto',
+        'X-Otra': 'se queda',
+      },
+      fetchImpl: impl as never,
+      resolver: async () => ['93.184.216.34'],
+    })
+
+    expect(cabecerasVistas[0]).toMatchObject({
+      Cookie: 'proveedor=secreto',
+      Authorization: 'Bearer secreto',
+      'Proxy-Authorization': 'Basic secreto',
+    })
+    expect(cabecerasVistas[1]).toEqual({ 'X-Otra': 'se queda' })
+  })
+
+  test('una redirección dentro del mismo origen conserva las credenciales', async () => {
+    const cabecerasVistas: Record<string, string>[] = []
+    const impl = async (url: string, init?: RequestInit): Promise<Response> => {
+      cabecerasVistas.push({ ...((init?.headers ?? {}) as Record<string, string>) })
+
+      if (url.endsWith('/a.mp4')) {
+        return new Response(null, { status: 302, headers: { location: '/otra/ruta.mp4' } })
+      }
+
+      return new Response('ok', { status: 200 })
+    }
+
+    await fetchAllowed({
+      url: 'https://a.example/a.mp4',
+      headers: { Cookie: 'proveedor=secreto', Authorization: 'Bearer secreto' },
+      fetchImpl: impl as never,
+      resolver: async () => ['93.184.216.34'],
+    })
+
+    expect(cabecerasVistas[1]).toEqual({
+      Cookie: 'proveedor=secreto',
+      Authorization: 'Bearer secreto',
+    })
+  })
+
   test('un 3xx sin `location` se devuelve tal cual', async () => {
     const respuesta = await fetchAllowed({
       url: 'https://ejemplo.example/a.mp4',

@@ -45,6 +45,8 @@ const TABLAS_POSTERIORES = [
   'adult_ref',
   'watched_title',
   'plan_to_watch',
+  'user_list',
+  'user_list_item',
   'download',
   'download_subtitle',
   'aniskip_cache',

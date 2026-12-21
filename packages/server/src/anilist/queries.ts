@@ -70,6 +70,82 @@ export function topQuery(adultAllowed: boolean): string {
 }
 
 /**
+ * El top 100 de AniList por puntuación, en una sola petición.
+ *
+ * `SCORE_DESC` es el ranking histórico de AniList -la nota media de la obra- y no
+ * la popularidad, que es otra fila. AniList no sirve más de 50 obras por página,
+ * así que las cien se piden con dos alias de la misma consulta: el presupuesto de
+ * peticiones se cuenta por petición, y dos páginas por separado gastarían dos.
+ *
+ * El filtro de adultos va pegado al último argumento de cada `media`, como en el
+ * resto de consultas que sí pueden llevarlo.
+ */
+export function top100Query(adultAllowed: boolean): string {
+  const filtro = filtroDeAdultos(adultAllowed)
+
+  return `
+  query {
+    p1: Page(page: 1, perPage: 50) {
+      media(type: ANIME, sort: SCORE_DESC${filtro}) {
+        ${MEDIA_FIELDS}
+      }
+    }
+    p2: Page(page: 2, perPage: 50) {
+      media(type: ANIME, sort: SCORE_DESC${filtro}) {
+        ${MEDIA_FIELDS}
+      }
+    }
+  }
+`
+}
+
+/**
+ * Lo que es tendencia en AniList ahora mismo.
+ *
+ * `TRENDING_DESC` mide lo que la comunidad está mirando en estas horas, no la
+ * popularidad histórica. Cambia rápido, pero su caché es de un día como el resto
+ * de filas de Inicio: una consulta diaria basta para el escaparate.
+ */
+export function trendingQuery(adultAllowed: boolean): string {
+  return `
+  query ($perPage: Int) {
+    Page(page: 1, perPage: $perPage) {
+      media(type: ANIME, sort: TRENDING_DESC${filtroDeAdultos(adultAllowed)}) {
+        ${MEDIA_FIELDS}
+      }
+    }
+  }
+`
+}
+
+/**
+ * Las películas del año que se piden, de la más popular a la menos.
+ *
+ * AniList no publica un contador de «vistas ahora»: la popularidad es el número de
+ * listas en las que aparece una obra. Para que la fila hable de lo actual y no de
+ * los clásicos de siempre, se acota al año en curso y a películas ya terminadas
+ * -`FINISHED` deja fuera las anunciadas para dentro de dos años que todavía no ha
+ * visto nadie- y se ordena por `POPULARITY_DESC`.
+ */
+export function moviesByYearQuery(adultAllowed: boolean): string {
+  return `
+  query ($anio: Int, $perPage: Int) {
+    Page(page: 1, perPage: $perPage) {
+      media(
+        type: ANIME
+        format_in: [MOVIE]
+        status: FINISHED
+        seasonYear: $anio
+        sort: POPULARITY_DESC${filtroDeAdultos(adultAllowed)}
+      ) {
+        ${MEDIA_FIELDS}
+      }
+    }
+  }
+`
+}
+
+/**
  * Lo que se emite entre dos fechas.
  *
  * **Esta no se puede filtrar**, y por eso está aquí y no en la familia de arriba:
@@ -257,3 +333,25 @@ export function crossQuery(adultAllowed: boolean, genero: string | undefined): s
   }
 `
 }
+
+/**
+ * Las miniaturas de episodio de una obra, por su id de AniList.
+ *
+ * Va en su propia consulta y no en `MEDIA_FIELDS` porque sólo la pide la ficha
+ * al abrirse: meter hasta cientos de episodios con su miniatura en cada lectura
+ * del top, la parrilla o las relaciones engordaría todas las respuestas para un
+ * dato que sólo se pinta en un sitio. `streamingEpisodes` es lo único que AniList
+ * publica por capítulo; no hay un campo de imagen por episodio en `Media`.
+ */
+export const STREAMING_EPISODES_QUERY = `
+  query ($id: Int) {
+    Media(id: $id, type: ANIME) {
+      id
+      streamingEpisodes {
+        title
+        thumbnail
+        site
+      }
+    }
+  }
+`

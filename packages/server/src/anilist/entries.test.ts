@@ -11,15 +11,19 @@ import { describe, expect, test } from 'bun:test'
 import {
   isAniListImageUrl,
   isoOf,
+  isStreamingThumbnailUrl,
   mediaAliasSchema,
   mediaOfAlias,
   mediaSchema,
+  numberOfStreamingEpisode,
   relationsSchema,
+  streamingEpisodesSchema,
   studioPageSchema,
   studiosOf,
   toAiringEntry,
   toEntry,
   toRelatedEntries,
+  toStreamingEpisodes,
 } from './entries'
 
 const CRUDA = {
@@ -117,6 +121,13 @@ describe('una obra de AniList', () => {
 
   test('una ficha que no es de anilist.co deja la obra fuera', () => {
     expect(normalizar({ siteUrl: 'https://ejemplo.invalid/anime/1' })).toBeUndefined()
+  })
+
+  test('un dominio que sólo termina en las letras de anilist.co tampoco pasa', () => {
+    expect(normalizar({ siteUrl: 'https://evilanilist.co/anime/1' })).toBeUndefined()
+    expect(normalizar({ siteUrl: 'https://noanilist.co/anime/1' })).toBeUndefined()
+    // Un subdominio de verdad sí es de AniList.
+    expect(normalizar({ siteUrl: 'https://www.anilist.co/anime/1' })).toBeDefined()
   })
 
   test('lo que no viene se omite en vez de inventarse', () => {
@@ -318,5 +329,80 @@ describe('las relaciones de una obra', () => {
     expect(toRelatedEntries(relationsSchema.parse({ Media: { relations: null } }))).toEqual([])
     expect(toRelatedEntries(relationsSchema.parse({ Media: {} }))).toEqual([])
     expect(toRelatedEntries(aristas({ relationType: 'SEQUEL' }))).toEqual([])
+  })
+})
+
+describe('las miniaturas de episodio de AniList', () => {
+  test('se ordenan por número, sin repetir, y descartan lo que no se puede situar', () => {
+    const crudo = streamingEpisodesSchema.parse({
+      Media: {
+        id: 154587,
+        streamingEpisodes: [
+          {
+            title: 'Episode 3 - Killing Magic',
+            thumbnail: 'https://img1.ak.crunchyroll.com/i/spire1-tmb/tercero_full.jpg',
+            site: 'Crunchyroll',
+          },
+          {
+            title: "Episode 1 - The Journey's End",
+            thumbnail: 'https://img1.ak.crunchyroll.com/i/spire1-tmb/primero_full.jpg',
+            site: 'Crunchyroll',
+          },
+          {
+            title: 'Episode 1 - Repetido',
+            thumbnail: 'https://img1.ak.crunchyroll.com/i/spire1-tmb/repetido_full.jpg',
+            site: 'Crunchyroll',
+          },
+          {
+            title: 'Trailer',
+            thumbnail: 'https://img1.ak.crunchyroll.com/i/spire1-tmb/trailer_full.jpg',
+            site: 'Crunchyroll',
+          },
+          {
+            title: 'Episode 4 - Hostil',
+            thumbnail: 'https://cdn.ejemplo.invalido/cuatro_full.jpg',
+            site: 'Crunchyroll',
+          },
+          { title: 'Episode 2 - Sin imagen', thumbnail: null, site: 'Crunchyroll' },
+        ],
+      },
+    })
+
+    expect(toStreamingEpisodes(crudo)).toEqual([
+      {
+        number: 1,
+        thumbnailUrl: 'https://img1.ak.crunchyroll.com/i/spire1-tmb/primero_full.jpg',
+      },
+      {
+        number: 3,
+        thumbnailUrl: 'https://img1.ak.crunchyroll.com/i/spire1-tmb/tercero_full.jpg',
+      },
+    ])
+  })
+
+  test('sin streamingEpisodes la lista es vacía', () => {
+    const crudo = streamingEpisodesSchema.parse({ Media: { id: 16417, streamingEpisodes: null } })
+    expect(toStreamingEpisodes(crudo)).toEqual([])
+  })
+
+  test('el número es el primer entero del título', () => {
+    expect(numberOfStreamingEpisode('Episode 17 - We Can All Stay There Together!')).toBe(17)
+    expect(numberOfStreamingEpisode('Episode 130 - Scent of Danger!')).toBe(130)
+    expect(numberOfStreamingEpisode('Your Name.')).toBeUndefined()
+    expect(numberOfStreamingEpisode('Episode 0 - Especial')).toBeUndefined()
+  })
+
+  test('sólo se aceptan miniaturas https de AniList o de la CDN de Crunchyroll', () => {
+    expect(isStreamingThumbnailUrl('https://img1.ak.crunchyroll.com/i/spire1-tmb/a_full.jpg')).toBe(
+      true,
+    )
+    expect(isStreamingThumbnailUrl('https://img2.ak.crunchyroll.com/i/spire1-tmb/a_full.jpg')).toBe(
+      true,
+    )
+    expect(isStreamingThumbnailUrl('http://img1.ak.crunchyroll.com/i/a_full.jpg')).toBe(false)
+    expect(isStreamingThumbnailUrl('https://img1.ak.crunchyroll.com.evil.example/a_full.jpg')).toBe(
+      false,
+    )
+    expect(isStreamingThumbnailUrl('https://cdn.ejemplo.invalido/a_full.jpg')).toBe(false)
   })
 })

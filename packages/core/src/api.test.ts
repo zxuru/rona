@@ -7,6 +7,7 @@ import {
   planToWatchRequestSchema,
   planToWatchResponseSchema,
   profileExportSchema,
+  profileExportV1Schema,
   profileImportResponseSchema,
   profileResponseSchema,
   providerDraftSchema,
@@ -19,6 +20,9 @@ import {
   relatedResponseSchema,
   searchEventSchema,
   streamResolveResponseSchema,
+  userListAddItemRequestSchema,
+  userListRequestSchema,
+  userListSummarySchema,
   watchedResponseSchema,
   watchHistoryResponseSchema,
 } from './api'
@@ -551,25 +555,59 @@ describe('watchHistoryResponseSchema', () => {
 describe('profileExportSchema', () => {
   const entrada = { providerId: 'fuente-ejemplo', ref: 'titulo-1', title: 'Un título' }
   const perfil = {
-    version: 1,
+    version: 2,
     favorites: [entrada],
     watched: [entrada],
     planToWatch: [entrada],
+    lists: [{ name: 'Con amigos', items: [entrada] }],
   }
 
-  test('acepta un archivo de la versión 1 con las tres listas', () => {
+  test('acepta un archivo de la versión 2 con las marcas y las listas', () => {
     expect(profileExportSchema.safeParse(perfil).success).toBe(true)
   })
 
-  test('rechaza una versión que no es la 1: el importador no adivina el formato', () => {
-    expect(profileExportSchema.safeParse({ ...perfil, version: 2 }).success).toBe(false)
-    expect(profileExportSchema.safeParse({ ...perfil, version: '1' }).success).toBe(false)
+  test('rechaza una versión que no es la 2: el importador no adivina el formato', () => {
+    expect(profileExportSchema.safeParse({ ...perfil, version: 1 }).success).toBe(false)
+    expect(profileExportSchema.safeParse({ ...perfil, version: 3 }).success).toBe(false)
+    expect(profileExportSchema.safeParse({ ...perfil, version: '2' }).success).toBe(false)
   })
 
-  test('exige las tres listas, aunque estén vacías', () => {
-    expect(profileExportSchema.safeParse({ version: 1, favorites: [], watched: [] }).success).toBe(
-      false,
-    )
+  test('exige las cuatro colecciones, aunque estén vacías', () => {
+    expect(
+      profileExportSchema.safeParse({ version: 2, favorites: [], watched: [], planToWatch: [] })
+        .success,
+    ).toBe(false)
+    expect(
+      profileExportSchema.safeParse({
+        version: 2,
+        favorites: [],
+        watched: [],
+        planToWatch: [],
+        lists: [],
+      }).success,
+    ).toBe(true)
+  })
+
+  test('la versión 1 se sigue leyendo sin listas, y no admite listas dentro', () => {
+    const v1 = { version: 1, favorites: [entrada], watched: [], planToWatch: [] }
+    expect(profileExportV1Schema.safeParse(v1).success).toBe(true)
+    expect(profileExportV1Schema.safeParse({ ...v1, lists: [] }).success).toBe(false)
+    expect(profileExportSchema.safeParse(v1).success).toBe(false)
+  })
+
+  test('una lista exige nombre y obras, y las obras son marcas normales', () => {
+    expect(
+      profileExportSchema.safeParse({ ...perfil, lists: [{ name: '   ', items: [] }] }).success,
+    ).toBe(false)
+    expect(
+      profileExportSchema.safeParse({ ...perfil, lists: [{ name: 'Sin obras' }] }).success,
+    ).toBe(false)
+    expect(
+      profileExportSchema.safeParse({
+        ...perfil,
+        lists: [{ name: 'Con portada', items: [{ ...entrada, portada: 'x' }] }],
+      }).success,
+    ).toBe(false)
   })
 
   test('una entrada exige proveedor, referencia y título', () => {
@@ -595,12 +633,14 @@ describe('profileExportSchema', () => {
 })
 
 describe('profileImportResponseSchema', () => {
-  test('cuenta las tres listas y los omitidos', () => {
+  test('cuenta las marcas, las listas y los omitidos', () => {
     expect(
       profileImportResponseSchema.safeParse({
         favorites: 3,
         watched: 1,
         planToWatch: 0,
+        lists: 2,
+        listItems: 4,
         skipped: 2,
       }).success,
     ).toBe(true)
@@ -612,9 +652,43 @@ describe('profileImportResponseSchema', () => {
         favorites: -1,
         watched: 0,
         planToWatch: 0,
+        lists: 0,
+        listItems: 0,
         skipped: 0,
       }).success,
     ).toBe(false)
+  })
+})
+
+describe('las listas personalizadas', () => {
+  const resumen = {
+    id: 1,
+    name: 'Con amigos',
+    itemCount: 2,
+    updatedAt: '2026-12-21T10:00:00.000Z',
+  }
+
+  test('el resumen acepta contains y lo rechaza como texto', () => {
+    expect(userListSummarySchema.safeParse(resumen).success).toBe(true)
+    expect(userListSummarySchema.safeParse({ ...resumen, contains: true }).success).toBe(true)
+    expect(userListSummarySchema.safeParse({ ...resumen, contains: 'sí' }).success).toBe(false)
+  })
+
+  test('el nombre se recorta y no puede quedar vacío ni pasar de 60', () => {
+    expect(userListRequestSchema.parse({ name: '  Con amigos  ' })).toEqual({ name: 'Con amigos' })
+    expect(userListRequestSchema.safeParse({ name: '   ' }).success).toBe(false)
+    expect(userListRequestSchema.safeParse({ name: 'x'.repeat(61) }).success).toBe(false)
+    expect(userListRequestSchema.safeParse({ name: 'x'.repeat(60) }).success).toBe(true)
+    expect(userListRequestSchema.safeParse({ name: 'Con amigos', id: 3 }).success).toBe(false)
+  })
+
+  test('la pertenencia lleva la referencia y nada más', () => {
+    expect(
+      userListAddItemRequestSchema.safeParse({
+        ref: { providerId: 'fuente-ejemplo', value: 'titulo-1' },
+      }).success,
+    ).toBe(true)
+    expect(userListAddItemRequestSchema.safeParse({ animeRef: {} }).success).toBe(false)
   })
 })
 

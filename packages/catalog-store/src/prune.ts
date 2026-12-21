@@ -70,6 +70,7 @@ function doomedAnime(db: SqlDatabase, cutoff: number): readonly number[] {
           AND NOT EXISTS (SELECT 1 FROM favorite f WHERE f.anime_id = a.id)
           AND NOT EXISTS (SELECT 1 FROM watched_title w WHERE w.anime_id = a.id)
           AND NOT EXISTS (SELECT 1 FROM plan_to_watch p WHERE p.anime_id = a.id)
+          AND NOT EXISTS (SELECT 1 FROM user_list_item ul WHERE ul.anime_id = a.id)
           AND NOT EXISTS (
             SELECT 1 FROM watch_event w WHERE w.anime_id = a.id AND w.started_at > ?
           )`,

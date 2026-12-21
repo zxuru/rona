@@ -110,7 +110,7 @@ public sealed class FeedItem : AnimeSummary
     public bool? InPlanToWatch { get; set; }
 }
 
-public sealed class ContinueItem
+public class ContinueItem
 {
     public ProviderRef AnimeRef { get; set; } = new();
     public string Title { get; set; } = "";
@@ -164,6 +164,244 @@ public sealed class ContinueItem
     public double ProgresoEscala => Math.Clamp(Ratio > 0 ? Ratio : (DurationS > 0 ? PositionS / DurationS : 0), 0, 1);
 }
 
+/// <summary>Una fila del historial: un episodio reproducido, con su fecha y si se terminó.</summary>
+public sealed class HistoryItem : ContinueItem
+{
+    /// <summary>Identificador de la reproducción más reciente de ese episodio.</summary>
+    public long Id { get; set; }
+    public bool Finished { get; set; }
+
+    [JsonIgnore]
+    public string EstadoTexto => Finished ? "Visto" : RestanteTexto;
+
+    /// <summary>Fecha local legible: «Hoy, 14:32», «Ayer, 09:10» o «21 dic 2026».</summary>
+    [JsonIgnore]
+    public string FechaTexto
+    {
+        get
+        {
+            if (!DateTimeOffset.TryParse(WatchedAt, System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.AssumeUniversal, out var fecha))
+                return "";
+            var local = fecha.ToLocalTime();
+            var hoy = DateTime.Today;
+            var dia = local.Date;
+            var cultura = System.Globalization.CultureInfo.GetCultureInfo("es-ES");
+            string cuando;
+            if (dia == hoy) cuando = "Hoy";
+            else if (dia == hoy.AddDays(-1)) cuando = "Ayer";
+            else cuando = dia.Year == hoy.Year ? local.ToString("d MMM", cultura) : local.ToString("d MMM yyyy", cultura);
+            return $"{cuando}, {local:HH:mm}";
+        }
+    }
+
+    [JsonIgnore]
+    public string EstadoYFechaTexto
+    {
+        get
+        {
+            var fecha = FechaTexto;
+            return fecha.Length == 0 ? EstadoTexto : $"{EstadoTexto}  ·  {fecha}";
+        }
+    }
+
+    /// <summary>En el historial un episodio terminado se pinta al completo.</summary>
+    [JsonIgnore]
+    public double ProgresoHistorial => Finished ? 1 : ProgresoEscala;
+}
+
+/// <summary>Una página del historial de reproducciones (GET /api/watch/history).</summary>
+public sealed class WatchHistoryResponse
+{
+    public List<HistoryItem> Items { get; set; } = [];
+    public int Page { get; set; } = 1;
+    public bool HasMore { get; set; }
+}
+
+/// <summary>El perfil del servidor: favoritos, quiero ver, vistos y las últimas reproducciones.</summary>
+public sealed class ProfileDto
+{
+    public List<AnimeSummary> Favorites { get; set; } = [];
+    public List<AnimeSummary> Watched { get; set; } = [];
+    public List<AnimeSummary> PlanToWatch { get; set; } = [];
+    public WatchHistoryResponse History { get; set; } = new();
+}
+
+// --- Descargas ---
+
+/// <summary>Una pista de subtítulos guardada junto a una descarga.</summary>
+public sealed class DownloadSubtitle
+{
+    public int Indice { get; set; }
+    public string Lang { get; set; } = "";
+    public string Label { get; set; } = "";
+    public string Format { get; set; } = "";
+    /// <summary>Ruta interna de la pista, p. ej. /api/downloads/12/subtitles/0.</summary>
+    public string Url { get; set; } = "";
+    public bool Default { get; set; }
+}
+
+/// <summary>
+/// Una descarga de la cola (GET /api/downloads). Se actualiza en su sitio en cada
+/// sondeo para que la lista no parpadee mientras avanza.
+/// </summary>
+public sealed class DownloadItem : INotifyPropertyChanged
+{
+    public long Id { get; set; }
+    public string ProviderId { get; set; } = "";
+    public ProviderRef AnimeRef { get; set; } = new();
+    public ProviderRef EpisodeRef { get; set; } = new();
+    public string Title { get; set; } = "";
+    public string EpisodeLabel { get; set; } = "";
+    public string Mode { get; set; } = "sub";
+    /// <summary>file (MP4), hls o segments (playlist local por convertir).</summary>
+    public string Kind { get; set; } = "file";
+    public string Status { get; set; } = "queued";
+    public long Bytes { get; set; }
+    public long? TotalBytes { get; set; }
+    public string? Error { get; set; }
+    public List<DownloadSubtitle>? Subtitles { get; set; }
+    public string CreatedAt { get; set; } = "";
+    public string UpdatedAt { get; set; } = "";
+
+    [JsonIgnore]
+    public string EstadoTexto => Status switch
+    {
+        "queued" => "En cola",
+        "downloading" => "Descargando",
+        "paused" => "En pausa",
+        "complete" => "Completada",
+        "failed" => "Con error",
+        "cancelled" => "Cancelada",
+        _ => Status,
+    };
+
+    [JsonIgnore]
+    public string ModoTexto => Mode switch { "dub" => "Doblaje", "raw" => "Original", _ => "Subtítulos" };
+
+    /// <summary>En cola o bajando: se puede pausar.</summary>
+    [JsonIgnore]
+    public bool EsActiva => Status is "queued" or "downloading";
+
+    /// <summary>En pausa, con error o cancelada: se puede reanudar.</summary>
+    [JsonIgnore]
+    public bool EsReanudable => Status is "paused" or "failed" or "cancelled";
+
+    [JsonIgnore]
+    public bool EstaCompleta => Status == "complete";
+
+    [JsonIgnore]
+    public bool TieneProgreso => TotalBytes is > 0 && !EstaCompleta;
+
+    [JsonIgnore]
+    public double Porcentaje => TotalBytes is > 0 ? Math.Clamp((double)Bytes / TotalBytes.Value, 0, 1) : 0;
+
+    [JsonIgnore]
+    public string ProgresoTexto
+    {
+        get
+        {
+            var hecho = FormatoBytes(Bytes);
+            if (TotalBytes is > 0) return $"{hecho} de {FormatoBytes(TotalBytes.Value)}  ·  {Porcentaje * 100:0} %";
+            return hecho;
+        }
+    }
+
+    [JsonIgnore]
+    public bool TieneError => !string.IsNullOrWhiteSpace(Error);
+
+    /// <summary>Una descarga en segmentos se puede pasar a MP4 sin volver a bajarla.</summary>
+    [JsonIgnore]
+    public bool EsConvertible => EstaCompleta && Kind is not "file";
+
+    [JsonIgnore]
+    public string EtiquetaBoton => Id > 0 ? $"Descargar {Title} {EpisodeLabel}".Trim() : "Descargar";
+
+    /// <summary>Tamaño legible en unidades binarias y formato español: «1,4 GB».</summary>
+    public static string FormatoBytes(long bytes)
+    {
+        if (bytes < 0) bytes = 0;
+        string[] unidades = ["B", "KB", "MB", "GB", "TB"];
+        double valor = bytes;
+        var indice = 0;
+        while (valor >= 1024 && indice < unidades.Length - 1)
+        {
+            valor /= 1024;
+            indice++;
+        }
+        var formato = indice == 0 ? "0" : valor >= 100 ? "0" : valor >= 10 ? "0.#" : "0.#";
+        return $"{valor.ToString(formato, System.Globalization.CultureInfo.GetCultureInfo("es-ES"))} {unidades[indice]}";
+    }
+
+    /// <summary>Copia los campos de otra instantánea y avisa a la interfaz de una vez.</summary>
+    public void CopiarDesde(DownloadItem otro)
+    {
+        ProviderId = otro.ProviderId;
+        AnimeRef = otro.AnimeRef;
+        EpisodeRef = otro.EpisodeRef;
+        Title = otro.Title;
+        EpisodeLabel = otro.EpisodeLabel;
+        Mode = otro.Mode;
+        Kind = otro.Kind;
+        Status = otro.Status;
+        Bytes = otro.Bytes;
+        TotalBytes = otro.TotalBytes;
+        Error = otro.Error;
+        Subtitles = otro.Subtitles;
+        CreatedAt = otro.CreatedAt;
+        UpdatedAt = otro.UpdatedAt;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+}
+
+public sealed class DownloadsListResponse
+{
+    public List<DownloadItem> Items { get; set; } = [];
+}
+
+/// <summary>Espacio de la unidad donde caen las descargas (GET /api/downloads/space).</summary>
+public sealed class DownloadsSpace
+{
+    public string Path { get; set; } = "";
+    public long FreeBytes { get; set; }
+    public long TotalBytes { get; set; }
+    public long DownloadsBytes { get; set; }
+}
+
+public sealed class DownloadDirEntry
+{
+    public string Name { get; set; } = "";
+    public string Path { get; set; } = "";
+}
+
+/// <summary>Carpetas de una ruta para el selector de destino (GET /api/downloads/dirs).</summary>
+public sealed class DownloadsDirs
+{
+    public string Path { get; set; } = "";
+    public string? Parent { get; set; }
+    public List<DownloadDirEntry> Dirs { get; set; } = [];
+    public List<string> Volumes { get; set; } = [];
+}
+
+public sealed class DownloadStartResult
+{
+    public long Id { get; set; }
+}
+
+public sealed class DownloadSeriesResult
+{
+    public int Episodes { get; set; }
+    public int Pending { get; set; }
+    public int Complete { get; set; }
+}
+
+public sealed class DownloadCleanupResult
+{
+    public int Removed { get; set; }
+}
+
 public sealed class AnimeDetail : AnimeSummary
 {
     public string? Synopsis { get; set; }
@@ -202,6 +440,45 @@ public sealed class AnimeDetail : AnimeSummary
             return string.Join("  ·  ", partes);
         }
     }
+}
+
+/// <summary>Datos de AniList para una obra (sinopsis, géneros y las imágenes apaisadas de la ficha).</summary>
+public sealed class Enrichment
+{
+    public int AnilistId { get; set; }
+    public string? Cover { get; set; }
+    /// <summary>Ruta local del banner de AniList, p. ej. /api/anilist/image/banner/123. Puede faltar.</summary>
+    public string? Banner { get; set; }
+    public string? Synopsis { get; set; }
+    public List<string> Genres { get; set; } = [];
+    public double? Score { get; set; }
+    public string? Status { get; set; }
+    public int? Year { get; set; }
+    public string? Format { get; set; }
+    public int? Episodes { get; set; }
+    public int? DurationMin { get; set; }
+    public List<string> Studios { get; set; } = [];
+    public bool Adult { get; set; }
+    public string? SiteUrl { get; set; }
+}
+
+public sealed class EnrichmentResponse
+{
+    public Enrichment? Enrichment { get; set; }
+}
+
+/// <summary>Miniatura de un episodio publicada por AniList (streamingEpisodes).</summary>
+public sealed class EpisodeImage
+{
+    /// <summary>Número de episodio dentro de la obra.</summary>
+    public int Number { get; set; }
+    /// <summary>Ruta local que sirve la miniatura, p. ej. /api/anilist/image/episode/154587/1.</summary>
+    public string Image { get; set; } = "";
+}
+
+public sealed class EpisodeImagesResponse
+{
+    public List<EpisodeImage> Items { get; set; } = [];
 }
 
 public sealed class Episode

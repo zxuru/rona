@@ -24,8 +24,11 @@
 
 
   <ItemGroup>
-    <Content Include="Assets\AppIcon.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <Content Include="Assets\AppIcon.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- El icono se copia SIEMPRE: con PreserveNewest, un bin antiguo con fecha
+         más reciente que el fuente se quedaba con el icono genérico y la ventana
+         lo cargaba de ahí. -->
+    <Content Include="Assets\AppIcon.ico" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
+    <Content Include="Assets\AppIcon.png" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
     <Manifest Include="$(ApplicationManifest)" />
   </ItemGroup>
 
@@ -46,4 +49,21 @@
     <PublishReadyToRun Condition="'$(Configuration)' != 'Debug'">True</PublishReadyToRun>
     <PublishTrimmed>False</PublishTrimmed>
   </PropertyGroup>
+
+  <!-- La ventana carga Assets\AppIcon.ico de la carpeta de salida. Si esa copia
+       no es idéntica al icono oficial, la compilación falla aquí y no se cuela
+       un icono genérico en la app. -->
+  <Target Name="VerificarIconoDeLaApp" AfterTargets="Build" Condition="Exists('Assets\AppIcon.ico')">
+    <GetFileHash Files="Assets\AppIcon.ico" Algorithm="SHA256">
+      <Output TaskParameter="Hash" ItemName="_IconoFuente" />
+    </GetFileHash>
+    <GetFileHash Files="$(OutDir)Assets\AppIcon.ico" Algorithm="SHA256">
+      <Output TaskParameter="Hash" ItemName="_IconoSalida" />
+    </GetFileHash>
+    <PropertyGroup>
+      <_HashIconoFuente>@(_IconoFuente)</_HashIconoFuente>
+      <_HashIconoSalida>@(_IconoSalida)</_HashIconoSalida>
+    </PropertyGroup>
+    <Error Condition="'$(_HashIconoFuente)' == '' Or '$(_HashIconoFuente)' != '$(_HashIconoSalida)'" Text="El icono de la app en $(OutDir)Assets\AppIcon.ico no coincide con Assets\AppIcon.ico. Recompila o borra bin y obj." />
+  </Target>
 </Project>

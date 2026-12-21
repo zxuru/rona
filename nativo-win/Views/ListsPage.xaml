@@ -1,0 +1,196 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="RonaWin.Views.ListsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Background="Transparent">
+    <Grid Padding="40,26,40,24" RowSpacing="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Cabecera -->
+        <Grid ColumnSpacing="16">
+            <StackPanel Spacing="8" MaxWidth="720" HorizontalAlignment="Left">
+                <TextBlock Text="Mis listas" Style="{StaticResource RonaTituloPagina}" />
+                <TextBlock
+                    Text="Organiza tus animes como quieras: crea una lista, ponle el nombre que prefieras y añade títulos desde sus fichas."
+                    Style="{StaticResource RonaSubtitulo}" />
+            </StackPanel>
+            <Button
+                x:Name="BotonNueva"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Center"
+                Style="{StaticResource RonaBotonPrimario}"
+                Padding="16,10,16,10"
+                Click="NuevaLista_Click"
+                AutomationProperties.Name="Nueva lista">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <FontIcon Glyph="&#xE710;" FontSize="13" />
+                    <TextBlock Text="Nueva lista" />
+                </StackPanel>
+            </Button>
+        </Grid>
+
+        <!-- Estado -->
+        <StackPanel Grid.Row="1" Spacing="10">
+            <Grid>
+                <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                    <TextBlock
+                        x:Name="ResumenTexto"
+                        Text="Cargando tus listas…"
+                        FontSize="14"
+                        FontWeight="SemiBold"
+                        Foreground="{StaticResource RonaTextoBrush}" />
+                    <StackPanel x:Name="CargandoPanel" Orientation="Horizontal" Spacing="8" Visibility="Collapsed" VerticalAlignment="Center">
+                        <ProgressRing Width="15" Height="15" IsActive="True" Foreground="{StaticResource RonaAcentoBrush}" />
+                        <TextBlock Text="Preguntando a RoNa…" FontSize="12" Foreground="{StaticResource RonaTextoMutedBrush}" />
+                    </StackPanel>
+                </StackPanel>
+                <Button
+                    x:Name="BotonActualizar"
+                    HorizontalAlignment="Right"
+                    Style="{StaticResource RonaBotonSecundario}"
+                    Padding="12,7,12,7"
+                    FontSize="13"
+                    Click="Actualizar_Click"
+                    AutomationProperties.Name="Actualizar listas"
+                    ToolTipService.ToolTip="Volver a cargar tus listas">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <FontIcon Glyph="&#xE72C;" FontSize="13" />
+                        <TextBlock Text="Actualizar" />
+                    </StackPanel>
+                </Button>
+            </Grid>
+            <InfoBar x:Name="Aviso" IsOpen="False" Severity="Informational" IsClosable="True" />
+        </StackPanel>
+
+        <!-- Listas -->
+        <Grid Grid.Row="2">
+            <ScrollViewer
+                x:Name="ListaScroll"
+                VerticalScrollBarVisibility="Auto"
+                HorizontalScrollBarVisibility="Disabled"
+                Visibility="Collapsed">
+                <ItemsControl x:Name="ListasControl" Padding="0,4,0,24">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border
+                                Margin="0,0,0,10"
+                                Padding="16,13"
+                                CornerRadius="14"
+                                Background="{StaticResource RonaSuperficieBrush}"
+                                BorderBrush="{StaticResource RonaBordeBrush}"
+                                BorderThickness="1">
+                                <Grid ColumnSpacing="14">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border
+                                        Grid.Column="0"
+                                        Width="42"
+                                        Height="42"
+                                        CornerRadius="12"
+                                        Background="#201827"
+                                        VerticalAlignment="Center">
+                                        <FontIcon Glyph="&#xE8FD;" FontSize="18" Foreground="{StaticResource RonaAcentoClaroBrush}" />
+                                    </Border>
+                                    <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                                        <TextBlock
+                                            Text="{Binding Name}"
+                                            FontSize="16"
+                                            FontWeight="SemiBold"
+                                            Foreground="{StaticResource RonaTextoBrush}"
+                                            TextTrimming="CharacterEllipsis"
+                                            MaxLines="1" />
+                                        <TextBlock
+                                            Text="{Binding Resumen}"
+                                            FontSize="12"
+                                            Foreground="{StaticResource RonaTextoMutedBrush}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                        <Button
+                                            Style="{StaticResource RonaBotonPrimario}"
+                                            Padding="12,7,12,7"
+                                            FontSize="13"
+                                            Click="AbrirLista_Click"
+                                            AutomationProperties.Name="Abrir lista">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <FontIcon Glyph="&#xE8A7;" FontSize="12" />
+                                                <TextBlock Text="Abrir" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button
+                                            Style="{StaticResource RonaBotonSecundario}"
+                                            Padding="10,7,10,7"
+                                            FontSize="12"
+                                            Click="Renombrar_Click"
+                                            AutomationProperties.Name="Renombrar lista"
+                                            ToolTipService.ToolTip="Cambiar el nombre de la lista">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <FontIcon Glyph="&#xE8AC;" FontSize="12" />
+                                                <TextBlock Text="Renombrar" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button
+                                            Style="{StaticResource RonaBotonIcono}"
+                                            Width="34"
+                                            Height="34"
+                                            Padding="0"
+                                            Click="Eliminar_Click"
+                                            AutomationProperties.Name="Eliminar lista"
+                                            ToolTipService.ToolTip="Eliminar la lista">
+                                            <FontIcon Glyph="&#xE74D;" FontSize="14" />
+                                        </Button>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+
+            <!-- Vacío -->
+            <StackPanel
+                x:Name="VacioPanel"
+                Visibility="Collapsed"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                MaxWidth="560"
+                Spacing="14"
+                Margin="0,0,0,60">
+                <Border
+                    Width="76"
+                    Height="76"
+                    CornerRadius="22"
+                    Background="#1B1424"
+                    HorizontalAlignment="Center">
+                    <FontIcon Glyph="&#xE8FD;" FontSize="30" Foreground="{StaticResource RonaAcentoClaroBrush}" />
+                </Border>
+                <TextBlock
+                    Text="Aún no tienes listas"
+                    FontFamily="Segoe UI Variable Display, Segoe UI"
+                    FontSize="24"
+                    FontWeight="Bold"
+                    Foreground="{StaticResource RonaTextoBrush}"
+                    HorizontalAlignment="Center"
+                    TextAlignment="Center" />
+                <TextBlock
+                    Text="Crea listas con el nombre que quieras («Para el finde», «Shonen favorito», «Con amigos»…) y ve añadiendo títulos desde sus fichas con «Añadir a lista»."
+                    Foreground="{StaticResource RonaTextoDimBrush}"
+                    TextWrapping="Wrap"
+                    TextAlignment="Center"
+                    LineHeight="21" />
+                <Button
+                    Content="Crear mi primera lista"
+                    Style="{StaticResource RonaBotonPrimario}"
+                    HorizontalAlignment="Center"
+                    Click="NuevaLista_Click" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Page>

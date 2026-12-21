@@ -893,6 +893,47 @@ describe('la reescritura de la playlist', () => {
     )
   })
 
+  test('un inicializador fMP4 enorme se corta en el tope y el segmento sale tal cual', async () => {
+    const { segmento, playlist } = fmp4DePrueba()
+    let tirones = 0
+
+    await conApp(
+      async ({ pedir }) => {
+        const ticket = await ticketDePlaylist(pedir)
+        const lista = await pedir(`${ticket}?nativo=1`, { headers: GOOD })
+        expect((await lista.text()).length).toBeGreaterThan(0)
+
+        const respuesta = await pedir(`${ticket}/seg/0.ts?nativo=1`, { headers: GOOD })
+        expect(respuesta.status).toBe(200)
+        // Sin escalas válidas no se reempaqueta: se reenvía el segmento original.
+        expect(new Uint8Array(await respuesta.arrayBuffer())).toEqual(segmento)
+        // 2 MiB en trozos de 64 KiB son 32; el init sin fin se corta ahí.
+        expect(tirones).toBeGreaterThanOrEqual(33)
+        expect(tirones).toBeLessThan(64)
+      },
+      {
+        respuestas: {
+          '/master.m3u8': () =>
+            new Response(playlist, {
+              headers: { 'content-type': 'application/vnd.apple.mpegurl' },
+            }),
+          '/init.mp4': () =>
+            new Response(
+              new ReadableStream<Uint8Array>({
+                pull(controlador) {
+                  tirones += 1
+                  controlador.enqueue(new Uint8Array(64 * 1024))
+                },
+              }),
+              { headers: { 'content-type': 'video/mp4' } },
+            ),
+          '/seg-0.mp4': () => new Response(segmento, { headers: { 'content-type': 'video/mp4' } }),
+          '/seg-1.mp4': () => new Response(segmento, { headers: { 'content-type': 'video/mp4' } }),
+        },
+      },
+    )
+  })
+
   test('con mf=1 los fMP4 salen como .mp4, con Content-Type de vídeo y sin reempaquetar', async () => {
     const { init, segmento, playlist } = fmp4DePrueba()
 
@@ -967,6 +1008,126 @@ describe('la reescritura de la playlist', () => {
             }),
           '/seg-0.ts': () => new Response(conBasura, { headers: { 'content-type': 'image/png' } }),
         },
+      },
+    )
+  })
+
+  test('con mf=1 un segmento que solo es un PNG de relleno responde 404, no se reenvía como vídeo', async () => {
+    // JKAnime intercala algunos segmentos que son solo un PNG de 1×1 sin nada
+    // de MPEG-TS. Si se reenvían como video/mp2t, Media Foundation se queda
+    // clavado en el último fotograma; el proxy los marca como no disponibles.
+    const PLAYLIST_TS = ['#EXTM3U', '#EXTINF:10.0,', 'seg-0.ts', '#EXT-X-ENDLIST', ''].join('\n')
+    const relleno = new Uint8Array(70)
+    relleno.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0)
+    relleno.set([0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82], 62)
+
+    await conApp(
+      async ({ pedir }) => {
+        const ticket = await ticketDePlaylist(pedir)
+        const lista = await pedir(`${ticket}?mf=1`, { headers: GOOD })
+        expect(await lista.text()).toContain(`${ticket}/seg/0.ts?mf=1`)
+
+        const segmento = await pedir(`${ticket}/seg/0.ts?mf=1`, { headers: GOOD })
+        expect(segmento.status).toBe(404)
+        expect(segmento.headers.get('x-rona-segmento-vacio')).toBe('1')
+        expect((await segmento.arrayBuffer()).byteLength).toBe(0)
+      },
+      {
+        cuerpo: PLAYLIST_TS,
+        respuestas: {
+          '/master.m3u8': () =>
+            new Response(PLAYLIST_TS, {
+              headers: { 'content-type': 'application/vnd.apple.mpegurl' },
+            }),
+          '/seg-0.ts': () => new Response(relleno, { headers: { 'content-type': 'image/png' } }),
+        },
+      },
+    )
+  })
+
+  test('con mf=1 la playlist omite los PNG de relleno y marca discontinuidad donde había hueco', async () => {
+    // Un episodio real de JKAnime intercala hasta 29 segmentos que son sólo un
+    // PNG de relleno. Quitarlos de la lista evita que Media Foundation se
+    // bloquee en cada uno; la discontinuidad avisa del salto de tiempos.
+    const PLAYLIST_TS = [
+      '#EXTM3U',
+      '#EXT-X-TARGETDURATION:10',
+      '#EXT-X-PLAYLIST-TYPE:VOD',
+      '#EXTINF:10.0,',
+      'seg-0.ts',
+      '#EXTINF:10.0,',
+      'seg-1.ts',
+      '#EXTINF:10.0,',
+      'seg-2.ts',
+      '#EXTINF:10.0,',
+      'seg-3.ts',
+      '#EXTINF:10.0,',
+      'seg-4.ts',
+      '#EXTINF:10.0,',
+      'seg-5.ts',
+      '#EXT-X-ENDLIST',
+      '',
+    ].join('\n')
+    const relleno = new Uint8Array(70)
+    relleno.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0)
+    relleno.set([0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82], 62)
+    const ts = (paquetes: number) => {
+      const bytes = new Uint8Array(188 * paquetes).fill(0x11)
+      for (let i = 0; i < paquetes; i += 1) bytes[i * 188] = 0x47
+      return bytes
+    }
+    const validos = [ts(4), ts(5), ts(6)]
+    const rutas = ['/seg-0.ts', '/seg-2.ts', '/seg-5.ts']
+    const respuestas: Record<string, () => Response> = {
+      '/master.m3u8': () =>
+        new Response(PLAYLIST_TS, { headers: { 'content-type': 'application/vnd.apple.mpegurl' } }),
+      '/seg-1.ts': () => new Response(relleno, { headers: { 'content-type': 'image/png' } }),
+      '/seg-3.ts': () => new Response(relleno, { headers: { 'content-type': 'image/png' } }),
+      '/seg-4.ts': () => new Response(relleno, { headers: { 'content-type': 'image/png' } }),
+    }
+    for (const [i, ruta] of rutas.entries()) {
+      respuestas[ruta] = () =>
+        new Response(validos[i], { headers: { 'content-type': 'video/mp2t' } })
+    }
+
+    await conApp(
+      async ({ pedir, upstream }) => {
+        const ticket = await ticketDePlaylist(pedir)
+        const lista = await pedir(`${ticket}?mf=1`, { headers: GOOD })
+        const texto = await lista.text()
+
+        expect(lista.status).toBe(200)
+        expect(texto.match(/#EXTINF:/g)).toHaveLength(3)
+        expect(texto.match(/#EXT-X-DISCONTINUITY\n/g)).toHaveLength(2)
+        expect(texto).toContain(`${ticket}/seg/0.ts?mf=1`)
+        expect(texto).toContain(`${ticket}/seg/1.ts?mf=1`)
+        expect(texto).toContain(`${ticket}/seg/2.ts?mf=1`)
+        expect(texto).not.toContain(`${ticket}/seg/3.ts?mf=1`)
+
+        // El sondeo pide sólo los primeros 8 KB de cada segmento, no el archivo
+        // entero, y una segunda petición de la misma lista usa la caché.
+        const sondas = () =>
+          upstream.peticiones.filter((peticion) => peticion.url.includes('/seg-')).length
+        const primeraSonda = upstream.peticiones.find((peticion) =>
+          peticion.url.endsWith('/seg-0.ts'),
+        )
+        expect(primeraSonda?.headers.get('range')).toBe('bytes=0-8191')
+        const sondasAntes = sondas()
+        const listaOtraVez = await pedir(`${ticket}?mf=1`, { headers: GOOD })
+        expect(await listaOtraVez.text()).toBe(texto)
+        expect(sondas()).toBe(sondasAntes)
+
+        // Los índices reescritos apuntan a los segmentos válidos, en orden.
+        for (const [i, valido] of validos.entries()) {
+          const segmento = await pedir(`${ticket}/seg/${i}.ts?mf=1`, { headers: GOOD })
+          expect(segmento.status).toBe(200)
+          expect(segmento.headers.get('content-type')).toBe('video/mp2t')
+          expect(new Uint8Array(await segmento.arrayBuffer()).byteLength).toBe(valido.byteLength)
+        }
+      },
+      {
+        cuerpo: PLAYLIST_TS,
+        respuestas,
       },
     )
   })

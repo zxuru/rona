@@ -4,6 +4,10 @@ Ventana de escritorio escrita con **Qt 6 Quick + Qt Multimedia + Qt Network**. N
 WebView, WebKit ni Electron: la interfaz se dibuja con Qt y el vídeo lo reproduce FFmpeg a través
 de Qt Multimedia.
 
+Es el cliente propio de **Linux**. En Windows el cliente de RoNa es el de **WinUI 3** en
+[`nativo-win/`](../nativo-win/README.md); el cliente Qt también se compila y empaqueta en Windows
+como portable, y esa parte se describe más abajo.
+
 ## Requisitos (Linux)
 
 - Qt 6.8 o posterior con `Quick`, `QuickControls2`, `Multimedia`, `Network`, `Widgets` y `Svg`

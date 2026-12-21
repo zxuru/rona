@@ -1,10 +1,8 @@
 using System.Collections.ObjectModel;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Navigation;
 using RonaWin.Models;
-using Windows.System;
 
 namespace RonaWin.Views;
 
@@ -14,7 +12,9 @@ public sealed partial class SearchPage : Page
     private readonly Dictionary<string, SearchGroup> _grupos = new(StringComparer.Ordinal);
     private readonly HashSet<string> _vistos = [];
     private CancellationTokenSource? _cts;
-    private int _versionProveedores = -1;
+    // La versión se toma al crear la página: la primera entrada a Buscar no es un
+    // cambio de proveedores y no debe reiniciar nada (ni borrar el texto de la barra).
+    private int _versionProveedores = App.VersionProveedores;
 
     public SearchPage()
     {
@@ -34,11 +34,25 @@ public sealed partial class SearchPage : Page
         // Al volver de una ficha se conserva la búsqueda tal cual estaba (incluso
         // si seguía llegando algún proveedor lento).
         if (e.NavigationMode == NavigationMode.Back) return;
-        if (_resultados.Count == 0 && string.IsNullOrEmpty(CajaBusqueda.Text))
-            DispatcherQueue.TryEnqueue(() => CajaBusqueda.Focus(FocusState.Programmatic));
+        // La única caja de búsqueda vive en la barra de título: al entrar aquí sin
+        // resultados ni texto, el cursor va allí para poder escribir directamente.
+        // Si ya viene una búsqueda escrita desde la barra (Enter), no se toca: el
+        // texto se queda tal cual, sin quedar seleccionado.
+        if (_resultados.Count == 0 && string.IsNullOrEmpty(App.Shell?.TextoBusquedaSuperior))
+            DispatcherQueue.TryEnqueue(() => App.Shell?.EnfocarBusquedaSuperior());
     }
 
-    public void EnfocarBuscador() => CajaBusqueda.Focus(FocusState.Programmatic);
+    /// <summary>Llega desde la barra de búsqueda de la barra de título con el texto ya escrito.</summary>
+    public async void BuscarDesdeExterno(string consulta)
+    {
+        consulta = (consulta ?? "").Trim();
+        if (consulta.Length == 0)
+        {
+            App.Shell?.EnfocarBusquedaSuperior();
+            return;
+        }
+        await BuscarAsync(consulta);
+    }
 
     private void ReiniciarPorProveedores()
     {
@@ -47,7 +61,7 @@ public sealed partial class SearchPage : Page
         _grupos.Clear();
         _vistos.Clear();
         _versionProveedores = App.VersionProveedores;
-        CajaBusqueda.Text = "";
+        App.Shell?.SincronizarBusquedaSuperior("");
         ResumenTexto.Text = "Empieza escribiendo un título";
         CuentaTexto.Text = "";
         Aviso.IsOpen = false;
@@ -56,28 +70,17 @@ public sealed partial class SearchPage : Page
         VacioPanel.Visibility = Visibility.Visible;
     }
 
-    private async void CajaBusqueda_KeyDown(object sender, KeyRoutedEventArgs e)
-    {
-        if (e.Key != VirtualKey.Enter) return;
-        e.Handled = true;
-        await BuscarAsync((CajaBusqueda.Text ?? "").Trim());
-    }
-
-    private async void BotonBuscar_Click(object sender, RoutedEventArgs e) =>
-        await BuscarAsync((CajaBusqueda.Text ?? "").Trim());
-
-    private async void Sugerencia_Click(object sender, RoutedEventArgs e)
+    private void Sugerencia_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Content: string texto }) return;
-        CajaBusqueda.Text = texto;
-        await BuscarAsync(texto);
+        App.Shell?.BuscarDesdeSuperior(texto);
     }
 
     private async Task BuscarAsync(string consulta)
     {
         if (consulta.Length == 0)
         {
-            CajaBusqueda.Focus(FocusState.Programmatic);
+            App.Shell?.EnfocarBusquedaSuperior();
             return;
         }
 

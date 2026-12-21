@@ -19,6 +19,7 @@ export {
   type RangeOutcome,
   upstreamFailure,
 } from './byte-proxy'
+export { type CappedRead, readCapped, readCappedText } from './capped'
 export {
   ALLOW_LOOPBACK_ENV,
   type AllowedFetchOptions,

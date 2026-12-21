@@ -108,17 +108,18 @@ través del servidor Bun. Nada se declara probado sin compilar y ejecutar en su 
   `nativo-windows` en CI. Pendiente: instalador MSI/NSIS firmado, registro de `rona://`,
   actualizador, publicación Windows en `release.yml` y prueba en una VM sin Qt ni Visual Studio.
   Los scripts y pasos están en `nativo/README.md`; no se vuelve a Tauri ni a WebView2.
-- **Windows propio (WinUI 3, en marcha).** `nativo-win/` es el cliente WinUI 3 en C#/.NET 10:
-  arranca el servidor con Job Object, canjea la sesión, habla la API HTTP/SSE y tiene Inicio
-  (con «Continuar viendo»), Buscar (una tarjeta por obra agrupando proveedores), Ficha con
-  cambio de fuente, Reproductor y Ajustes (tema, idioma y proveedores: interruptor Activo/Apagado
-  por proveedor y orden manual cuando la prioridad automática está apagada). El reproductor pide
-  las playlists con `?mf=1` (modo Media Foundation del proxy: extensiones y `Content-Type` reales,
-  fMP4 sin reempaquetar y TS sin basura delante) y sale sin tumbar la app aunque se vuelva a mitad
-  de carga. `openDb` comprueba que la base escribe de verdad y reintenta si SQLite la abrió en sólo
-  lectura, y un fallo al guardar en caché ya no tumba la respuesta (`readThrough`). Se compila con
-  `bun run nativo-win:build`; pendiente bandeja, descargas, subtítulos, pruebas automáticas,
-  empaquetado y firma. Linux no se toca al cambiar `nativo-win/`.
+- **Windows propio (WinUI 3).** `nativo-win/` es el cliente WinUI 3 en C#/.NET 10: arranca el
+  servidor con Job Object, canjea la sesión, habla la API HTTP/SSE y tiene Inicio (Continuar viendo,
+  Quiero ver, Mis listas, Novedades, Top 100 de AniList, Popular ahora y Películas más vistas),
+  Buscar (una tarjeta por obra agrupando proveedores, desde la barra de título), Historial, Descargas,
+  Mis listas, Perfil, Ficha con cambio de proveedor, marcas, listas, miniaturas y descargas,
+  Reproductor (pantalla completa F11/Esc, cambio de fuente, salto de atascos y `?mf=1`) y Ajustes
+  (tema, idioma, proveedores activos y orden manual). `openDb` comprueba que la base escribe de
+  verdad y reintenta si SQLite la abrió en sólo lectura, y un fallo al guardar en caché ya no tumba
+  la respuesta (`readThrough`). Se compila con `bun run nativo-win:build`; el detalle está en
+  `nativo-win/README.md`. Pendiente bandeja, subtítulos externos, selector de servidor remoto,
+  pruebas automáticas, empaquetado autocontenido/MSIX y firma. Linux no se toca al cambiar
+  `nativo-win/`.
 - **Cierre de fase.** Criterios medidos, pendientes declarados y commit atómico con sus rutas. Sin
   dispositivo o compilador de la plataforma, una función no se declara medida.
 

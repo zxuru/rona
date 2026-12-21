@@ -47,9 +47,11 @@ necesita, sin nada específico de Qt, WinUI ni Android:
 | `GET /api/watch/recent` | Alimenta «Continuar viendo». |
 | `GET /api/watch/history` y `DELETE /api/watch/episode` | Historial y «quitar del historial». |
 | `GET /api/anime/:proveedor/:ref/watched`, `/api/watched-titles`, favoritos y «quiero ver» | Resto del perfil. |
+| `GET/POST/PATCH/DELETE /api/lists` y `/api/lists/:id/items` | Listas personalizadas del usuario, aparte de favorito, visto y quiero ver. |
+| `GET /api/profile`, `/api/profile/export`, `/api/profile/import` | Perfil completo y su exportación e importación (versión 2 con listas; la 1 se sigue leyendo). |
 
-El cliente sólo tiene que hablar HTTP con la cookie de sesión. El cliente Qt ya lo hace; una app
-Android o WinUI que use el mismo servidor comparte progreso sin tocar la base de datos ni crear
+El cliente sólo tiene que hablar HTTP con la cookie de sesión. Los clientes Qt y WinUI ya lo hacen;
+una app Android que use el mismo servidor comparte progreso sin tocar la base de datos ni crear
 otro almacén.
 
 Lo que falta para que el ecosistema funcione de verdad:
@@ -134,6 +136,25 @@ Eliminado del árbol de la rama:
 - Verificación: `bun run nativo:test` 50 pasan; AppImage ejecutado en offscreen con `--query` y
   captura; bandeja real registrada en el `StatusNotifierWatcher` de niri/Wayland.
 
+### 6. Descubrimiento, listas y cachés (21 de diciembre de 2026)
+
+- **Inicio con AniList**: `GET /api/discover/top100` (100 obras por puntuación),
+  `GET /api/discover/trending` (30 por tendencia) y `GET /api/discover/movies` (películas del año
+  por popularidad). Lo que alimenta Inicio se cachea un día; la parrilla de emisión sigue a 30
+  minutos.
+- **Listas personalizadas**: migración `0025-listas.sql`, repositorio y rutas `/api/lists` (crear,
+  renombrar, eliminar, añadir y quitar títulos, y pertenencia para la ficha). Exportar e importar
+  perfil sube a la versión 2 con `lists` y sigue leyendo archivos de la versión 1.
+- **Miniaturas de episodios**: `streamingEpisodes` de AniList, sólo desde AniList y su CDN
+  (Crunchyroll), con caché semanal; sin dato, la tarjeta muestra el número.
+- **HLS sin huecos**: en `?mf=1`, una lista VOD de TS sin cifrar se limpia de segmentos que son
+  sólo un PNG/JPEG/GIF/WebP, una página de error o un TS de menos de 188 bytes; se inserta
+  `#EXT-X-DISCONTINUITY` cuando toca. Los segmentos se sondean en paralelo (8 a la vez, 6 s cada
+  uno). Los modos navegador/Qt no se tocan.
+- **Caché tolerante**: si una fila de AniList se guardó con el plazo anterior de 6 h, la
+  comprobación del plazo nuevo la da por vigente hasta cumplir el día, así que no se repite la
+  consulta.
+
 ## Fases pendientes (lista de trabajo)
 
 ### Fase 1. Paridad de escritorio (Linux)
@@ -202,34 +223,33 @@ Eliminado del árbol de la rama:
   **Pendiente**: tres episodios distintos, seek sistemático, subtítulos, decodificación por
   hardware y medición de RAM/CPU.
 
-### Cliente WinUI 3 para Windows (en marcha)
+### Cliente WinUI 3 para Windows (base funcional)
 
 Decisión: Windows usa su propio cliente **WinUI 3 en C#/.NET 10** (`nativo-win/`), sin WebView,
-mientras Linux conserva Qt. Los dos hablan la misma API HTTP y comparten cookie, progreso, marcas
-y ajustes del servidor Bun.
+mientras Linux conserva Qt. Los dos hablan la misma API HTTP y comparten cookie, progreso, marcas,
+listas y ajustes del servidor Bun. El uso y la verificación están en `nativo-win/README.md`.
 
 - [x] Proyecto WinUI 3 sin empaquetar (`nativo-win/RonaWin.csproj`) compilado con .NET 10 y
   Windows App SDK 2.7.2.
-- [x] Arranque del servidor local con Job Object, `RONA_BOOT`, canje de cookie e instancia única.
-- [x] Cliente HTTP/SSE en C# y primera porción vertical: Inicio (con «Continuar viendo»),
-  Buscar (resultados agrupados por obra con sus fuentes), Ficha (cambio de proveedor, marcas y
-  episodios), Reproductor y Ajustes.
-- [x] Ajustes de proveedores en WinUI: interruptor Activo/Apagado por proveedor (`disabledProviders`)
-  y orden manual con Subir/Bajar cuando la prioridad automática está apagada (`providerPriority`).
-  Buscar limpia sus resultados si cambian los proveedores. El cuadro de búsqueda y el botón miden
-  lo mismo (48 px) con el texto centrado.
-- [x] La caché no tumba la respuesta si la base está en sólo lectura (`readThrough` sirve lo del
-  proveedor aunque falle el guardado) y `openDb` verifica al abrir que la conexión escribe y
-  reintenta; `ServerHost` reconoce el error de sólo lectura y reintenta el servidor.
-- [x] Reproductor con `AdaptiveMediaSource` verificado en este equipo con HLS de AnimeAV1 (fMP4)
-  y JKAnime (TS) mediante `?mf=1`: el proxy sirve extensiones y `Content-Type` que Media
-  Foundation acepta, sin reempaquetar fMP4 y limpiando el prefijo PNG/ID3 de los TS. Guarda el
-  avance cada 5 s y al salir; el `Dispose` del reproductor ya no ocurre dentro de
-  `OnNavigatedFrom` (el crash 0xC000027B al volver en caliente quedó reproducido y corregido).
-- [x] Icono oficial de RoNa (`.ico` + PNG) en ejecutable, barra de título y barra lateral; la
-  ventana lo fija también por Win32 (`WM_SETICON` y clase de ventana) para la barra de tareas.
-- [ ] Bandeja del sistema, descargas, subtítulos, pantalla completa propia y selector de servidor
-  remoto.
+- [x] Arranque del servidor local con Job Object, `RONA_BOOT`, canje de cookie e instancia única;
+  reintento si SQLite abre la base en sólo lectura un instante.
+- [x] Barra de título con buscador (lupa, borrar y Enter) y barra lateral colapsable: Inicio,
+  Historial, Descargas, Mis listas, Perfil y Ajustes.
+- [x] Inicio: Continuar viendo, Quiero ver, Mis listas, Novedades, Top 100 de AniList, Popular ahora
+  y Películas más vistas; cada sección carga por su cuenta.
+- [x] Buscar agrupado por obra con «N fuentes»; Ficha con selector de «Proveedor», marcas, «Añadir
+  a lista», episodios con miniatura de AniList (si la hay) y descarga por episodio o de la serie.
+  Ajustes de proveedores (interruptor Activo/Apagado y orden manual) e icono oficial en ejecutable,
+  barra de título, barra lateral y barra de tareas (Win32).
+- [x] Reproductor con `AdaptiveMediaSource`, `?mf=1`, selector de «Servidor», cambio automático de
+  fuente (12 s de espera), pantalla completa con F11/Esc, barra que se oculta a los 2 s, salto de
+  tramos atascados (7 s sin avanzar o en carga → salta 10,5 s) y salida sin crash.
+- [x] Historial paginado con quitar del historial; Perfil con favoritos, Quiero ver, vistos y
+  últimas reproducciones; Mis listas (crear, renombrar, eliminar, añadir y quitar títulos).
+- [x] Descargas: progreso, pausar/reanudar, reproducir con puente local, convertir a MP4, quitar,
+  limpiar completadas, abrir o cambiar carpeta y espacio libre.
+- [ ] Bandeja del sistema, subtítulos externos y selector de servidor remoto (URL y token por
+  HTTPS).
 - [ ] Pruebas automáticas del cliente, empaquetado autocontenido/MSIX, firma y publicación en
   `release.yml`.
 - [ ] Verificación visual y de reproducción en un equipo limpio sin Smart App Control bloqueando

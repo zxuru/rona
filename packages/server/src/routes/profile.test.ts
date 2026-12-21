@@ -286,7 +286,7 @@ describe('GET /api/profile', () => {
  * del disco, ni campos que el importador de mañana no sabría interpretar.
  */
 describe('GET /api/profile/export', () => {
-  test('un perfil vacío sale en la versión 1, con las tres listas y como descarga', async () => {
+  test('un perfil vacío sale en la versión 2, con las marcas y las listas vacías, y como descarga', async () => {
     await conApp(async ({ pedir }) => {
       const respuesta = await exportar(pedir)
 
@@ -303,6 +303,7 @@ describe('GET /api/profile/export', () => {
         favorites: [],
         watched: [],
         planToWatch: [],
+        lists: [],
       })
     })
   })
@@ -335,7 +336,39 @@ describe('GET /api/profile/export', () => {
 
       expect(texto).not.toContain('tmdb')
       expect(texto).not.toContain('paths')
-      expect(Object.keys(perfil).sort()).toEqual(['favorites', 'planToWatch', 'version', 'watched'])
+      expect(Object.keys(perfil).sort()).toEqual([
+        'favorites',
+        'lists',
+        'planToWatch',
+        'version',
+        'watched',
+      ])
+    })
+  })
+
+  test('las listas personalizadas viajan con su nombre y sus obras', async () => {
+    await conApp(async ({ pedir }) => {
+      await abrirFicha(pedir)
+      const creada = await pedir('/api/lists', {
+        method: 'POST',
+        headers: JSON_HEADERS,
+        body: JSON.stringify({ name: 'Con amigos' }),
+      })
+      const lista = (await creada.json()) as { id: number }
+      await pedir(`/api/lists/${lista.id}/items`, {
+        method: 'POST',
+        headers: JSON_HEADERS,
+        body: JSON.stringify({ ref: { providerId: 'fixture', value: REF } }),
+      })
+
+      const perfil = profileExportSchema.parse(await (await exportar(pedir)).json())
+
+      expect(perfil.lists).toEqual([
+        {
+          name: 'Con amigos',
+          items: [{ providerId: 'fixture', ref: REF, title: 'Aurora Nocturna' }],
+        },
+      ])
     })
   })
 })
@@ -357,6 +390,8 @@ describe('POST /api/profile/import', () => {
         favorites: 1,
         watched: 1,
         planToWatch: 1,
+        lists: 0,
+        listItems: 0,
         skipped: 1,
       })
 
@@ -377,6 +412,8 @@ describe('POST /api/profile/import', () => {
         favorites: 0,
         watched: 0,
         planToWatch: 0,
+        lists: 0,
+        listItems: 0,
         skipped: 1,
       })
 
@@ -422,6 +459,68 @@ describe('POST /api/profile/import', () => {
       // guardó nada de un proveedor.
       const todas = db.query<{ total: number }, []>('SELECT COUNT(*) AS total FROM anime').get()
       expect(todas?.total).toBe(1)
+    })
+  })
+
+  test('un archivo de la versión 1 se sigue aceptando y no crea listas', async () => {
+    await conApp(async ({ pedir }) => {
+      await abrirFicha(pedir)
+      const respuesta = await importar(pedir, PERFIL_EXPORTADO)
+      expect(respuesta.status).toBe(200)
+      expect(profileImportResponseSchema.parse(await respuesta.json())).toMatchObject({
+        favorites: 1,
+        lists: 0,
+        listItems: 0,
+      })
+    })
+  })
+
+  test('un archivo con listas crea las que faltan, les pone sus obras y no duplica al repetir', async () => {
+    await conApp(async ({ pedir }) => {
+      await abrirFicha(pedir)
+      const perfilV2 = {
+        ...PERFIL_EXPORTADO,
+        version: 2,
+        lists: [
+          {
+            name: 'Con amigos',
+            items: [
+              { providerId: 'fixture', ref: REF, title: 'Aurora Nocturna' },
+              { providerId: 'fixture', ref: 'no-existe', title: 'Sin ficha' },
+            ],
+          },
+          { name: 'Vacía', items: [] },
+        ],
+      }
+
+      const primera = await importar(pedir, perfilV2)
+      expect(primera.status).toBe(200)
+      expect(profileImportResponseSchema.parse(await primera.json())).toEqual({
+        favorites: 1,
+        watched: 1,
+        planToWatch: 1,
+        lists: 2,
+        listItems: 1,
+        skipped: 2,
+      })
+
+      const listas = (await (await pedir('/api/lists')).json()) as {
+        lists: { id: number; name: string; itemCount: number }[]
+      }
+      expect(listas.lists.map((l) => [l.name, l.itemCount])).toEqual([
+        ['Con amigos', 1],
+        ['Vacía', 0],
+      ])
+
+      const segunda = await importar(pedir, perfilV2)
+      expect(profileImportResponseSchema.parse(await segunda.json())).toEqual({
+        favorites: 0,
+        watched: 0,
+        planToWatch: 0,
+        lists: 0,
+        listItems: 0,
+        skipped: 2,
+      })
     })
   })
 

@@ -5,9 +5,8 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:RonaWin.Controls"
     Background="Transparent">
-    <Grid Padding="40,26,40,24" RowSpacing="16">
+    <Grid Padding="40,26,40,24" RowSpacing="18">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
@@ -21,36 +20,11 @@
                 Style="{StaticResource RonaSubtitulo}" />
         </StackPanel>
 
-        <!-- Cuadro de búsqueda: el TextBox y el botón miden lo mismo (48) y el
-             texto queda centrado en vertical dentro del cuadro. -->
-        <Grid Grid.Row="1" ColumnSpacing="10" HorizontalAlignment="Left">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="580" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <TextBox
-                x:Name="CajaBusqueda"
-                Grid.Column="0"
-                Height="48"
-                VerticalAlignment="Center"
-                Style="{StaticResource RonaCajaBusqueda}"
-                PlaceholderText="Título, género o estudio…"
-                AutomationProperties.Name="Buscar anime"
-                KeyDown="CajaBusqueda_KeyDown" />
-            <Button
-                x:Name="BotonBuscar"
-                Grid.Column="1"
-                Content="Buscar"
-                Height="48"
-                MinWidth="120"
-                Padding="24,0,24,0"
-                VerticalAlignment="Center"
-                Style="{StaticResource RonaBotonPrimario}"
-                Click="BotonBuscar_Click" />
-        </Grid>
+        <!-- La búsqueda se escribe en la barra de la barra de título (arriba); aquí
+             sólo se enseña el estado y los resultados, sin una segunda caja. -->
 
         <!-- Estado -->
-        <StackPanel Grid.Row="2" Spacing="10">
+        <StackPanel Grid.Row="1" Spacing="10">
             <Grid>
                 <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                     <TextBlock
@@ -75,7 +49,7 @@
         </StackPanel>
 
         <!-- Resultados -->
-        <Grid Grid.Row="3">
+        <Grid Grid.Row="2">
             <GridView
                 x:Name="ResultadosGrid"
                 IsItemClickEnabled="True"

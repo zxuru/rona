@@ -21,7 +21,7 @@
  */
 
 import type { CatalogStore } from '@rona/catalog-store'
-import { TTL_SECONDS } from '@rona/catalog-store'
+import { isStale, TTL_SECONDS } from '@rona/catalog-store'
 import {
   type AniListAiringEntry,
   type AniListEntry,
@@ -57,21 +57,29 @@ import {
   type RelatedEntry,
   relatedEntrySchema,
   relationsSchema,
+  type StreamingEpisode,
+  streamingEpisodeSchema,
+  streamingEpisodesSchema,
   type studioPageSchema,
   type studioSchema,
   studiosOf,
   toAiringEntry,
   toEntry,
   toRelatedEntries,
+  toStreamingEpisodes,
 } from './entries'
 import {
   AIRED_QUERY,
   AIRING_QUERY,
   crossQuery,
   matchQuery,
+  moviesByYearQuery,
   moviesReleasedQuery,
   RELATED_QUERY,
+  STREAMING_EPISODES_QUERY,
+  top100Query,
   topQuery,
+  trendingQuery,
 } from './queries'
 
 /** Los formatos seriados de AniList. Un OVA o un especial son series al navegar. */
@@ -83,6 +91,8 @@ const FORMATO_PELICULA = 'MOVIE'
 const PER_PAGE = 50
 /** Lo que se enseña del top: diez puestos y «mostrar más». */
 export const TOP_LIMIT = 30
+/** Las obras que devuelve el top 100 por puntuación de AniList. */
+export const TOP100_LIMIT = 100
 /** La ventana de lo recién emitido. */
 export const RECENT_DAYS = 3
 /** La ventana de los estrenos recientes de películas, hacia atrás. */
@@ -184,6 +194,36 @@ export interface AniListCatalog {
     signal?: AbortSignal | undefined,
   ): Promise<Result<readonly AniListEntry[], AppError>>
   /**
+   * El top 100 de AniList por puntuación (`SCORE_DESC`), en orden.
+   *
+   * Son dos páginas de 50 pedidas con dos alias en una sola petición, porque
+   * AniList no admite más de 50 por página. Caché de un día y eje de adultos
+   * en la clave, como `top`.
+   */
+  top100(
+    adultAllowed: boolean,
+    signal?: AbortSignal | undefined,
+  ): Promise<Result<readonly AniListEntry[], AppError>>
+  /**
+   * Lo que es tendencia en AniList ahora (`TRENDING_DESC`), hasta `TOP_LIMIT`.
+   *
+   * Caché de un día: es la fila que más se mueve de las tres, pero se sirve
+   * como escaparate y no se vuelve a pedir a AniList en cada apertura.
+   */
+  trending(
+    adultAllowed: boolean,
+    signal?: AbortSignal | undefined,
+  ): Promise<Result<readonly AniListEntry[], AppError>>
+  /**
+   * Las películas del año en curso por popularidad (`POPULARITY_DESC`), hasta
+   * `TOP_LIMIT`. Solo las ya terminadas: las anunciadas para más adelante no las
+   * ha visto nadie todavía.
+   */
+  movies(
+    adultAllowed: boolean,
+    signal?: AbortSignal | undefined,
+  ): Promise<Result<readonly AniListEntry[], AppError>>
+  /**
    * La búsqueda cruzada: lo que AniList tiene de un término como estudio y como
    * género, en una sola lista y sin repetir.
    *
@@ -253,6 +293,18 @@ export interface AniListCatalog {
   /** Las obras de estas listas que la base ya conoce, por id de AniList. */
   localRefs(entries: readonly AniListEntry[]): Promise<ReadonlyMap<number, ProviderRef>>
   image(mediaId: number, kind: AniListImageKind): Promise<string | undefined>
+  /**
+   * Las miniaturas de episodio que AniList publica para una obra.
+   *
+   * Lista vacía es una respuesta: AniList no tiene `streamingEpisodes` para esa
+   * obra. Es opcional en la ficha: sin miniaturas, cada episodio enseña su número.
+   */
+  streamingEpisodes(
+    mediaId: number,
+    signal?: AbortSignal | undefined,
+  ): Promise<Result<readonly StreamingEpisode[], AppError>>
+  /** La dirección de la miniatura de un episodio, si su obra ya está en la caché. */
+  episodeImage(mediaId: number, number: number): Promise<string | undefined>
 }
 
 /**
@@ -327,6 +379,7 @@ async function cachedList<T>(
     readonly clave: string
     readonly schema: z.ZodType<T>
     readonly ttlS: number
+    readonly now: number
     readonly enVuelo: Map<string, Promise<Result<readonly T[], AppError>>>
     readonly imagenes: (items: readonly T[]) => readonly AniListEntry[]
   },
@@ -335,7 +388,13 @@ async function cachedList<T>(
   const guardado = await leerSinRomper(() =>
     options.store.readAniListList(options.clave, options.schema),
   )
-  if (guardado !== null && !guardado.stale) return ok(guardado.value)
+  // La vigencia se mide con el TTL de hoy, no con el que quedó escrito en la fila:
+  // subir un TTL en la política se aplica ya a lo cacheado, sin esperar a que
+  // venza el plazo viejo ni tocar la caché guardada.
+  const vigente =
+    guardado !== null && !isStale(guardado.fetchedAt.getTime(), options.ttlS, options.now)
+
+  if (vigente && guardado !== null) return ok(guardado.value)
 
   const enCurso = options.enVuelo.get(options.clave)
   if (enCurso !== undefined) return enCurso
@@ -531,6 +590,7 @@ export function createAniListCatalog(options: AniListCatalogOptions): AniListCat
   // Las relaciones van con su propia lista en vuelo: abrir dos fichas de la misma
   // obra a la vez comparte la consulta, como el top y la parrilla.
   const enVueloRelaciones = new Map<string, Promise<Result<readonly RelatedEntry[], AppError>>>()
+  const enVueloEpisodios = new Map<string, Promise<Result<readonly StreamingEpisode[], AppError>>>()
 
   const avisar = (mensaje: string, contexto: Readonly<Record<string, string | number>>): void => {
     options.logger?.warn(mensaje, contexto)
@@ -553,6 +613,7 @@ export function createAniListCatalog(options: AniListCatalogOptions): AniListCat
         clave,
         schema: anilistEntrySchema,
         ttlS: TTL_SECONDS.anilistTop,
+        now: ahora(),
         enVuelo: enVueloEntradas,
         imagenes: listasDeObras,
       },
@@ -561,6 +622,134 @@ export function createAniListCatalog(options: AniListCatalogOptions): AniListCat
           key: clave,
           query: topQuery(adultAllowed),
           variables: { perPage: PER_PAGE, formatos: formatosDe(format) },
+          schema: mediaPageSchema,
+          signal,
+        })
+
+        if (!outcome.ok) return err(outcome.error)
+
+        return ok(entriesOf(outcome.value.Page.media).slice(0, TOP_LIMIT))
+      },
+    )
+  }
+
+  /**
+   * El top 100 por puntuación, con las dos páginas de AniList en una petición.
+   *
+   * Se piden dos alias -`p1`, `p2`- y se juntan en orden; la API los devuelve
+   * aplanados (`{ p1: { media: [...] } }`), y por eso se leen con `mediaOfAlias`.
+   * Se deduplica por id por si AniList repite una obra entre páginas mientras el
+   * ranking se mueve, y se corta en cien.
+   */
+  async function top100(
+    adultAllowed: boolean,
+    signal?: AbortSignal,
+  ): Promise<Result<readonly AniListEntry[], AppError>> {
+    const clave = `top100:${ejeDeAdultos(adultAllowed)}`
+
+    return cachedList(
+      {
+        store,
+        clave,
+        schema: anilistEntrySchema,
+        ttlS: TTL_SECONDS.anilistTop100,
+        now: ahora(),
+        enVuelo: enVueloEntradas,
+        imagenes: listasDeObras,
+      },
+      async () => {
+        const outcome = await client.query({
+          key: clave,
+          query: top100Query(adultAllowed),
+          variables: {},
+          schema: mediaPagesSchema,
+          signal,
+        })
+
+        if (!outcome.ok) return err(outcome.error)
+
+        const vistas = new Set<number>()
+        const entradas: AniListEntry[] = []
+
+        for (const cruda of [
+          ...mediaOfAlias(outcome.value.p1 ?? {}),
+          ...mediaOfAlias(outcome.value.p2 ?? {}),
+        ]) {
+          const entrada = toEntry(cruda)
+          if (entrada === undefined || vistas.has(entrada.id)) continue
+
+          vistas.add(entrada.id)
+          entradas.push(entrada)
+        }
+
+        return ok(entradas.slice(0, TOP100_LIMIT))
+      },
+    )
+  }
+
+  /** Lo que es tendencia en AniList ahora mismo. */
+  async function trending(
+    adultAllowed: boolean,
+    signal?: AbortSignal,
+  ): Promise<Result<readonly AniListEntry[], AppError>> {
+    const clave = `trending:${ejeDeAdultos(adultAllowed)}`
+
+    return cachedList(
+      {
+        store,
+        clave,
+        schema: anilistEntrySchema,
+        ttlS: TTL_SECONDS.anilistTrending,
+        now: ahora(),
+        enVuelo: enVueloEntradas,
+        imagenes: listasDeObras,
+      },
+      async () => {
+        const outcome = await client.query({
+          key: clave,
+          query: trendingQuery(adultAllowed),
+          variables: { perPage: PER_PAGE },
+          schema: mediaPageSchema,
+          signal,
+        })
+
+        if (!outcome.ok) return err(outcome.error)
+
+        return ok(entriesOf(outcome.value.Page.media).slice(0, TOP_LIMIT))
+      },
+    )
+  }
+
+  /**
+   * Las películas más populares del año en curso.
+   *
+   * El año entra en la clave de caché: el 1 de enero la fila cambia de año y la
+   * lista del anterior no puede seguir sirviéndose un día más. Se calcula con el
+   * reloj del catálogo -el mismo que usa la caché- para que las pruebas puedan
+   * fijarlo.
+   */
+  async function movies(
+    adultAllowed: boolean,
+    signal?: AbortSignal,
+  ): Promise<Result<readonly AniListEntry[], AppError>> {
+    const anio = new Date(ahora()).getUTCFullYear()
+    const clave = `movies:${anio}:${ejeDeAdultos(adultAllowed)}`
+
+    return cachedList(
+      {
+        store,
+        clave,
+        schema: anilistEntrySchema,
+        ttlS: TTL_SECONDS.anilistMovies,
+        now: ahora(),
+        enVuelo: enVueloEntradas,
+        imagenes: listasDeObras,
+      },
+      async () => {
+        const outcome = await client.query({
+          key: clave,
+          query: moviesByYearQuery(adultAllowed),
+          variables: { anio, perPage: PER_PAGE },
           schema: mediaPageSchema,
           signal,
         })
@@ -608,6 +797,7 @@ export function createAniListCatalog(options: AniListCatalogOptions): AniListCat
         clave,
         schema: anilistEntrySchema,
         ttlS: TTL_SECONDS.anilistSearch,
+        now: ahora(),
         enVuelo: enVueloEntradas,
         imagenes: listasDeObras,
       },
@@ -661,6 +851,7 @@ export function createAniListCatalog(options: AniListCatalogOptions): AniListCat
         clave,
         schema: anilistAiringEntrySchema,
         ttlS: TTL_SECONDS.anilistSchedule,
+        now: ahora(),
         enVuelo: enVueloParrilla,
         imagenes: listasDeCapitulos,
       },
@@ -721,6 +912,7 @@ export function createAniListCatalog(options: AniListCatalogOptions): AniListCat
         clave,
         schema: anilistAiringEntrySchema,
         ttlS: TTL_SECONDS.anilistSchedule,
+        now: ahora(),
         enVuelo: enVueloParrilla,
         imagenes: listasDeCapitulos,
       },
@@ -974,6 +1166,7 @@ export function createAniListCatalog(options: AniListCatalogOptions): AniListCat
         clave,
         schema: relatedEntrySchema,
         ttlS: TTL_SECONDS.anilistRelated,
+        now: ahora(),
         enVuelo: enVueloRelaciones,
         // La media entera entra en la caché de imágenes: sin ella, la ruta de la
         // portada no tendría con qué resolver la de una secuela.
@@ -995,8 +1188,52 @@ export function createAniListCatalog(options: AniListCatalogOptions): AniListCat
     )
   }
 
+  /** La clave de caché de las miniaturas de episodio de una obra. */
+  const claveEpisodios = (mediaId: number): string => `streaming:${mediaId}`
+
+  /**
+   * Las miniaturas de episodio de una obra, con la misma caché que las relaciones.
+   *
+   * Se guardan como lista de `{ number, thumbnailUrl }`; la ruta de la imagen lee
+   * de esa lista y nunca sale a AniList a resolver una dirección.
+   */
+  async function streamingEpisodes(
+    mediaId: number,
+    signal?: AbortSignal,
+  ): Promise<Result<readonly StreamingEpisode[], AppError>> {
+    const clave = claveEpisodios(mediaId)
+
+    return cachedList(
+      {
+        store,
+        clave,
+        schema: streamingEpisodeSchema,
+        ttlS: TTL_SECONDS.anilistRelated,
+        now: ahora(),
+        enVuelo: enVueloEpisodios,
+        imagenes: () => [],
+      },
+      async () => {
+        const outcome = await client.query({
+          key: clave,
+          query: STREAMING_EPISODES_QUERY,
+          variables: { id: mediaId },
+          schema: streamingEpisodesSchema,
+          signal,
+        })
+
+        if (!outcome.ok) return err(outcome.error)
+
+        return ok(toStreamingEpisodes(outcome.value))
+      },
+    )
+  }
+
   return {
     top,
+    top100,
+    trending,
+    movies,
     cross,
     airing,
     recent,
@@ -1006,6 +1243,14 @@ export function createAniListCatalog(options: AniListCatalogOptions): AniListCat
     localRefs,
     async image(mediaId, kind) {
       return store.readAniListImage(mediaId, kind)
+    },
+    streamingEpisodes,
+    async episodeImage(mediaId, number) {
+      const guardado = await leerSinRomper(() =>
+        store.readAniListList(claveEpisodios(mediaId), streamingEpisodeSchema),
+      )
+
+      return guardado?.value.find((episodio) => episodio.number === number)?.thumbnailUrl
     },
   }
 }

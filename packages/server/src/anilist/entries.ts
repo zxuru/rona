@@ -45,13 +45,44 @@ export function isAniListImageUrl(raw: string): boolean {
   }
 }
 
+/**
+ * De dónde se aceptan miniaturas de episodio.
+ *
+ * AniList publica `streamingEpisodes` con la miniatura alojada en la CDN de la
+ * plataforma que la tiene (hoy Crunchyroll, en `imgN.ak.crunchyroll.com`), no en
+ * la suya. Es una lista blanca cerrada, como la de portadas: la ruta de imagen
+ * sólo descarga de aquí, y cualquier otro dominio se descarta.
+ */
+const STREAMING_THUMBNAIL_HOST = /^img\d+\.ak\.crunchyroll\.com$/
+
+/** Una dirección de miniatura de episodio aceptable: CDN de AniList o de Crunchyroll. */
+export function isStreamingThumbnailUrl(raw: string): boolean {
+  const base = httpUrlSchema.safeParse(raw)
+  if (!base.success) return false
+
+  try {
+    const url = new URL(raw)
+    if (url.protocol !== 'https:') return false
+
+    const host = url.hostname.toLowerCase()
+
+    return ANILIST_IMAGE_HOSTS.includes(host) || STREAMING_THUMBNAIL_HOST.test(host)
+  } catch {
+    return false
+  }
+}
+
 /** Una dirección de la ficha de AniList, o nada. */
 function isAniListSiteUrl(raw: string): boolean {
   const base = httpUrlSchema.safeParse(raw)
   if (!base.success) return false
 
   try {
-    return new URL(raw).hostname.toLowerCase().endsWith('anilist.co')
+    const host = new URL(raw).hostname.toLowerCase()
+
+    // El punto importa: `endsWith('anilist.co')` a secas aceptaba también
+    // `evilanilist.co` y `noanilist.co`, que no son de AniList.
+    return host === 'anilist.co' || host.endsWith('.anilist.co')
   } catch {
     return false
   }
@@ -335,6 +366,80 @@ export function toEntry(media: z.infer<typeof mediaSchema>): AniListEntry | unde
         ? {}
         : { nextEpisode: { number: siguiente.episode, airingAt: isoOf(siguiente.airingAt) } }),
   }
+}
+
+/**
+ * Lo que llega de la consulta de episodios en streaming de una obra.
+ *
+ * `streamingEpisodes` es una conexión de AniList: cada entrada es un capítulo
+ * publicado en una plataforma legal, con su miniatura y un título que empieza
+ * por «Episode N» (o el nombre de la película, sin número, que se descarta).
+ */
+export const streamingEpisodesSchema = z.object({
+  Media: z.object({
+    id: z.number().int().positive(),
+    streamingEpisodes: z
+      .array(
+        z.object({
+          title: z.string().nullable().optional(),
+          thumbnail: z.string().nullable().optional(),
+          site: z.string().nullable().optional(),
+        }),
+      )
+      .nullable()
+      .optional(),
+  }),
+})
+
+/** Un episodio con su miniatura, ya normalizado y listo para cachear. */
+export const streamingEpisodeSchema = z.strictObject({
+  number: z.number().int().positive(),
+  thumbnailUrl: httpUrlSchema,
+})
+
+export type StreamingEpisode = DeepReadonly<z.infer<typeof streamingEpisodeSchema>>
+
+/**
+ * El número de episodio que AniList escribe al principio del título.
+ *
+ * Los títulos de `streamingEpisodes` son «Episode 17 - …»; el primer entero es
+ * el capítulo. Un título sin número (películas, tráilers, recopilatorios) no se
+ * puede situar en la lista de la ficha y se descarta antes que adivinarlo.
+ */
+export function numberOfStreamingEpisode(title: string): number | undefined {
+  const match = /\d+/.exec(title)
+  if (match === null) return undefined
+
+  const number = Number(match[0])
+
+  return Number.isInteger(number) && number > 0 ? number : undefined
+}
+
+/**
+ * Las miniaturas de episodio de una obra, por número y sin repetir.
+ *
+ * AniList las devuelve en el orden de la plataforma (One Piece empieza por el
+ * 130, el más reciente): se ordenan por número y, si dos entradas reclaman el
+ * mismo capítulo, se queda la primera. Cualquier miniatura fuera de la lista
+ * blanca de hosts se ignora, igual que una portada.
+ */
+export function toStreamingEpisodes(
+  raw: z.infer<typeof streamingEpisodesSchema>,
+): readonly StreamingEpisode[] {
+  const porNumero = new Map<number, StreamingEpisode>()
+
+  for (const item of raw.Media.streamingEpisodes ?? []) {
+    const title = item.title?.trim() ?? ''
+    const thumbnail = item.thumbnail?.trim() ?? ''
+    if (title === '' || thumbnail === '' || !isStreamingThumbnailUrl(thumbnail)) continue
+
+    const number = numberOfStreamingEpisode(title)
+    if (number === undefined || porNumero.has(number)) continue
+
+    porNumero.set(number, { number, thumbnailUrl: thumbnail })
+  }
+
+  return [...porNumero.values()].sort((uno, otro) => uno.number - otro.number)
 }
 
 /** Si la obra es de la mitad que la interfaz llama «películas». */

@@ -43,6 +43,7 @@ import {
   playlistTooLarge,
   proxyBytes,
   type Resolver,
+  readCapped,
   reempaquetarSegmentoFmp4,
   resourceKind,
   rewritePlaylist,
@@ -132,6 +133,19 @@ export function inicioMpegTs(bytes: Uint8Array): number {
 }
 
 /**
+ * ¿El segmento trae algún paquete MPEG-TS, aunque sea con basura delante?
+ *
+ * Algunos proveedores (JKAnime) intercalan segmentos que son solo un PNG de
+ * relleno de 70 bytes, sin nada de vídeo. Si se reenvían como `video/mp2t`,
+ * Media Foundation se queda clavado en ese punto. Sin paquete de sync no hay
+ * nada que servir.
+ */
+export function hayMpegTs(bytes: Uint8Array): boolean {
+  if (bytes.length < 188) return false
+  return bytes[0] === 0x47 || inicioMpegTs(bytes) > 0
+}
+
+/**
  * Las pistas de subtítulos del proveedor, una por ticket.
  *
  * Una pista declarada trae la dirección del upstream igual que la fuente, y el
@@ -159,50 +173,253 @@ function subtitlesWithTickets(
   }))
 }
 
+/** Bytes que se leen de cada segmento para saber si trae vídeo de verdad. */
+const SONDA_BYTES = 8192
+/** Segmentos que se sondean a la vez al filtrar una playlist `mf`. */
+const SONDA_CONCURRENCIA = 16
+/** Tope de espera por segmento en el sondeo. */
+const SONDA_TIMEOUT_MS = 6000
+/** Cuánto vale la clasificación de una lista VOD ya sondeada. */
+const CACHE_VACIOS_TTL_MS = 10 * 60_000
+const CACHE_VACIOS_MAX = 100
+
+export type CacheVaciosMf = Map<
+  string,
+  { readonly at: number; readonly total: number; readonly vacios: ReadonlySet<number> }
+>
+
 /**
- * Lee el cuerpo de una respuesta con un tope de bytes.
+ * ¿Estos primeros bytes son de un segmento que no trae vídeo?
  *
- * Se lee por trozos y no con `arrayBuffer()` porque el tope tiene que cortar
- * **mientras** llega: confiar en el `content-length` deja pasar a quien no lo
- * declara, y una playlist de un upstream hostil no puede convertirse en memoria
- * del proceso.
+ * No se confunde cualquier cosa rara con un vacío: sólo se descartan los
+ * casos claros (sin bytes, demasiado corto para un paquete TS, una imagen de
+ * relleno o una página de error). Ante la duda se deja el segmento, para no
+ * romper fuentes que sí funcionan.
  */
-async function readCapped(
-  response: Response,
-  maxBytes: number,
-): Promise<
-  { readonly ok: true; readonly bytes: Uint8Array } | { readonly ok: false; readonly seen: number }
-> {
+export function esSegmentoSinVideo(bytes: Uint8Array): boolean {
+  if (bytes.length < 188) return true
+  if (bytes[0] === 0x47) return false
+  if (inicioMpegTs(bytes) > 0) return false
+
+  const esPng =
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47 &&
+    bytes[4] === 0x0d &&
+    bytes[5] === 0x0a &&
+    bytes[6] === 0x1a &&
+    bytes[7] === 0x0a
+  if (esPng) return true
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return true // JPEG
+  if (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38) return true // GIF
+  if (
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  )
+    return true // WebP
+  const texto = new TextDecoder('latin1').decode(bytes.subarray(0, 64)).trimStart().toLowerCase()
+  if (texto.startsWith('<!doctype') || texto.startsWith('<html') || texto.startsWith('<?xml'))
+    return true
+
+  return false
+}
+
+/** Lee sólo el principio del cuerpo y cancela el resto de la descarga. */
+async function leerPrincipio(response: Response, maxBytes: number): Promise<Uint8Array> {
   const lector = response.body?.getReader()
-  if (lector === undefined) return { ok: true, bytes: new Uint8Array(0) }
+  if (lector === undefined) return new Uint8Array(0)
 
   const trozos: Uint8Array[] = []
   let visto = 0
-
-  for (;;) {
-    const { done, value } = await lector.read()
-    if (done) break
-    if (value === undefined) continue
-
-    visto += value.byteLength
-    if (visto > maxBytes) {
-      await lector.cancel().catch(() => {})
-
-      return { ok: false, seen: visto }
+  try {
+    while (visto < maxBytes) {
+      const { done, value } = await lector.read()
+      if (done) break
+      if (value === undefined || value.byteLength === 0) continue
+      const cabe = Math.min(value.byteLength, maxBytes - visto)
+      trozos.push(value.subarray(0, cabe))
+      visto += cabe
     }
-
-    trozos.push(value)
+  } finally {
+    await lector.cancel().catch(() => {})
   }
 
   const bytes = new Uint8Array(visto)
   let offset = 0
-
   for (const trozo of trozos) {
     bytes.set(trozo, offset)
     offset += trozo.byteLength
   }
+  return bytes
+}
 
-  return { ok: true, bytes }
+type SondaSegmento = 'vacio' | 'lleno' | 'duda'
+
+/** Pide sólo el principio de un segmento para ver si trae MPEG-TS. */
+async function sondearSegmento(
+  options: StreamRouteOptions,
+  url: string,
+  headers: Readonly<Record<string, string>>,
+  signal: AbortSignal,
+): Promise<SondaSegmento> {
+  const control = new AbortController()
+  const onAbort = () => control.abort()
+  signal.addEventListener('abort', onAbort, { once: true })
+  const reloj = setTimeout(() => control.abort(), SONDA_TIMEOUT_MS)
+
+  try {
+    const respuesta = await proxyBytes({
+      url,
+      headers,
+      // Sólo hacen falta los primeros 8 KB para ver el sync de MPEG-TS. El CDN
+      // de JKAnime atiende rangos: así cada sondeo mueve 8 KB y no un segmento
+      // entero de varios MB, que es lo que hacía tardar la lista ~10 s.
+      range: `bytes=0-${SONDA_BYTES - 1}`,
+      signal: control.signal,
+      ...(options.fetchImpl === undefined ? {} : { fetchImpl: options.fetchImpl }),
+      ...(options.resolver === undefined ? {} : { resolver: options.resolver }),
+      ...(options.allowLoopback === undefined ? {} : { allowLoopback: options.allowLoopback }),
+    })
+    if (respuesta.status === 404 || respuesta.status === 410) {
+      await respuesta.body?.cancel().catch(() => {})
+      return 'vacio'
+    }
+    if (!respuesta.ok && respuesta.status !== 206) {
+      await respuesta.body?.cancel().catch(() => {})
+      return 'duda'
+    }
+    const bytes = await leerPrincipio(respuesta, SONDA_BYTES)
+    return esSegmentoSinVideo(bytes) ? 'vacio' : 'lleno'
+  } catch {
+    return 'duda'
+  } finally {
+    clearTimeout(reloj)
+    signal.removeEventListener('abort', onAbort)
+  }
+}
+
+/**
+ * Quita de una playlist HLS los segmentos que no traen vídeo.
+ *
+ * JKAnime intercala PNG de relleno como segmentos: el reproductor web los salta,
+ * pero Media Foundation se queda clavado en el último fotograma. Quitarlos de
+ * la lista (y marcar discontinuidad donde queda el hueco) hace que ni siquiera
+ * los pida. Sólo para playlists de segmentos TS sencillas y en modo `mf`.
+ */
+export async function filtrarSegmentosVacios(
+  texto: string,
+  baseUrl: string,
+  headers: Readonly<Record<string, string>>,
+  options: StreamRouteOptions,
+  signal: AbortSignal,
+  cache?: CacheVaciosMf,
+): Promise<string> {
+  interface Entrada {
+    readonly previas: string[]
+    readonly lineaUri: string
+    readonly uri: string
+    readonly extinf: boolean
+  }
+
+  const lineas = texto.split('\n')
+  const entradas: Entrada[] = []
+  let pendientes: string[] = []
+
+  for (const linea of lineas) {
+    const limpia = linea.trim()
+    if (limpia === '' || limpia.startsWith('#')) {
+      pendientes.push(linea)
+      continue
+    }
+    let uri = limpia
+    try {
+      uri = new URL(limpia, baseUrl).href
+    } catch {
+      // Se deja tal cual: el sondeo fallará y el segmento se conserva.
+    }
+    entradas.push({
+      previas: pendientes,
+      lineaUri: linea,
+      uri,
+      extinf: pendientes.some((l) => l.trim().startsWith('#EXTINF:')),
+    })
+    pendientes = []
+  }
+  const cola = pendientes
+
+  const ahora = Date.now()
+  const claveCache = baseUrl.split('?')[0] ?? baseUrl
+  const guardada = cache?.get(claveCache)
+  const enCache =
+    guardada !== undefined &&
+    ahora - guardada.at < CACHE_VACIOS_TTL_MS &&
+    guardada.total === entradas.length
+  const sondeos: (SondaSegmento | undefined)[] = new Array(entradas.length)
+
+  if (enCache) {
+    for (let i = 0; i < entradas.length; i += 1)
+      sondeos[i] = guardada.vacios.has(i) ? 'vacio' : 'lleno'
+  } else {
+    let siguiente = 0
+    const trabajador = async () => {
+      for (;;) {
+        const i = siguiente++
+        const entrada = entradas[i]
+        if (entrada === undefined) return
+        if (!entrada.extinf) {
+          sondeos[i] = 'lleno'
+          continue
+        }
+        if (signal.aborted) return
+        sondeos[i] = await sondearSegmento(options, entrada.uri, headers, signal)
+      }
+    }
+    await Promise.all(
+      Array.from({ length: Math.min(SONDA_CONCURRENCIA, entradas.length) }, trabajador),
+    )
+    if (cache !== undefined && !signal.aborted && sondeos.every((s) => s !== undefined)) {
+      const vacios = new Set<number>()
+      for (let i = 0; i < sondeos.length; i += 1) if (sondeos[i] === 'vacio') vacios.add(i)
+      cache.set(claveCache, { at: Date.now(), total: entradas.length, vacios })
+      if (cache.size > CACHE_VACIOS_MAX) {
+        const primera = cache.keys().next().value
+        if (primera !== undefined) cache.delete(primera)
+      }
+    }
+  }
+
+  if (sondeos.some((s) => s === 'vacio') === false) return texto
+  if (sondeos.some((s) => s === 'lleno') === false) return texto
+
+  const salida: string[] = []
+  let hayPrevio = false
+  let hueco = false
+  for (let i = 0; i < entradas.length; i++) {
+    const entrada = entradas[i]
+    if (entrada === undefined) continue
+    if (sondeos[i] === 'vacio') {
+      if (hayPrevio) hueco = true
+      continue
+    }
+    const previas = [...entrada.previas]
+    if (hueco && entrada.extinf && !previas.some((l) => l.trim() === '#EXT-X-DISCONTINUITY')) {
+      previas.unshift('#EXT-X-DISCONTINUITY')
+    }
+    salida.push(...previas, entrada.lineaUri)
+    if (entrada.extinf) {
+      hayPrevio = true
+      hueco = false
+    }
+  }
+  salida.push(...cola)
+  return salida.join('\n')
 }
 
 /**
@@ -220,6 +437,8 @@ async function servePlaylist(
   url: string,
   signal: AbortSignal,
   modo: ModoPlaylist = 'navegador',
+  headers: Readonly<Record<string, string>> = {},
+  cacheVacios?: CacheVaciosMf,
 ): Promise<Response> {
   let leida: Awaited<ReturnType<typeof readCapped>>
 
@@ -259,9 +478,23 @@ async function servePlaylist(
     const esMaestro = texto.includes('#EXT-X-STREAM-INF')
     const esFmp4 = texto.includes('#EXT-X-MAP:')
     const esMf = modo === 'mf'
+    // En modo `mf`, una lista VOD de segmentos TS sencilla se limpia de
+    // segmentos que son sólo un PNG de relleno: Media Foundation se atasca en
+    // ellos y el reproductor se queda en el último fotograma. Los modos
+    // navegador/Qt ya los saltan solos y no se tocan.
+    const sePuedeFiltrar =
+      esMf &&
+      !esMaestro &&
+      !esFmp4 &&
+      texto.includes('#EXTINF:') &&
+      texto.includes('#EXT-X-ENDLIST') &&
+      !/#EXT-X-(?:BYTERANGE|KEY|PART|SKIP|PRELOAD-HINT):/.test(texto)
+    const textoFuente = sePuedeFiltrar
+      ? await filtrarSegmentosVacios(texto, url, headers, options, signal, cacheVacios)
+      : texto
     const extension = esMaestro ? '.m3u8' : esMf && esFmp4 ? '.mp4' : '.ts'
     const sufijo = esMf ? '?mf=1' : '?nativo=1'
-    reescrita = rewritePlaylist(texto, {
+    reescrita = rewritePlaylist(textoFuente, {
       ticket,
       baseUrl: url,
       ...(modo !== 'navegador'
@@ -365,6 +598,29 @@ interface Fmp4Nativo {
 }
 
 const MAX_FMP4_NATIVOS = 500
+/**
+ * Tope del inicializador fMP4 que se lee para sacar las escalas de tiempo.
+ *
+ * Un `moov`/`ftyp` de verdad pesa unos pocos kilobytes; dos mebibytes ya es un
+ * margen generoso. Se lee con tope porque el inicializador también viene del
+ * upstream y `arrayBuffer()` se lo tragaba entero antes de mirar nada.
+ */
+const MAX_FMP4_INIT_BYTES = 2 * 1024 * 1024
+/**
+ * Tope de un segmento que hay que tener entero para inspeccionarlo o
+ * reempaquetarlo. Un segmento de diez segundos en 4K ronda decenas de megas;
+ * 128 MiB es margen de sobra y corta un cuerpo enorme o sin fin del upstream.
+ */
+const MAX_SEGMENT_BYTES = 128 * 1024 * 1024
+
+function segmentTooLarge(seen: number): Response {
+  return Response.json(
+    errorResponseSchema.parse({
+      error: `el segmento pasa del tope de ${MAX_SEGMENT_BYTES} bytes (llegaron al menos ${seen})`,
+    }),
+    { status: 502, headers: { 'x-content-type-options': 'nosniff' } },
+  )
+}
 
 function metadatosFmp4Nativos(
   options: StreamRouteOptions,
@@ -397,7 +653,10 @@ function metadatosFmp4Nativos(
       })
       if (!respuesta.ok) return undefined
 
-      return escalasDeInit(new Uint8Array(await respuesta.arrayBuffer()))
+      const leido = await readCapped(respuesta, MAX_FMP4_INIT_BYTES)
+      if (!leido.ok) return undefined
+
+      return escalasDeInit(leido.bytes)
     } catch {
       return undefined
     }
@@ -430,6 +689,7 @@ function registerPlaylistChild(
   }) => readonly string[],
   esSegmento: boolean,
   fmp4Nativos: Map<string, Fmp4Nativo>,
+  cacheVacios: CacheVaciosMf,
 ): void {
   app.get(path, async (c) => {
     // La ruta llega como cadena, así que Hono no puede deducir el parámetro y lo
@@ -513,6 +773,8 @@ function registerPlaylistChild(
         url,
         c.req.raw.signal,
         conExtension || modo !== 'navegador' ? modo : 'navegador',
+        contents.headers,
+        cacheVacios,
       )
     }
 
@@ -520,7 +782,22 @@ function registerPlaylistChild(
     // sync y se queda colgado en «abriendo». Sólo en modo `mf`; FFmpeg ya lo
     // salta solo y en el navegador lo maneja hls.js.
     if (modo === 'mf' && esSegmento && !esFmp4 && respuesta.ok) {
-      const bytes = new Uint8Array(await respuesta.arrayBuffer())
+      const leido = await readCapped(respuesta, MAX_SEGMENT_BYTES)
+      if (!leido.ok) return segmentTooLarge(leido.seen)
+      const bytes = leido.bytes
+      // Un PNG de relleno sin MPEG-TS no es un segmento de vídeo. Se responde
+      // 404 para que el reproductor lo salte en vez de quedarse colgado en el
+      // último fotograma con la posición parada.
+      if (!hayMpegTs(bytes)) {
+        return new Response(null, {
+          status: 404,
+          headers: {
+            'content-type': 'text/plain; charset=utf-8',
+            'x-content-type-options': 'nosniff',
+            'x-rona-segmento-vacio': '1',
+          },
+        })
+      }
       const corte = inicioMpegTs(bytes)
       return new Response(corte === 0 ? bytes : bytes.subarray(corte), {
         status: respuesta.status,
@@ -533,7 +810,9 @@ function registerPlaylistChild(
     }
 
     if (reempaquetar && respuesta.ok) {
-      const bytes = new Uint8Array(await respuesta.arrayBuffer())
+      const leido = await readCapped(respuesta, MAX_SEGMENT_BYTES)
+      if (!leido.ok) return segmentTooLarge(leido.seen)
+      const bytes = leido.bytes
       const metadatos = metadatosFmp4Nativos(options, fmp4Nativos, ticket, entrada, contents)
       const escalas = await metadatos.escalas
       const salida =
@@ -565,6 +844,9 @@ export function registerStreamRoutes(app: Hono, options: StreamRouteOptions): vo
   // Los metadatos de reempaquetado fMP4 viven en el cierre de esta aplicación:
   // no se comparten entre servidores ni sobreviven a su cierre.
   const fmp4Nativos = new Map<string, Fmp4Nativo>()
+  // Clasificación de segmentos vacíos por lista VOD, para no repetir cientos de
+  // sondeos en cada reintento o recarga de la misma fuente.
+  const cacheVacios: CacheVaciosMf = new Map()
 
   app.post('/api/stream/resolve', async (c) => {
     let crudo: unknown
@@ -675,6 +957,8 @@ export function registerStreamRoutes(app: Hono, options: StreamRouteOptions): vo
       contents.url,
       c.req.raw.signal,
       modoDePlaylist(c.req.query('mf'), c.req.query('nativo')),
+      contents.headers,
+      cacheVacios,
     )
   })
 
@@ -685,6 +969,7 @@ export function registerStreamRoutes(app: Hono, options: StreamRouteOptions): vo
     (entrada) => entrada.uris,
     true,
     fmp4Nativos,
+    cacheVacios,
   )
   registerPlaylistChild(
     app,
@@ -693,5 +978,6 @@ export function registerStreamRoutes(app: Hono, options: StreamRouteOptions): vo
     (entrada) => entrada.keys,
     false,
     fmp4Nativos,
+    cacheVacios,
   )
 }

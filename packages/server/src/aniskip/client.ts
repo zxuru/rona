@@ -26,7 +26,13 @@
  */
 
 import { AppError } from '@rona/core'
-import { createPinnedFetch, type FetchLike, fetchAllowed, type Resolver } from '@rona/media-proxy'
+import {
+  createPinnedFetch,
+  type FetchLike,
+  fetchAllowed,
+  type Resolver,
+  readCappedText,
+} from '@rona/media-proxy'
 import { aniskipResponseSchema } from './normalize'
 
 /** El único host de AniSkip. */
@@ -216,17 +222,20 @@ export function createAniSkipClient(options: AniSkipClientOptions = {}): AniSkip
           ...(options.resolver === undefined ? {} : { resolver: options.resolver }),
         })
 
-        const texto = await response.text()
-        if (texto.length > MAX_ANISKIP_BYTES) {
+        // Con tope mientras llega: `response.text()` acumulaba el cuerpo entero
+        // antes de que la comprobación de tamaño pudiera verlo.
+        const leida = await readCappedText(response, MAX_ANISKIP_BYTES)
+        if (!leida.ok) {
           return {
             ok: false,
             error: failure('la respuesta de AniSkip pasa del tope', {
               malId: query.malId,
               episode: query.episode,
-              bytes: texto.length,
+              bytes: leida.seen,
             }),
           }
         }
+        const texto = leida.text
 
         let payload: unknown
         let errorJson: unknown

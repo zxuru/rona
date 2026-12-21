@@ -247,4 +247,43 @@ describe('la descarga directa de un archivo', () => {
       expect((await stat(`${filePath}.part`).catch(() => undefined))?.size ?? 0).toBe(0)
     })
   })
+
+  test('repite la comprobación de espacio cada 64 MiB escritos', async () => {
+    await conDirectorio(async (dir) => {
+      const filePath = join(dir, 'episodio.mp4')
+      let comprobaciones = 0
+
+      await expect(
+        downloadFile({
+          url: 'https://fixture.invalid/episodio.mp4',
+          filePath,
+          signal: SENAL,
+          fetchImpl: async () =>
+            new Response(
+              new ReadableStream<Uint8Array>({
+                start(controlador) {
+                  // 65 trozos de 1 MiB: el segundo aviso de espacio salta al
+                  // pasar de 64 MiB y ahí se corta la descarga.
+                  const trozo = new Uint8Array(1024 * 1024)
+                  for (let i = 0; i < 65; i += 1) controlador.enqueue(trozo)
+                  controlador.close()
+                },
+              }),
+              { status: 200 },
+            ),
+          checkSpace: async () => {
+            comprobaciones += 1
+            throw new Error('no hay espacio suficiente')
+          },
+        }),
+      ).rejects.toThrow('espacio')
+
+      expect(comprobaciones).toBe(1)
+      // El `.part` se queda para reanudar, pero la descarga no llegó al final.
+      await expect(stat(filePath)).rejects.toThrow()
+      const parcial = (await stat(`${filePath}.part`)).size
+      expect(parcial).toBeGreaterThanOrEqual(64 * 1024 * 1024)
+      expect(parcial).toBeLessThan(65 * 1024 * 1024)
+    })
+  })
 })

@@ -19,9 +19,32 @@
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { FetchLike } from '../byte-proxy'
-import { downloadFile } from './file'
+import { readCappedText } from '../capped'
+import { downloadFile, MAX_FILE_BYTES } from './file'
 
+/** Tope de la lista HLS que se lee para descargar, en bytes. */
 const MAX_PLAYLIST_TEXT = 2 * 1024 * 1024
+
+/**
+ * Tope de segmentos de una descarga HLS.
+ *
+ * Una película de dos horas con segmentos de cuatro segundos son unos mil
+ * ochocientos; cinco mil deja margen de sobra y corta una lista que pretenda
+ * llenar el disco a base de segmentos.
+ */
+export const MAX_HLS_SEGMENTS = 5000
+
+/** Tope de inicializadores (`#EXT-X-MAP`) de una misma descarga. */
+const MAX_HLS_INITS = 100
+
+/**
+ * Presupuesto total de bytes de una descarga HLS.
+ *
+ * Es el mismo tope que un archivo suelto: una descarga no puede pesar más que
+ * eso por muchos segmentos que tenga la lista. Antes sólo se limitaba cada
+ * segmento por separado, así que miles de ellos podían llenar el disco.
+ */
+export const MAX_HLS_BYTES = MAX_FILE_BYTES
 
 /** Lo que el motor inyecta para remezclar. En las pruebas es un doble. */
 export type RemuxFn = (
@@ -57,6 +80,15 @@ export interface HlsDownloadInput {
    * tamaño final.
    */
   readonly onProgress?: ((bytes: number, totalBytes: number | undefined) => void) | undefined
+  /** Presupuesto total de bytes de la descarga. Por defecto `MAX_HLS_BYTES`. */
+  readonly maxBytes?: number | undefined
+  /** Tope de segmentos de la lista. Por defecto `MAX_HLS_SEGMENTS`. */
+  readonly maxSegments?: number | undefined
+  /**
+   * Comprobación de espacio libre que se repite antes de cada segmento y, en
+   * segmentos grandes, a cada tramo escrito. Un fallo aquí corta la descarga.
+   */
+  readonly checkFreeSpace?: (() => Promise<void>) | undefined
 }
 
 export interface HlsDownloadResult {
@@ -80,8 +112,11 @@ async function textoDe(
 
   if (!respuesta.ok) throw new Error(`la playlist respondió ${respuesta.status}`)
 
-  const texto = await respuesta.text()
-  if (texto.length > MAX_PLAYLIST_TEXT) throw new Error('la playlist es demasiado grande')
+  // Con tope mientras llega: `response.text()` acumulaba una respuesta enorme o
+  // sin fin antes de que la comprobación de tamaño pudiera verla.
+  const leida = await readCappedText(respuesta, MAX_PLAYLIST_TEXT)
+  if (!leida.ok) throw new Error('la playlist es demasiado grande')
+  const texto = leida.text
   if (!texto.trimStart().startsWith('#EXTM3U')) throw new Error('la playlist no es un HLS')
 
   return { texto, urlFinal: url }
@@ -118,10 +153,23 @@ function varianteElegida(texto: string, base: string): { url: string } | undefin
   return mejor === undefined ? undefined : { url: mejor.url }
 }
 
+/** Extensiones que puede tener un archivo de medios dentro de una descarga HLS. */
+const EXTENSIONES_DE_MEDIOS = new Set(['ts', 'm4s', 'mp4', 'm4v', 'aac', 'm4a'])
+
+/**
+ * La extensión con la que se guarda un segmento o un inicializador.
+ *
+ * La extensión la elige la URL del upstream, así que no se copia tal cual: una
+ * lista HLS con segmentos `.lnk`, `.hta` o `.exe` dejaba esos archivos en la
+ * carpeta que el usuario abre desde Descargas, donde un doble clic ejecuta
+ * contenido ajeno. Sólo pasan extensiones de medios; lo demás se guarda como
+ * `.ts`, que es lo que un HLS transporta por defecto.
+ */
 function extensionDe(url: string): string {
   const encontrada = /\.([a-z0-9]{1,5})(?:[?#]|$)/i.exec(new URL(url).pathname)?.[1]
+  const extension = (encontrada ?? '').toLowerCase()
 
-  return (encontrada ?? 'ts').toLowerCase()
+  return EXTENSIONES_DE_MEDIOS.has(extension) ? extension : 'ts'
 }
 
 /**
@@ -167,6 +215,8 @@ async function descargarSegmentos(
 ): Promise<{ lineas: string[]; segmentos: number; bytes: number }> {
   const lineas: string[] = []
   const duracionTotal = duracionDePlaylist(texto)
+  const presupuesto = input.maxBytes ?? MAX_HLS_BYTES
+  const maxSegmentos = input.maxSegments ?? MAX_HLS_SEGMENTS
   let segmentos = 0
   let iniciales = 0
   let bytes = 0
@@ -196,6 +246,14 @@ async function descargarSegmentos(
     input.onProgress?.(bajados, estimarTotal(hecha, bajados))
   }
 
+  /** Lo que queda del presupuesto total; si no queda nada, la descarga se corta. */
+  const restante = (): number => {
+    const queda = presupuesto - bytes
+    if (queda <= 0) throw new Error(`la descarga HLS pasa del tope de ${presupuesto} bytes`)
+
+    return queda
+  }
+
   for (const cruda of texto.split(/\r?\n/)) {
     const linea = cruda.trimEnd()
 
@@ -215,16 +273,23 @@ async function descargarSegmentos(
         continue
       }
 
+      if (iniciales >= MAX_HLS_INITS) {
+        throw new Error(`la playlist pasa del tope de ${MAX_HLS_INITS} inicializadores`)
+      }
+
       const url = new URL(uri, base).toString()
       const nombre = `init-${String(iniciales).padStart(5, '0')}.${extensionDe(url)}`
       iniciales += 1
 
+      await input.checkFreeSpace?.()
       const bajado = await downloadFile({
         url,
         filePath: join(input.dir, nombre),
         ...(input.headers === undefined ? {} : { headers: input.headers }),
         signal: input.signal,
         fetchImpl,
+        maxBytes: restante(),
+        ...(input.checkFreeSpace === undefined ? {} : { checkSpace: input.checkFreeSpace }),
       })
       bytes += bajado.bytes
       bytesIniciales += bajado.bytes
@@ -241,16 +306,23 @@ async function descargarSegmentos(
     }
 
     // Una línea que no es etiqueta es una URI de segmento.
+    if (segmentos >= maxSegmentos) {
+      throw new Error(`la playlist pasa del tope de ${maxSegmentos} segmentos`)
+    }
+
     const url = new URL(linea, base).toString()
     const nombre = `segmento-${String(segmentos).padStart(5, '0')}.${extensionDe(url)}`
     segmentos += 1
 
+    await input.checkFreeSpace?.()
     const bajado = await downloadFile({
       url,
       filePath: join(input.dir, nombre),
       ...(input.headers === undefined ? {} : { headers: input.headers }),
       signal: input.signal,
       fetchImpl,
+      maxBytes: restante(),
+      ...(input.checkFreeSpace === undefined ? {} : { checkSpace: input.checkFreeSpace }),
       ...(input.onProgress === undefined
         ? {}
         : {
