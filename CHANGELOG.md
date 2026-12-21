@@ -7,6 +7,19 @@ está publicando —desde `## [X.Y.Z]` hasta el encabezado siguiente— y la peg
 se escriba aquí es lo que se lee en la página de descargas. La versión la sube `release-please` en los
 diez `package.json`; este archivo lo mantiene él cuando el PR de release se fusiona.
 
+## [0.16.0](https://github.com/zxuru/rona/compare/v0.15.3...v0.16.0) (2026-12-21)
+
+
+### Features
+
+* **nativo-win,servidor:** Inicio con listas y AniList, Historial, Descargas WinUI y proxy endurecido ([7232148](https://github.com/zxuru/rona/commit/7232148382ef03b2a3b8b2330be11f070b76fdd0))
+* **nativo-win:** cliente WinUI 3 para Windows con proxy mf=1 y arranque tolerante ([c8a5b81](https://github.com/zxuru/rona/commit/c8a5b812413e53a884d97eca814a9cbf2d3da01d))
+
+
+### Bug Fixes
+
+* **windows:** calcular el SHA-256 del portable con .NET en vez de Get-FileHash ([9936586](https://github.com/zxuru/rona/commit/99365863336f4ad5aeb953d434f8ec2004f5a5e3))
+
 ## [0.15.3](https://github.com/zxuru/rona/compare/v0.15.2...v0.15.3) (2026-12-19)
 
 
