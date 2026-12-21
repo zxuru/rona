@@ -19,6 +19,7 @@
     "nativo:windows": "powershell -NoProfile -ExecutionPolicy Bypass -File nativo/scripts/construir.ps1 -Ejecutar",
     "nativo:empaquetar:windows": "powershell -NoProfile -ExecutionPolicy Bypass -File packaging/windows/empaquetar.ps1",
     "nativo-win:build": "powershell -NoProfile -ExecutionPolicy Bypass -File nativo-win/scripts/compilar.ps1",
+    "nativo-win:empaquetar:windows": "powershell -NoProfile -ExecutionPolicy Bypass -File packaging/windows/empaquetar-winui.ps1",
     "nativo-win": "bun run nativo-win:build && dotnet run --project nativo-win -c Debug -p:Platform=x64 --no-build",
     "typecheck": "tsc --noEmit",
     "lint": "biome check .",
