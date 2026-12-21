@@ -197,14 +197,39 @@ describe('claves, inicializadores y discontinuidad', () => {
     expect(salida.text).toContain('#EXT-X-KEY:METHOD=AES-128,URI="/stream/TICKET/key/2",IV=0x9c7d')
   })
 
-  test('una etiqueta desconocida con URI no se toca: no es una clave', () => {
-    const salida = rewritePlaylist('#EXTM3U\n#EXT-X-INVENTADA:URI="x.bin"\n', {
+  test('una etiqueta desconocida con URI se descarta: no se sabe reescribir', () => {
+    const salida = rewritePlaylist('#EXTM3U\n#EXT-X-INVENTADA:URI="x.bin"\n#EXTINF:4,\nseg.ts\n', {
       ticket: 'T',
       baseUrl: 'https://ejemplo/a.m3u8',
     })
 
     expect(salida.keys).toEqual([])
-    expect(salida.text).toContain('#EXT-X-INVENTADA:URI="x.bin"')
+    expect(salida.uris).toEqual(['https://ejemplo/seg.ts'])
+    expect(salida.text).not.toContain('#EXT-X-INVENTADA')
+    expect(salida.text).not.toContain('x.bin')
+    expect(salida.text).toContain('/stream/T/seg/0')
+  })
+
+  test('las etiquetas accesorias con URI que no se reescriben no llegan al reproductor', () => {
+    const casos = [
+      '#EXT-X-SESSION-DATA:DATA-ID="x",URI="datos.json"',
+      '#EXT-X-IMAGE-STREAM-INF:BANDWIDTH=1,URI="miniaturas.m3u8"',
+      '#EXT-X-CONTENT-STEERING:SERVER-URI="servidor.json"',
+      '#EXT-X-DATERANGE:ID="x",X-ASSET-URI="anuncio.mp4"',
+    ]
+
+    for (const linea of casos) {
+      const salida = rewritePlaylist(
+        `#EXTM3U\n#EXT-X-PROGRAM-DATE-TIME:2026-01-01T00:00:00Z\n${linea}\n#EXTINF:4,\nseg.ts\n`,
+        { ticket: 'T', baseUrl: 'https://ejemplo/a.m3u8' },
+      )
+
+      expect(salida.text, linea).not.toContain(linea)
+      expect(salida.text, linea).not.toMatch(/\.(?:json|m3u8|mp4)/)
+      // Las etiquetas sin URI siguen copiándose tal cual.
+      expect(salida.text, linea).toContain('#EXT-X-PROGRAM-DATE-TIME:2026-01-01T00:00:00Z')
+      expect(salida.uris, linea).toEqual(['https://ejemplo/seg.ts'])
+    }
   })
 
   test('una clave con comillas simples también se reescribe', () => {

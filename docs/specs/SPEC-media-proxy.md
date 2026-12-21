@@ -97,8 +97,9 @@ Comportamiento de la ruta de portadas (`GET /api/cover/:providerId/:ref`):
   detalle del cliente.
 - Una `:ref` con forma de ascenso (`..%2F..%2Fetc%2Fpasswd`) llega entera como parámetro. Hoy es
   sólo una clave de consulta en la base y ahí no hay recorrido posible, pero **el nombre de archivo
-  de la caché en disco no se deriva nunca de la referencia**, sino de un hash. La comprobación de
-  confinamiento, si se cachea en disco, es la de `packages/server/src/static-assets.ts`.
+  de la caché en disco no se deriva nunca de la referencia**, sino de un hash. Si se cachea en
+  disco, la ruta debe quedar confinada a la raíz de la caché; el servidor ya no sirve archivos
+  estáticos porque la interfaz es el cliente nativo Qt.
 - El `Content-Type` servido sale de una **lista blanca de tipos ráster** (`image/png`, `image/jpeg`,
   `image/webp`, `image/gif`, `image/avif`) y lo decide el proxy, nunca el upstream — igual que T26b.
   Un tipo fuera de la lista, `image/svg+xml` incluido, se rechaza con 415: un SVG es un documento

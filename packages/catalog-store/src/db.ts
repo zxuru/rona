@@ -44,14 +44,76 @@ export type StoreConnection = SqlDatabase
  * aplicación pueda recuperarse con una alternativa. Falla, y quien arranca lo
  * cuenta.
  */
-export function openDb(path: string): SqlDatabase {
-  const db = new Database(path, { create: true })
+/** Intentos al abrir la base si el archivo está ocupado un instante. */
+export const OPEN_DB_ATTEMPTS = 4
 
-  db.exec('PRAGMA journal_mode = WAL')
-  db.exec('PRAGMA foreign_keys = ON')
-  db.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`)
+/** Espera base entre intentos; crece con cada uno (300, 600, 900 ms…). */
+export const OPEN_DB_RETRY_MS = 300
 
-  return wrapDatabase(db)
+export interface OpenDbOptions {
+  readonly attempts?: number
+  readonly retryMs?: number
+}
+
+/**
+ * ¿Es un fallo que puede desaparecer solo?
+ *
+ * SQLite abre el archivo en **sólo lectura** sin avisar cuando otro proceso
+ * (un antivirus, una copia de seguridad, la instancia anterior cerrándose) lo
+ * tiene un instante sin compartir escritura. La conexión queda viva, las
+ * lecturas van, y la primera escritura —guardar episodios, una marca, el
+ * progreso— falla con «attempt to write a readonly database». Reabrir tras una
+ * pausa corta lo resuelve; por eso se reconoce como fallo pasajero.
+ */
+function esFalloPasajero(cause: unknown): boolean {
+  const texto = cause instanceof Error ? `${cause.name} ${cause.message}` : String(cause)
+  return /readonly|read-only|locked|busy|unable to open/i.test(texto)
+}
+
+/**
+ * Comprueba que la conexión acepta escritura sin tocar datos.
+ *
+ * No vale `BEGIN IMMEDIATE`: en modo WAL esa orden sólo toma bloqueos y una
+ * conexión abierta en sólo lectura la supera. El fallo aparece al escribir la
+ * primera página. Por eso se reescribe `user_version` con el mismo valor que ya
+ * tiene: fuerza una escritura real de la cabecera sin cambiar ni una fila. Si la
+ * conexión es de sólo lectura, aquí salta `SQLITE_READONLY` y se puede reintentar
+ * antes de entregar una base que parece buena pero no guarda nada.
+ */
+function comprobarEscritura(db: Database): void {
+  const fila = (db.query('PRAGMA user_version').get() ?? {}) as Record<string, unknown>
+  const actual = Number(fila.user_version ?? Object.values(fila)[0] ?? 0)
+  const version = Number.isInteger(actual) && actual >= 0 ? actual : 0
+  db.exec(`PRAGMA user_version = ${version}`)
+}
+
+export function openDb(path: string, options: OpenDbOptions = {}): SqlDatabase {
+  const attempts = Math.max(1, options.attempts ?? OPEN_DB_ATTEMPTS)
+  const retryMs = Math.max(0, options.retryMs ?? OPEN_DB_RETRY_MS)
+  let lastError: unknown
+
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    const db = new Database(path, { create: true })
+    try {
+      db.exec('PRAGMA journal_mode = WAL')
+      db.exec('PRAGMA foreign_keys = ON')
+      db.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`)
+      comprobarEscritura(db)
+
+      return wrapDatabase(db)
+    } catch (cause) {
+      lastError = cause
+      try {
+        db.close()
+      } catch {
+        // Una conexión que no llegó a abrirse del todo no siempre se puede cerrar.
+      }
+      if (attempt + 1 >= attempts || !esFalloPasajero(cause)) throw cause
+      Bun.sleepSync(retryMs * (attempt + 1))
+    }
+  }
+
+  throw lastError
 }
 
 /**

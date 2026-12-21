@@ -346,19 +346,6 @@ describe('M8 · el proxy no sale a donde no debe', () => {
   })
 })
 
-describe('M9 · confinamiento de los archivos servidos', () => {
-  test('el ascenso con puntos no se sirve', async () => {
-    // La comprobación vive en `static-assets.test.ts`, que es donde está el
-    // código; aquí se comprueba que sigue habiendo pruebas que la miran.
-    const fuente = await Bun.file(
-      fileURLToPath(new URL('../packages/server/src/static-assets.test.ts', import.meta.url)),
-    ).text()
-
-    expect(fuente).toContain('bloquea el ascenso con puntos suspensivos')
-    expect(fuente).toContain('bloquea el ascenso escondido en medio')
-  })
-})
-
 describe('M10 · inyección hacia mpv', () => {
   test('un valor con salto de línea se rechaza', async () => {
     const { mpvArgs } = await import('@rona/media-proxy')
@@ -368,21 +355,6 @@ describe('M10 · inyección hacia mpv', () => {
     })
 
     expect(salida.ok).toBe(false)
-  })
-})
-
-describe('M11 · esquemas de datos de proveedor', () => {
-  test('`safeUrl` rechaza lo que ejecuta', async () => {
-    const { safeUrl } = await import('../packages/web/src/lib/safe-url')
-
-    for (const malo of [
-      'javascript:alert(1)',
-      'data:text/html,x',
-      'vbscript:x',
-      'file:///etc/passwd',
-    ]) {
-      expect(safeUrl(malo), malo).toBeNull()
-    }
   })
 })
 

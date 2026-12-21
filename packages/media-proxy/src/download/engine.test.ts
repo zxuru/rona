@@ -333,6 +333,38 @@ describe('la descarga de una tarea', () => {
     })
   })
 
+  test('una descarga HLS sin espacio se corta en el siguiente segmento', async () => {
+    await conRaiz(async (root) => {
+      let consultas = 0
+      const rutas = downloadPaths(root, TAREA)
+
+      await expect(
+        downloadTask({
+          root,
+          task: TAREA,
+          signal: new AbortController().signal,
+          resolve: async () => ({ url: 'https://fixture.invalid/master.m3u8', kind: 'hls' }),
+          fetchImpl: servidor({
+            'https://fixture.invalid/master.m3u8': HLS.master,
+            'https://fixture.invalid/media.m3u8': HLS.media,
+            'https://fixture.invalid/a.ts': 'A',
+            'https://fixture.invalid/b.ts': 'B',
+          }),
+          // La comprobación inicial y la del primer segmento ven sitio; la del
+          // segundo ya no. El primer segmento quedó escrito y el segundo no.
+          freeBytes: async () => {
+            consultas += 1
+            return consultas <= 2 ? MIN_FREE_BYTES * 2 : 0
+          },
+        }),
+      ).rejects.toThrow('espacio')
+
+      expect(consultas).toBe(3)
+      expect(await readFile(join(rutas.dir, 'segmento-00000.ts'), 'utf8')).toBe('A')
+      await expect(stat(join(rutas.dir, 'segmento-00001.ts'))).rejects.toThrow()
+    })
+  })
+
   test('si el proveedor no da stream, se denuncia sin tocar el disco', async () => {
     await conRaiz(async (root) => {
       await expect(

@@ -1,11 +1,5 @@
 {
   "extends": "./tsconfig.base.json",
-  "include": [
-    "packages/*/src/**/*",
-    "packages/*/e2e/**/*",
-    "scripts/**/*",
-    "tests/**/*",
-    "desktop/ui/**/*.ts"
-  ],
-  "exclude": ["node_modules", "packages/web/dist", "packages/web/e2e"]
+  "include": ["packages/*/src/**/*", "scripts/**/*", "tests/**/*"],
+  "exclude": ["node_modules", "nativo/build"]
 }

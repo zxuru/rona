@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
+import { chmod, mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -45,6 +45,8 @@ const TABLAS_POSTERIORES = [
   'adult_ref',
   'watched_title',
   'plan_to_watch',
+  'user_list',
+  'user_list_item',
   'download',
   'download_subtitle',
   'aniskip_cache',
@@ -167,6 +169,41 @@ describe('apertura de la base', () => {
 
     expect(tableNames(db)).toEqual(['prueba'])
     db.close()
+  })
+
+  test('no entrega una base que sólo se puede leer: avisa en vez de fallar al primer guardado', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'rona-store-'))
+    const path = join(dir, 'rona.db')
+
+    try {
+      const db = openDb(path)
+      db.exec('CREATE TABLE prueba (a INTEGER)')
+      db.close()
+      await chmod(path, 0o444)
+
+      // En Windows el atributo de sólo lectura hace que SQLite abra la base en
+      // ese modo sin quejarse; escribir después daría «attempt to write a
+      // readonly database». openDb tiene que detectarlo al abrir y fallar.
+      expect(() => openDb(path, { attempts: 2, retryMs: 1 })).toThrow(
+        /readonly|read-only|unable to open/i,
+      )
+    } finally {
+      await chmod(path, 0o666).catch(() => {})
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  test('con la base escribible, la comprobación de apertura no deja transacción abierta', async () => {
+    await withDb((db) => {
+      // `comprobarEscritura` reescribe user_version con su mismo valor: tras
+      // abrir, la versión no cambió, no queda transacción abierta y se puede
+      // escribir de verdad.
+      expect(db.query('PRAGMA user_version').get()).toEqual({ user_version: 0 })
+      db.exec('BEGIN IMMEDIATE')
+      db.exec('CREATE TABLE prueba (a INTEGER)')
+      db.exec('COMMIT')
+      expect(tableNames(db)).toEqual(['prueba'])
+    })
   })
 })
 

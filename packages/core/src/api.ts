@@ -464,6 +464,50 @@ export const planToWatchRequestSchema = z.strictObject({
 })
 
 /**
+ * Las listas personalizadas del usuario.
+ *
+ * Una lista tiene nombre libre -recortado, entre 1 y 60 caracteres, único sin
+ * distinguir mayúsculas- y sus obras son las mismas tarjetas que «quiero ver».
+ * Son independientes de favorito, visto y «quiero ver»: meter una obra en una
+ * lista no escribe en ninguna de las otras marcas.
+ *
+ * `contains` solo viaja cuando la lectura preguntó por una obra concreta
+ * (`?providerId=..&ref=..`, para los interruptores de la ficha). El schema es
+ * estricto a propósito: sin la pregunta, el campo no está.
+ */
+export const USER_LIST_NAME_MAX = 60
+
+export const userListNameSchema = z.string().trim().min(1).max(USER_LIST_NAME_MAX)
+
+export const userListSummarySchema = z.strictObject({
+  id: z.number().int().positive(),
+  name: z.string().min(1).max(USER_LIST_NAME_MAX),
+  itemCount: z.number().int().nonnegative(),
+  updatedAt: z.iso.datetime(),
+  contains: z.boolean().optional(),
+})
+
+export const userListsResponseSchema = z.strictObject({
+  lists: z.array(userListSummarySchema),
+})
+
+export const userListResponseSchema = z.strictObject({
+  id: z.number().int().positive(),
+  name: z.string().min(1).max(USER_LIST_NAME_MAX),
+  items: z.array(animeSummarySchema),
+})
+
+/** Crear o renombrar una lista: solo el nombre. */
+export const userListRequestSchema = z.strictObject({
+  name: userListNameSchema,
+})
+
+/** Meter una obra en una lista. Mismo cuerpo que las otras marcas, sin `value`. */
+export const userListAddItemRequestSchema = z.strictObject({
+  ref: providerRefSchema,
+})
+
+/**
  * Una pista de subtítulos tal y como la ve el cliente.
  *
  * La `url` es la ruta del proxy con su ticket, no la del upstream —igual que la
@@ -848,7 +892,7 @@ export const profileResponseSchema = z.strictObject({
  * tiene delante antes de interpretarlo. No se negocia: un cambio incompatible
  * sube el número y el importador viejo rechaza el archivo en vez de leerlo mal.
  */
-export const PROFILE_EXPORT_VERSION = 1
+export const PROFILE_EXPORT_VERSION = 2
 
 /**
  * Una marca del perfil, tal como viaja en el archivo.
@@ -865,7 +909,19 @@ export const profileExportEntrySchema = z.strictObject({
 })
 
 /**
- * El perfil exportable: favoritos, vistos y «quiero ver», con su versión.
+ * Una lista personalizada dentro del archivo del perfil.
+ *
+ * El nombre viaja tal cual se pintaba -recortado por el schema- y las obras como
+ * marcas normales. Importar una lista no toca favorito, visto ni «quiero ver».
+ */
+export const profileExportListSchema = z.strictObject({
+  name: userListNameSchema,
+  items: z.array(profileExportEntrySchema),
+})
+
+/**
+ * El perfil exportable: favoritos, vistos, «quiero ver» y listas propias, con su
+ * versión.
  *
  * **Sin secretos.** No lleva la clave de TMDB, la cookie de sesión, las rutas del
  * disco ni el historial de búsquedas: el archivo se guarda o se comparte fuera de
@@ -873,11 +929,27 @@ export const profileExportEntrySchema = z.strictObject({
  * de visionado tampoco viaja: esto es lo que se puede volver a marcar, no un
  * registro de lo que se vio.
  *
- * Las tres listas son independientes, como en la base: importar un favorito no
- * marca la obra como vista ni la pone en «quiero ver».
+ * Las listas son independientes, como en la base: importar un favorito no marca
+ * la obra como vista ni la pone en «quiero ver», y meterla en una lista tampoco.
+ * La versión 2 añadió `lists`; la 1 se sigue leyendo con `profileExportV1Schema`.
  */
 export const profileExportSchema = z.strictObject({
   version: z.literal(PROFILE_EXPORT_VERSION),
+  favorites: z.array(profileExportEntrySchema),
+  watched: z.array(profileExportEntrySchema),
+  planToWatch: z.array(profileExportEntrySchema),
+  lists: z.array(profileExportListSchema),
+})
+
+/**
+ * El archivo de la versión 1, sin listas personalizadas.
+ *
+ * Existe solo para que el importador acepte los archivos que exportó la versión
+ * anterior: se leen como si trajeran `lists: []`. Un archivo v1 con `lists` dentro
+ * no valida -el schema es estricto-, porque la versión 1 nunca las tuvo.
+ */
+export const profileExportV1Schema = z.strictObject({
+  version: z.literal(1),
   favorites: z.array(profileExportEntrySchema),
   watched: z.array(profileExportEntrySchema),
   planToWatch: z.array(profileExportEntrySchema),
@@ -886,16 +958,19 @@ export const profileExportSchema = z.strictObject({
 /**
  * El resultado de importar un perfil.
  *
- * Los tres primeros cuentan **marcas nuevas**: las que no estaban y quedaron
- * puestas. `skipped` cuenta las referencias que la base local no conoce; no se
- * inventan ni se piden a un proveedor, porque importar no puede llenar la caché.
- * Importar dos veces el mismo archivo devuelve ceros en los tres primeros y el
- * mismo `skipped`.
+ * Los recuentos de marcas -`favorites`, `watched`, `planToWatch` y `listItems`-
+ * cuentan **marcas nuevas**: las que no estaban y quedaron puestas. `lists` cuenta
+ * listas nuevas creadas por el archivo. `skipped` cuenta las referencias que la
+ * base local no conoce; no se inventan ni se piden a un proveedor, porque importar
+ * no puede llenar la caché. Importar dos veces el mismo archivo devuelve ceros en
+ * todo salvo en `skipped`.
  */
 export const profileImportResponseSchema = z.strictObject({
   favorites: z.number().int().nonnegative(),
   watched: z.number().int().nonnegative(),
   planToWatch: z.number().int().nonnegative(),
+  lists: z.number().int().nonnegative(),
+  listItems: z.number().int().nonnegative(),
   skipped: z.number().int().nonnegative(),
 })
 
@@ -1115,6 +1190,25 @@ export const enrichmentBatchItemSchema = z.strictObject({
 
 export const enrichmentBatchResponseSchema = z.strictObject({
   items: z.array(enrichmentBatchItemSchema),
+})
+
+/**
+ * Una miniatura de episodio que AniList publica para una obra.
+ *
+ * AniList no da una imagen por cada capítulo de la ficha: da las de
+ * `streamingEpisodes`, una lista de los capítulos que alguna plataforma legal
+ * tiene publicados. Llegan sin número explícito (va dentro del título), así que
+ * el servidor lo extrae y descarta lo que no puede situar. `number` es el número
+ * de episodio dentro de la obra; `image` es la ruta local que sirve la miniatura.
+ */
+export const episodeImageSchema = z.strictObject({
+  number: z.number().int().positive(),
+  image: z.string().min(1),
+})
+
+/** Las miniaturas de episodio de una obra. Lista vacía es "AniList no las tiene". */
+export const episodeImagesResponseSchema = z.strictObject({
+  items: z.array(episodeImageSchema),
 })
 
 /**
@@ -1427,6 +1521,13 @@ export type WatchedTitleRequest = z.infer<typeof watchedTitleRequestSchema>
 export type WatchedTitlesResponse = z.infer<typeof watchedTitlesResponseSchema>
 export type PlanToWatchRequest = z.infer<typeof planToWatchRequestSchema>
 export type PlanToWatchResponse = z.infer<typeof planToWatchResponseSchema>
+export type UserListSummary = z.infer<typeof userListSummarySchema>
+export type UserListsResponse = z.infer<typeof userListsResponseSchema>
+export type UserListResponse = z.infer<typeof userListResponseSchema>
+export type UserListRequest = z.infer<typeof userListRequestSchema>
+export type UserListAddItemRequest = z.infer<typeof userListAddItemRequestSchema>
+export type ProfileExportList = z.infer<typeof profileExportListSchema>
+export type ProfileExportV1 = z.infer<typeof profileExportV1Schema>
 export type WatchHistoryItem = z.infer<typeof watchHistoryItemSchema>
 export type WatchHistoryResponse = z.infer<typeof watchHistoryResponseSchema>
 export type ProfileResponse = z.infer<typeof profileResponseSchema>
@@ -1468,6 +1569,8 @@ export type EnrichmentResponse = z.infer<typeof enrichmentResponseSchema>
 export type EnrichmentBatchRequest = z.infer<typeof enrichmentBatchRequestSchema>
 export type EnrichmentBatchItem = z.infer<typeof enrichmentBatchItemSchema>
 export type EnrichmentBatchResponse = z.infer<typeof enrichmentBatchResponseSchema>
+export type EpisodeImage = z.infer<typeof episodeImageSchema>
+export type EpisodeImagesResponse = z.infer<typeof episodeImagesResponseSchema>
 export type AniListRelatedItem = z.infer<typeof anilistRelatedItemSchema>
 export type AniListRelatedResponse = z.infer<typeof anilistRelatedResponseSchema>
 export type AccesoDirectoResponse = z.infer<typeof accesoDirectoResponseSchema>

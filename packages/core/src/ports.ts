@@ -2,8 +2,8 @@
  * Las fronteras entre la aplicación y la cáscara.
  *
  * `packages/server` y `packages/catalog-store` no deben saber si corren sobre
- * Bun, sobre un comando Rust o sobre un WebView. Lo que necesitan del exterior
- * entra por estas interfaces; cada plataforma pone su implementación.
+ * Bun, sobre un comando nativo o dentro de otro cliente. Lo que necesitan del
+ * exterior entra por estas interfaces; cada plataforma pone su implementación.
  *
  * Son puertos pequeños a propósito. Un puerto que intenta cubrir «todo el
  * sistema de archivos» o «toda la red» acaba siendo una copia de la API de Bun y

@@ -53,6 +53,24 @@ function describe(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause)
 }
 
+/**
+ * Anota un fallo de caché sin dejar que la anotación tumbe la respuesta.
+ *
+ * `onError` suele escribir el fallo en la base (tabla `revalidate_error`); si la
+ * base es justo lo que falla, ese segundo error tampoco puede llegar al usuario.
+ */
+function avisar(
+  onError: ((key: string, message: string) => void) | undefined,
+  key: string,
+  cause: unknown,
+): void {
+  try {
+    onError?.(key, describe(cause))
+  } catch {
+    // El fallo original ya se contaba al no poder escribir la caché.
+  }
+}
+
 const NUNCA_ABORTA = new AbortController().signal
 
 export async function readThrough<T>(options: ReadThroughOptions<T>): Promise<CacheOutcome<T>> {
@@ -60,7 +78,15 @@ export async function readThrough<T>(options: ReadThroughOptions<T>): Promise<Ca
 
   if (cached === null) {
     const value = await options.fetch(NUNCA_ABORTA)
-    await options.write(value)
+    // Guardar en la caché es una comodidad, no parte de la respuesta: si la base
+    // está bloqueada o en sólo lectura (SQLITE_READONLY), el dato recién traído
+    // del proveedor se sirve igual y se anota el fallo. Antes una escritura de
+    // caché fallida tumbaba la lista de episodios entera.
+    try {
+      await options.write(value)
+    } catch (cause) {
+      avisar(options.onError, options.key, cause)
+    }
 
     return { value, source: 'miss' }
   }
@@ -82,7 +108,7 @@ export async function readThrough<T>(options: ReadThroughOptions<T>): Promise<Ca
       // No se relanza: el error se anota aquí y el trabajo se da por terminado.
       // Relanzarlo lo contaría dos veces si el revalidador tuviera su propio
       // manejador, y el fallo de un refresco de fondo no tiene a quién avisar.
-      options.onError?.(options.key, describe(cause))
+      avisar(options.onError, options.key, cause)
     }
   })
 

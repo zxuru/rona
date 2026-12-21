@@ -387,6 +387,26 @@ describe('lo que llega de fuera', () => {
     expect(resultado.ok ? '' : resultado.error.message).toContain('forma esperada')
   })
 
+  test('una respuesta enorme se corta mientras llega y no se lee entera', async () => {
+    let tirones = 0
+    const enorme = new ReadableStream<Uint8Array>({
+      pull(controlador) {
+        tirones += 1
+        controlador.enqueue(new Uint8Array(64 * 1024))
+      },
+    })
+    const { client } = cliente([() => new Response(enorme, { status: 200 })])
+
+    const resultado = await client.query({ key: 'uno', ...CONSULTA })
+
+    expect(resultado.ok).toBe(false)
+    expect(resultado.ok ? '' : resultado.error.message).toContain('tope')
+    // 2 MiB en trozos de 64 KiB son 32; con el margen del lector, muchos menos
+    // que los que pediría un cuerpo que no se acaba nunca.
+    expect(tirones).toBeGreaterThanOrEqual(33)
+    expect(tirones).toBeLessThan(64)
+  })
+
   test('un estado que no es 2xx se cuenta con su código', async () => {
     const { client } = cliente([() => new Response('{}', { status: 500 })])
 

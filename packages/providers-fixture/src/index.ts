@@ -309,7 +309,7 @@ export function fixtureOptionsFromEnv(env: Record<string, string | undefined>): 
   }
 }
 
-/** El entorno del proceso, o uno vacío cuando no hay proceso (WebView). */
+/** El entorno del proceso, o uno vacío cuando no hay proceso (cliente embebido). */
 function entorno(): Record<string, string | undefined> {
   return typeof process === 'undefined' ? {} : process.env
 }

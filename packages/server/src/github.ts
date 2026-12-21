@@ -33,7 +33,13 @@
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, resolve, sep } from 'node:path'
 import { AppError, type GithubRepoLocation, MAX_REPO_PATH_LENGTH } from '@rona/core'
-import { createPinnedFetch, type FetchLike, fetchAllowed, type Resolver } from '@rona/media-proxy'
+import {
+  createPinnedFetch,
+  type FetchLike,
+  fetchAllowed,
+  type Resolver,
+  readCappedText,
+} from '@rona/media-proxy'
 import { z } from 'zod'
 
 /** El host de la API. Es el que dice la rama por defecto y el árbol. */
@@ -303,21 +309,23 @@ async function get(
     return { ok: false, error: statusError(response.status, url) }
   }
 
-  // El tope se mira antes de leer cuando GitHub lo dice, y después por si no lo
-  // dice: una respuesta sin `content-length` se leería entera si no.
+  // El tope se mira antes de leer cuando GitHub lo dice, y se corta mientras
+  // llega cuando no lo dice o miente: una respuesta sin `content-length` ya no
+  // se acumula entera en memoria.
   const declared = Number(response.headers.get('content-length') ?? '0')
   if (declared > MAX_TREE_BYTES) {
     return { ok: false, error: tooLarge(declared) }
   }
 
-  const body = await response.text().catch(() => undefined)
-  if (body === undefined)
+  let leida: Awaited<ReturnType<typeof readCappedText>>
+  try {
+    leida = await readCappedText(response, MAX_TREE_BYTES)
+  } catch {
     return { ok: false, error: failure('la respuesta no se pudo leer', { url }) }
-  if (Buffer.byteLength(body, 'utf8') > MAX_TREE_BYTES) {
-    return { ok: false, error: tooLarge(Buffer.byteLength(body, 'utf8')) }
   }
+  if (!leida.ok) return { ok: false, error: tooLarge(leida.seen) }
 
-  return { ok: true, body }
+  return { ok: true, body: leida.text }
 }
 
 function hostOf(raw: string): string {

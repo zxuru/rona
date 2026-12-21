@@ -39,17 +39,28 @@ export const TTL_SECONDS = {
   // se hizo y se respondió que no, y repetirla cada carga gastaría del presupuesto
   // de un tercero por nada.
   anilistMiss: 604800,
-  // El ranking y lo recién emitido: seis horas y media hora.
-  anilistTop: 21600,
+  // El ranking de Inicio y lo recién emitido: un día y media hora. El ranking se
+  // mueve despacio -como mucho cambia cuando AniList actualiza notas o listas- y
+  // cada consulta gasta presupuesto del tercero; la parrilla sí cambia por horas.
+  anilistTop: 86400,
   anilistSchedule: 1800,
+  // El top 100 por puntuación y las películas del año: un día, como el resto de
+  // rankings de Inicio. El ranking por puntuación se mueve aún menos que la
+  // popularidad y la lista de películas solo cambia cuando entra o sale una.
+  anilistTop100: 86400,
+  anilistMovies: 86400,
+  // Lo que es tendencia ahora en AniList: un día, el mínimo de las filas de Inicio.
+  // Es la que más se mueve de las tres, pero una carga al día basta para una fila
+  // que se enseña como escaparate y evita gastar la ráfaga en cada apertura.
+  anilistTrending: 86400,
   // Las relaciones de una obra —su secuela, su precuela—: una semana. Es la
   // estructura de una franquicia, y una secuela aparece cuando se anuncia, no
   // cada día. La añade T124.
   anilistRelated: 604800,
-  // Lo que AniList tiene de un término como estudio o como género: seis horas,
-  // como el ranking. Un estudio estrena como mucho una vez por temporada y su
-  // lista cambia cuando se anuncia la obra, no cada día. La añade T138.
-  anilistSearch: 21600,
+  // Lo que AniList tiene de un término como estudio o como género: un día, como
+  // el resto de listas de AniList. Un estudio estrena como mucho una vez por
+  // temporada y su lista cambia cuando se anuncia la obra, no cada día. La añade T138.
+  anilistSearch: 86400,
   // Los intervalos saltable de un episodio, de AniSkip: un mes. Una vez que la
   // comunidad los publica no cambian —son los segundos en los que empieza y acaba
   // la intro de un capítulo que ya se emitió—, y cada consulta es una petición a

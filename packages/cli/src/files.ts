@@ -2,8 +2,9 @@
  * El `FileStore` de escritorio, sobre las APIs de Bun/Node.
  *
  * Es el adaptador que el núcleo no puede traer: `packages/core` define el
- * contrato y este archivo lo cumple con el sistema de archivos real. El móvil
- * tendrá el suyo sobre `tauri-plugin-fs`, sin que `readSettings` cambie.
+ * contrato y este archivo lo cumple con el sistema de archivos real. Otro
+ * cliente tendrá el suyo sobre sus propias APIs de archivo, sin que
+ * `readSettings` cambie.
  */
 
 import { chmod, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'

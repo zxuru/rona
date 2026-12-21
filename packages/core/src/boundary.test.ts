@@ -1,7 +1,7 @@
 /**
  * El núcleo no puede depender de una plataforma.
  *
- * `packages/core` lo comparten el servidor Bun, el WebView móvil y cualquier
+ * `packages/core` lo comparten el servidor Bun, el cliente nativo y cualquier
  * adaptador que venga después. Un `node:fs` o un `Bun.file` aquí obligaría a
  * fingir medio Node en el teléfono y volvería a atar el dominio a una cáscara.
  * La prueba recorre el árbol para que el límite no dependa de que alguien lo

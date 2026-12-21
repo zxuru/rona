@@ -1,0 +1,69 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <RootNamespace>RonaWin</RootNamespace>
+    <AssemblyName>Rona</AssemblyName>
+    <AssemblyTitle>RoNa</AssemblyTitle>
+    <Product>RoNa</Product>
+    <Version>0.15.2.0</Version>
+    <FileVersion>0.15.2.0</FileVersion>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon Condition="Exists('Assets\AppIcon.ico')">Assets\AppIcon.ico</ApplicationIcon>
+    <Platforms>x86;x64;ARM64</Platforms>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-$([System.Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString().ToLowerInvariant())</RuntimeIdentifier>
+    <PublishProfile Condition="Exists('Properties\PublishProfiles\win-$(Platform).pubxml')">win-$(Platform).pubxml</PublishProfile>
+    <UseWinUI>true</UseWinUI>
+    <WinUISDKReferences>false</WinUISDKReferences>
+    <WindowsPackageType>None</WindowsPackageType>
+    <EnableMsixTooling>false</EnableMsixTooling>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+
+  <ItemGroup>
+    <!-- El icono se copia SIEMPRE: con PreserveNewest, un bin antiguo con fecha
+         más reciente que el fuente se quedaba con el icono genérico y la ventana
+         lo cargaba de ahí. -->
+    <Content Include="Assets\AppIcon.ico" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
+    <Content Include="Assets\AppIcon.png" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
+    <Manifest Include="$(ApplicationManifest)" />
+  </ItemGroup>
+
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools.MSIX" Version="1.7.261119100">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
+  </ItemGroup>
+
+
+  <!-- Publish Properties -->
+  <PropertyGroup>
+    <PublishReadyToRun Condition="'$(Configuration)' == 'Debug'">False</PublishReadyToRun>
+    <PublishReadyToRun Condition="'$(Configuration)' != 'Debug'">True</PublishReadyToRun>
+    <PublishTrimmed>False</PublishTrimmed>
+  </PropertyGroup>
+
+  <!-- La ventana carga Assets\AppIcon.ico de la carpeta de salida. Si esa copia
+       no es idéntica al icono oficial, la compilación falla aquí y no se cuela
+       un icono genérico en la app. -->
+  <Target Name="VerificarIconoDeLaApp" AfterTargets="Build" Condition="Exists('Assets\AppIcon.ico')">
+    <GetFileHash Files="Assets\AppIcon.ico" Algorithm="SHA256">
+      <Output TaskParameter="Hash" ItemName="_IconoFuente" />
+    </GetFileHash>
+    <GetFileHash Files="$(OutDir)Assets\AppIcon.ico" Algorithm="SHA256">
+      <Output TaskParameter="Hash" ItemName="_IconoSalida" />
+    </GetFileHash>
+    <PropertyGroup>
+      <_HashIconoFuente>@(_IconoFuente)</_HashIconoFuente>
+      <_HashIconoSalida>@(_IconoSalida)</_HashIconoSalida>
+    </PropertyGroup>
+    <Error Condition="'$(_HashIconoFuente)' == '' Or '$(_HashIconoFuente)' != '$(_HashIconoSalida)'" Text="El icono de la app en $(OutDir)Assets\AppIcon.ico no coincide con Assets\AppIcon.ico. Recompila o borra bin y obj." />
+  </Target>
+</Project>

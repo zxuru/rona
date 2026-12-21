@@ -58,10 +58,9 @@ export type Features = Readonly<Record<FeatureName, boolean>>
  * Lo que no se puede activar fuera de escritorio.
  *
  * `downloads`, `cast`, `party` y `remoteServer` **no** están aquí: son funciones
- * que un móvil puede acabar teniendo. `pluginInstall` sí: ejecutar código
- * descargado no cabe en un WebView sandboxeado ni en un APK de tienda, y la
- * decisión de producto es que en móvil los proveedores van incluidos en el
- * build.
+ * que un móvil puede acabar teniendo. `pluginInstall` sí: el alta de código
+ * descargado queda reservada al escritorio; en móvil los proveedores se
+ * resuelven en el build de la app.
  */
 export const DESKTOP_ONLY_FEATURES: readonly FeatureName[] = [
   'tray',

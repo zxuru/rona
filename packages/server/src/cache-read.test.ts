@@ -234,6 +234,30 @@ describe('lectura con caché', () => {
     await expect(readThrough(options)).rejects.toThrow('el proveedor no responde')
     await revalidator.close()
   })
+
+  test('si guardar en la caché falla (base en sólo lectura), el MISS igual sirve lo del proveedor', async () => {
+    const state = estado()
+    const errores: string[] = []
+    const { options, revalidator } = opciones(state, {
+      onError: (key, message) => errores.push(`${key}: ${message}`),
+    })
+    // La escritura falla como SQLite con la base en sólo lectura; anotar el
+    // fallo también falla, y aun así la respuesta tiene que salir.
+    options.write = async () => {
+      throw new Error('attempt to write a readonly database')
+    }
+    options.onError = (key, message) => {
+      errores.push(`${key}: ${message}`)
+      throw new Error('attempt to write a readonly database')
+    }
+
+    const salida = await readThrough(options)
+
+    expect(salida).toEqual({ value: 42, source: 'miss' })
+    expect(state.peticiones).toBe(1)
+    expect(errores).toHaveLength(1)
+    await revalidator.close()
+  })
 })
 
 describe('resumen de orígenes', () => {

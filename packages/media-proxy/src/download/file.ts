@@ -22,6 +22,9 @@ import type { FetchLike } from '../byte-proxy'
 /** Tope de un archivo descargado. Ocho gibabytes es un episodio largo en 4K. */
 export const MAX_FILE_BYTES = 8 * 1024 * 1024 * 1024
 
+/** Cada cuántos bytes escritos se repite la comprobación de espacio libre. */
+const CHECK_SPACE_EVERY_BYTES = 64 * 1024 * 1024
+
 export interface FileDownloadInput {
   readonly url: string
   /** Ruta final; el temporal es esta misma con `.part`. */
@@ -31,6 +34,14 @@ export interface FileDownloadInput {
   readonly fetchImpl?: FetchLike | undefined
   readonly onProgress?: ((bytes: number, totalBytes: number | undefined) => void) | undefined
   readonly maxBytes?: number | undefined
+  /**
+   * Comprobación de espacio libre que se repite cada 64 MiB escritos.
+   *
+   * La comprobación previa del motor es un suelo antes de empezar; en un
+   * archivo de varios gibabytes el disco puede llenarse a mitad de camino. Un
+   * fallo aquí corta la descarga y deja el `.part` como cualquier otro corte.
+   */
+  readonly checkSpace?: (() => Promise<void>) | undefined
 }
 
 export interface FileDownloadResult {
@@ -236,6 +247,7 @@ export async function downloadFile(input: FileDownloadInput): Promise<FileDownlo
 
   const archivo = await open(temporal, desde > 0 ? 'a' : 'w')
   let escritos = desde
+  let siguienteChequeo = escritos + CHECK_SPACE_EVERY_BYTES
 
   try {
     for await (const trozo of respuesta.body) {
@@ -245,6 +257,10 @@ export async function downloadFile(input: FileDownloadInput): Promise<FileDownlo
       if (escritos > maximo) throw new Error(`el archivo pasa del tope de ${maximo} bytes`)
 
       await archivo.write(bytes)
+      if (input.checkSpace !== undefined && escritos >= siguienteChequeo) {
+        await input.checkSpace()
+        siguienteChequeo = escritos + CHECK_SPACE_EVERY_BYTES
+      }
       input.onProgress?.(escritos, total)
     }
   } finally {

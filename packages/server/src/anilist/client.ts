@@ -28,7 +28,13 @@
  */
 
 import { AppError } from '@rona/core'
-import { createPinnedFetch, type FetchLike, fetchAllowed, type Resolver } from '@rona/media-proxy'
+import {
+  createPinnedFetch,
+  type FetchLike,
+  fetchAllowed,
+  type Resolver,
+  readCappedText,
+} from '@rona/media-proxy'
 import { z } from 'zod'
 
 /** El único host de la API. */
@@ -342,16 +348,19 @@ export function createAniListClient(options: AniListClientOptions = {}): AniList
         }
       }
 
-      const texto = await response.text()
-      if (texto.length > MAX_ANILIST_BYTES) {
+      // Con tope mientras llega: `response.text()` acumulaba el cuerpo entero
+      // antes de que la comprobación de tamaño pudiera verlo.
+      const leida = await readCappedText(response, MAX_ANILIST_BYTES)
+      if (!leida.ok) {
         return {
           ok: false,
           error: failure('la respuesta de AniList pasa del tope', {
             key: request.key,
-            bytes: texto.length,
+            bytes: leida.seen,
           }),
         }
       }
+      const texto = leida.text
 
       if (!response.ok) {
         return {

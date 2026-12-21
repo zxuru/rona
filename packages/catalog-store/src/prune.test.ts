@@ -16,6 +16,7 @@ import {
 import { createAnimeRepository } from './repositories/anime'
 import { createEpisodesRepository } from './repositories/episodes'
 import { createFavoritesRepository } from './repositories/favorites'
+import { createUserListsRepository } from './repositories/lists'
 import { createPlanToWatchRepository } from './repositories/plan-to-watch'
 import { createSettingsRepository } from './repositories/settings'
 import { createStreamRepository } from './repositories/stream'
@@ -408,6 +409,21 @@ describe('limpieza de huérfanos', () => {
       expect(informe.deleted.anime).toBe(0)
       expect(cuenta(store.db, 'anime')).toBe(1)
       expect(cuenta(store.db, 'plan_to_watch')).toBe(1)
+    })
+  })
+
+  test('una obra dentro de una lista personalizada tampoco se limpia', async () => {
+    await withStore((store) => {
+      sembrar(store, ref('en-lista'), AHORA - 500 * DAY)
+      const listas = createUserListsRepository(store.db)
+      const lista = listas.createUserList('Con amigos')
+      listas.setUserListItem(lista.id, ref('en-lista'), true)
+
+      const informe = pruneOrphans(store.db, new Date(AHORA))
+
+      expect(informe.deleted.anime).toBe(0)
+      expect(cuenta(store.db, 'anime')).toBe(1)
+      expect(cuenta(store.db, 'user_list_item')).toBe(1)
     })
   })
 

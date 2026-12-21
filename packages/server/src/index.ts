@@ -3,9 +3,7 @@
  */
 
 import { AppError } from '@rona/core'
-import type { Hono } from 'hono'
 import { type AppOptions, createApp } from './app'
-import { staticAssets } from './static-assets'
 
 /** Dirección de escucha por defecto. El modo servidor puede pedir otra. */
 export const LOOPBACK = '127.0.0.1'
@@ -34,11 +32,6 @@ export interface StartOptions extends Omit<AppOptions, 'port'> {
    * contenedor usa `0.0.0.0` a propósito.
    */
   readonly host?: string
-  /**
-   * Build de la interfaz. Cuando se indica, el server sirve la interfaz y la API
-   * en el mismo origen. Sin él —en desarrollo, donde la sirve Vite— sólo la API.
-   */
-  readonly webRoot?: string
 }
 
 /**
@@ -57,20 +50,6 @@ function hostInUrl(host: string): string {
 }
 
 /**
- * Añade el servido de la interfaz a una aplicación ya compuesta.
- *
- * Va aparte y se llama **después** de registrar todas las rutas: el middleware
- * devuelve el `index.html` a lo que no encuentre, así que cualquier ruta
- * registrada después sería inalcanzable. Éste es el único punto donde se monta,
- * y por eso T22 puede montar su contenedor de rutas antes sin sorpresas.
- */
-export function withStaticAssets(app: Hono, root: string): Hono {
-  app.use('*', staticAssets({ root }))
-
-  return app
-}
-
-/**
  * Arranca la aplicación en la interfaz indicada (`127.0.0.1` por defecto).
  *
  * El puerto se lee de forma diferida: con `port: 0` no se sabe cuál es hasta
@@ -81,9 +60,6 @@ export function startServer(options: StartOptions): RunningServer {
   const holder = { port: options.port }
   const host = options.host ?? LOOPBACK
   const app = createApp({ ...options, port: () => holder.port })
-
-  // Los estáticos, los últimos y sólo aquí.
-  const served = options.webRoot === undefined ? app : withStaticAssets(app, options.webRoot)
 
   const server = Bun.serve({
     port: options.port,
@@ -100,7 +76,7 @@ export function startServer(options: StartOptions): RunningServer {
     // admite Bun; el vigilante real de inactividad es el del proxy (30 s), que
     // rearma con cada trozo y sí distingue «lento» de «colgado».
     idleTimeout: 255,
-    fetch: served.fetch,
+    fetch: app.fetch,
   })
 
   const bound = server.port

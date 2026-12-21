@@ -16,11 +16,18 @@
  */
 
 import {
+  ListItemAnimeNotFoundError,
+  ListNameConflictError,
+  normalizeListName,
+  type UserListSummary,
+} from '@rona/catalog-store'
+import {
   errorResponseSchema,
   PROFILE_EXPORT_VERSION,
   type ProfileExportEntry,
   type ProviderRef,
   profileExportSchema,
+  profileExportV1Schema,
   profileImportResponseSchema,
   profileResponseSchema,
   StoreError,
@@ -205,17 +212,28 @@ export function registerProfileRoutes(app: Hono, options: ProfileRouteOptions): 
   app.get('/api/profile/export', async (c) => {
     const store = options.container.store
 
-    const [favoritos, vistos, pendientes] = await Promise.all([
+    const [favoritos, vistos, pendientes, resumenes] = await Promise.all([
       store.listFavorites(),
       store.listWatchedTitles(),
       store.listPlanToWatch(),
+      store.listUserLists(),
     ])
+
+    // Las listas van con sus obras y su nombre, en el orden en que se leen; una
+    // lista vacía viaja vacía para no perder el nombre al exportar e importar.
+    const listas = await Promise.all(
+      resumenes.map(async (resumen) => ({
+        name: resumen.name,
+        items: ((await store.getUserList(resumen.id))?.items ?? []).map(aEntrada),
+      })),
+    )
 
     const perfil = profileExportSchema.parse({
       version: PROFILE_EXPORT_VERSION,
       favorites: favoritos.map(aEntrada),
       watched: vistos.map(aEntrada),
       planToWatch: pendientes.map(aEntrada),
+      lists: listas,
     })
 
     c.header('cache-control', 'no-store')
@@ -251,15 +269,23 @@ export function registerProfileRoutes(app: Hono, options: ProfileRouteOptions): 
         return c.json(errorResponseSchema.parse({ error: 'el cuerpo no es JSON válido' }), 400)
       }
 
-      const parsed = profileExportSchema.safeParse(crudo)
-      if (!parsed.success) {
-        return c.json(
-          errorResponseSchema.parse({ error: `perfil inválido: ${parsed.error.message}` }),
-          400,
-        )
+      // La versión 2 es la actual y trae listas; la 1 se sigue leyendo como si
+      // trajera `lists: []`, porque es lo que exportaba la versión anterior.
+      const parsedV2 = profileExportSchema.safeParse(crudo)
+      const parsedV1 = parsedV2.success ? undefined : profileExportV1Schema.safeParse(crudo)
+      const perfilImportado = parsedV2.success
+        ? parsedV2.data
+        : parsedV1?.success === true
+          ? { ...parsedV1.data, lists: [] }
+          : undefined
+
+      if (perfilImportado === undefined) {
+        const detalle = parsedV2.error?.message ?? 'el archivo no tiene la forma esperada'
+        return c.json(errorResponseSchema.parse({ error: `perfil inválido: ${detalle}` }), 400)
       }
 
       const store = options.container.store
+      const parsed = { data: perfilImportado }
 
       // Las tres listas se leen antes de escribir: `nuevas` significa «no estaba
       // al empezar», y leerlas después contaría como nuevas las que acaba de
@@ -282,12 +308,68 @@ export function registerProfileRoutes(app: Hono, options: ProfileRouteOptions): 
         (ref) => store.setPlanToWatch(ref, true),
       )
 
+      // Las listas se fusionan por nombre normalizado: si ya existe una con ese
+      // nombre se reutiliza -no se duplica ni se pisa su nombre- y solo se añaden
+      // las obras que falten. Una obra que la base no conoce se cuenta como
+      // omitida, igual que en las tres marcas.
+      const existentes = await store.listUserLists()
+      const idPorClave = new Map<string, number>(
+        existentes.map((lista) => [normalizeListName(lista.name).key, lista.id]),
+      )
+      let listasNuevas = 0
+      let itemsNuevos = 0
+      let omitidasEnListas = 0
+
+      for (const lista of parsed.data.lists) {
+        const { name, key } = normalizeListName(lista.name)
+        let id = idPorClave.get(key)
+
+        if (id === undefined) {
+          try {
+            const creada: UserListSummary = await store.createUserList(name)
+            id = creada.id
+            idPorClave.set(key, id)
+            listasNuevas += 1
+          } catch (cause) {
+            if (!(cause instanceof ListNameConflictError)) throw cause
+            // Otra escritura creó la lista entre la lectura y el alta: se relee.
+            id = (await store.listUserLists()).find(
+              (candidata) => normalizeListName(candidata.name).key === key,
+            )?.id
+          }
+        }
+        if (id === undefined) continue
+
+        const actuales = new Set(
+          ((await store.getUserList(id))?.items ?? []).map((item) => claveDe(item.ref)),
+        )
+        const fallidas = new Set<string>()
+
+        for (const entrada of lista.items) {
+          const ref = { providerId: entrada.providerId, value: entrada.ref }
+          const clave = claveDe(ref)
+          if (actuales.has(clave) || fallidas.has(clave)) continue
+
+          try {
+            await store.setUserListItem(id, ref, true)
+            actuales.add(clave)
+            itemsNuevos += 1
+          } catch (cause) {
+            if (!(cause instanceof ListItemAnimeNotFoundError)) throw cause
+            fallidas.add(clave)
+            omitidasEnListas += 1
+          }
+        }
+      }
+
       return c.json(
         profileImportResponseSchema.parse({
           favorites: favoritos.nuevas,
           watched: vistos.nuevas,
           planToWatch: pendientes.nuevas,
-          skipped: favoritos.omitidas + vistos.omitidas + pendientes.omitidas,
+          lists: listasNuevas,
+          listItems: itemsNuevos,
+          skipped: favoritos.omitidas + vistos.omitidas + pendientes.omitidas + omitidasEnListas,
         }),
       )
     },

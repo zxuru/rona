@@ -58,7 +58,7 @@ function describeIssues(issues: readonly { path: PropertyKey[]; message: string 
  * y dejar al usuario preguntándose por qué no se aplicó su configuración.
  *
  * La lectura entra por un `FileStore` y no por `Bun.file`: el núcleo no puede
- * saber si corre sobre Bun, sobre el WebView o sobre un comando de Android. El
+ * saber si corre sobre Bun, sobre un cliente nativo o sobre un comando de Android. El
  * adaptador de escritorio vive en `packages/cli/src/files.ts`; el móvil tendrá
  * el suyo.
  */

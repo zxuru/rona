@@ -102,21 +102,26 @@ describe('política de caché', () => {
       // lo que se está mirando ahora y no el catálogo del título.
       episodePage: 300,
       // Las cuatro de AniList las añade T121: un mes el emparejamiento de una
-      // obra —su título y su sinopsis no cambian—, una semana el «no hay» —que es
-      // una respuesta y no se repite por nada—, seis horas el ranking y media
-      // hora la parrilla, que es lo único que se mueve a diario.
+      // obra -su título y su sinopsis no cambian-, una semana el «no hay» -que es
+      // una respuesta y no se repite por nada-, un día el ranking y media hora la
+      // parrilla, que es lo único que se mueve por horas.
       anilistMedia: 2592000,
       anilistMiss: 604800,
-      anilistTop: 21600,
+      anilistTop: 86400,
       anilistSchedule: 1800,
+      // Las filas de AniList de la home: un día como mínimo todas, también el top
+      // 100 por puntuación, las películas del año y lo que es tendencia ahora.
+      anilistTop100: 86400,
+      anilistMovies: 86400,
+      anilistTrending: 86400,
       // Las relaciones las añade T124: una semana. Es la estructura de una
       // franquicia —qué secuela tiene— y eso no se mueve a diario, pero se mueve
       // más que el título de una obra: cuando AniList anuncia la secuela, está.
       anilistRelated: 604800,
-      // La de la búsqueda cruzada la añade T138: seis horas, como el ranking. De un
+      // La de la búsqueda cruzada la añade T138: un día, como el ranking. De un
       // estudio o de un género, lo que hay cambia cuando se anuncia una obra, no
       // cada día.
-      anilistSearch: 21600,
+      anilistSearch: 86400,
       // Las de AniSkip las añade T60, y no miden lo mismo: un mes los intervalos
       // de un episodio ya publicados —no cambian—, seis horas el «no hay» —los
       // publica la comunidad y un capítulo recién emitido puede pasar de no tener a
@@ -126,6 +131,22 @@ describe('política de caché', () => {
       aniskipMiss: 21600,
       aniskipError: 900,
     })
+  })
+
+  test('las listas de AniList de Inicio se guardan al menos un día; la parrilla no', () => {
+    const deInicio = [
+      'anilistTop',
+      'anilistTop100',
+      'anilistMovies',
+      'anilistTrending',
+      'anilistSearch',
+    ] as const
+
+    for (const recurso of deInicio) {
+      expect(TTL_SECONDS[recurso], recurso).toBeGreaterThanOrEqual(86400)
+    }
+    // La parrilla y lo recién emitido cambian por horas: siguen con su refresco corto.
+    expect(TTL_SECONDS.anilistSchedule).toBeLessThan(86400)
   })
 
   test('un dato dentro del TTL no está viejo', () => {

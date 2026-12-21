@@ -40,6 +40,8 @@ interface Contexto {
 
 interface Opciones {
   readonly cast?: AppOptions['cast']
+  /** Doble del upstream para probar respuestas concretas (subtítulos, etc.). */
+  readonly streamFetchImpl?: AppOptions['streamFetchImpl']
 }
 
 async function conApp<T>(
@@ -60,11 +62,13 @@ async function conApp<T>(
       version: '0.1.0',
       plugins: { active: [{ provider: proveedor, file: '/plugins/fixture.ts' }], rejected: [] },
       container,
-      streamFetchImpl: async () =>
-        new Response(new Uint8Array([1, 2, 3]), {
-          status: 200,
-          headers: { 'content-type': 'video/mp4' },
-        }),
+      streamFetchImpl:
+        opciones.streamFetchImpl ??
+        (async () =>
+          new Response(new Uint8Array([1, 2, 3]), {
+            status: 200,
+            headers: { 'content-type': 'video/mp4' },
+          })),
       streamResolver: async () => ['93.184.216.34'],
       cast: opciones.cast ?? {
         enabled: true,
@@ -135,6 +139,42 @@ describe('POST /api/cast/session', () => {
       expect((await pedirSinSesion(subtitulo)).status).toBe(401)
       expect((await pedir(subtitulo)).status).toBe(404)
     })
+  })
+
+  test('un subtítulo de emisión enorme se corta mientras llega y responde 413', async () => {
+    let tirones = 0
+    await conApp(
+      async ({ pedir, pedirSinSesion }) => {
+        const alta = await pedir('/api/cast/session', {
+          method: 'POST',
+          headers: JSON_HEADERS,
+          body: JSON.stringify(PETICION),
+        })
+        const emision = castSessionResponseSchema.parse(await alta.json())
+        const subtitulo = new URL(emision.subtitles[0]?.url ?? '').pathname
+
+        const respuesta = await pedirSinSesion(subtitulo)
+
+        expect(respuesta.status).toBe(413)
+        expect(await respuesta.text()).toContain('bytes')
+        // 5 MiB en trozos de 64 KiB son 80; el corte ocurre ahí y no al final
+        // de un cuerpo que no se acaba nunca.
+        expect(tirones).toBeGreaterThanOrEqual(81)
+        expect(tirones).toBeLessThan(120)
+      },
+      {
+        streamFetchImpl: async () =>
+          new Response(
+            new ReadableStream<Uint8Array>({
+              pull(controlador) {
+                tirones += 1
+                controlador.enqueue(new Uint8Array(64 * 1024).fill(65))
+              },
+            }),
+            { status: 200, headers: { 'content-type': 'text/vtt' } },
+          ),
+      },
+    )
   })
 
   test('acepta el ticket que ya usa el reproductor, no una URL', async () => {

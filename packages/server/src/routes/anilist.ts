@@ -37,6 +37,7 @@ import {
   enrichmentBatchRequestSchema,
   enrichmentBatchResponseSchema,
   enrichmentResponseSchema,
+  episodeImagesResponseSchema,
   errorResponseSchema,
   kindOfFormat,
   sha256Hex,
@@ -52,8 +53,8 @@ import type { Provider } from '@rona/provider-sdk'
 import type { Hono } from 'hono'
 import { localWorkOf } from '../adultos'
 import type { AniListCatalog } from '../anilist/catalog'
-import { matchKey } from '../anilist/catalog'
-import { isAniListImageUrl, type RelatedEntry } from '../anilist/entries'
+import { matchKey, TOP_LIMIT } from '../anilist/catalog'
+import { isAniListImageUrl, isStreamingThumbnailUrl, type RelatedEntry } from '../anilist/entries'
 import type { ServerContainer } from '../container'
 import { findProvider } from './anime'
 import { esNovedadReciente } from './discovery'
@@ -292,6 +293,63 @@ export function registerAniListRoutes(app: Hono, options: AniListRoutesOptions):
     return c.json(discoverResponseSchema.parse({ items }))
   })
 
+  /**
+   * El top 100 de AniList por puntuación. Misma forma de pieza que `/top`; lo que
+   * cambia es el orden -nota media- y que trae cien obras.
+   */
+  app.get('/api/discover/top100', async (c) => {
+    const conAdultos = await adultContentOf(options.container.store)
+    const resultado = await options.catalog.top100(conAdultos, senalDeVitrina(c.req.raw.signal))
+    if (!resultado.ok) return c.json(discoverResponseSchema.parse({ items: [] }))
+
+    const visibles = sinAdultos(resultado.value, conAdultos, (entrada) => entrada.adult)
+    const refs = await options.catalog.localRefs(visibles)
+    const items = visibles.map((entrada) => discoverItem(entrada, refs.get(entrada.id)))
+
+    return c.json(discoverResponseSchema.parse({ items }))
+  })
+
+  /** Lo que es tendencia en AniList ahora mismo. */
+  app.get('/api/discover/trending', async (c) => {
+    const conAdultos = await adultContentOf(options.container.store)
+    const resultado = await options.catalog.trending(conAdultos, senalDeVitrina(c.req.raw.signal))
+    if (!resultado.ok) return c.json(discoverResponseSchema.parse({ items: [] }))
+
+    const visibles = sinAdultos(resultado.value, conAdultos, (entrada) => entrada.adult)
+    const refs = await options.catalog.localRefs(visibles)
+    const items = visibles.map((entrada) => discoverItem(entrada, refs.get(entrada.id)))
+
+    return c.json(discoverResponseSchema.parse({ items }))
+  })
+
+  /**
+   * Las películas más populares del año en curso.
+   *
+   * `limit` se recorta entre 1 y `TOP_LIMIT` (30), igual que el resto de filas de
+   * la home; sin parámetro devuelve la fila entera. Un valor no numérico no es un
+   * error: se sirve el tope por defecto.
+   */
+  app.get('/api/discover/movies', async (c) => {
+    const crudo = c.req.query('limit')
+    const pedido = Number(crudo ?? TOP_LIMIT)
+    const limite = Number.isFinite(pedido)
+      ? Math.min(Math.max(Math.trunc(pedido), 1), TOP_LIMIT)
+      : TOP_LIMIT
+
+    const conAdultos = await adultContentOf(options.container.store)
+    const resultado = await options.catalog.movies(conAdultos, senalDeVitrina(c.req.raw.signal))
+    if (!resultado.ok) return c.json(discoverResponseSchema.parse({ items: [] }))
+
+    const visibles = sinAdultos(resultado.value, conAdultos, (entrada) => entrada.adult).slice(
+      0,
+      limite,
+    )
+    const refs = await options.catalog.localRefs(visibles)
+    const items = visibles.map((entrada) => discoverItem(entrada, refs.get(entrada.id)))
+
+    return c.json(discoverResponseSchema.parse({ items }))
+  })
+
   app.get('/api/discover/airing', async (c) => {
     const pedido = pedirFiltro((nombre) => c.req.query(nombre))
     if (!pedido.ok) return c.json(errorResponseSchema.parse({ error: pedido.error }), 400)
@@ -390,6 +448,59 @@ export function registerAniListRoutes(app: Hono, options: AniListRoutesOptions):
     return c.json(
       enrichmentResponseSchema.parse({
         enrichment: entrada === null ? null : enrichmentOf(entrada),
+      }),
+    )
+  })
+
+  /**
+   * Las miniaturas de episodio de una ficha.
+   *
+   * Misma resolución que el enriquecimiento (proveedor, obra local, emparejamiento
+   * con AniList, filtro de adultos) y luego `streamingEpisodes` de esa obra. Cada
+   * miniatura sale como ruta local: el cliente pide la imagen a
+   * `/api/anilist/image/episode/{id}/{número}`, nunca a la CDN de la plataforma.
+   * Una obra sin emparejar o sin episodios en streaming responde lista vacía, no
+   * un error: la ficha se pinta igual, con el número en lugar de la miniatura.
+   */
+  app.get('/api/anime/:providerId/:ref/episode-images', async (c) => {
+    const providerId = c.req.param('providerId')
+    const ref = c.req.param('ref')
+
+    if (findProvider(options.providers, providerId) === undefined) {
+      return c.json(desconocido(providerId), 404)
+    }
+
+    const vacio = episodeImagesResponseSchema.parse({ items: [] })
+    const providerRef = { providerId, value: ref }
+    const conAdultos = await adultContentOf(options.container.store)
+
+    if (!conAdultos && (await options.container.store.listAdultRefs([providerRef])).length > 0) {
+      return c.json(vacio)
+    }
+
+    const detalle = await options.container.store.readAnime(providerRef)
+    if (detalle === null) return c.json(vacio)
+
+    const key = matchKey(detalle.value.title, detalle.value.year)
+    const resultado = await options.catalog.match(
+      { key, local: localWorkOf(detalle.value.title, detalle.value.year, detalle.value.titleAlt) },
+      conAdultos,
+      c.req.raw.signal,
+    )
+    if (!resultado.ok || resultado.value === null) return c.json(vacio)
+
+    const entrada = resultado.value
+    if (entrada.adult && !conAdultos) return c.json(vacio)
+
+    const episodios = await options.catalog.streamingEpisodes(entrada.id, c.req.raw.signal)
+    if (!episodios.ok) return c.json(vacio)
+
+    return c.json(
+      episodeImagesResponseSchema.parse({
+        items: episodios.value.map((episodio) => ({
+          number: episodio.number,
+          image: `/api/anilist/image/episode/${entrada.id}/${episodio.number}`,
+        })),
       }),
     )
   })
@@ -497,6 +608,56 @@ export function registerAniListRoutes(app: Hono, options: AniListRoutesOptions):
     const refs = await options.catalog.localRefs(visibles.map((entrada) => entrada.media))
 
     return c.json(anilistRelatedResponseSchema.parse({ items: relatedItems(visibles, refs) }))
+  })
+
+  /**
+   * La miniatura de un episodio ya cacheado.
+   *
+   * Sólo sirve direcciones que AniList publicó en `streamingEpisodes` para una
+   * obra que ya se consultó (la ficha lo hace justo antes) y que pasan la lista
+   * blanca de hosts: AniList o la CDN de Crunchyroll. No descubre miniaturas.
+   */
+  app.get('/api/anilist/image/episode/:id/:number', async (c) => {
+    const id = Number(c.req.param('id'))
+    const number = Number(c.req.param('number'))
+    if (!Number.isInteger(id) || id <= 0 || !Number.isInteger(number) || number <= 0) {
+      return c.json(errorResponseSchema.parse({ error: 'miniatura de episodio inválida' }), 404)
+    }
+
+    const url = await options.catalog.episodeImage(id, number)
+    if (url === undefined || !isStreamingThumbnailUrl(url)) {
+      return c.json(
+        errorResponseSchema.parse({
+          error: `no hay miniatura para el episodio ${number} de ${id}`,
+        }),
+        404,
+      )
+    }
+
+    const etag = await imageEtag(`episode:${number}`, id)
+    if (c.req.header('if-none-match') === etag) return c.body(null, 304)
+
+    const respuesta = await proxyBytes({
+      url,
+      headers: {},
+      signal: c.req.raw.signal,
+      acceptedTypes: RASTER_TYPES,
+      maxBytes: MAX_COVER_BYTES,
+      ...(options.fetchImpl === undefined ? {} : { fetchImpl: options.fetchImpl }),
+      ...(options.resolver === undefined ? {} : { resolver: options.resolver }),
+      ...(options.allowLoopback === undefined ? {} : { allowLoopback: options.allowLoopback }),
+    })
+
+    if (!respuesta.ok) return respuesta
+
+    const salida = new Response(respuesta.body, {
+      status: respuesta.status,
+      headers: respuesta.headers,
+    })
+    salida.headers.set('cache-control', `public, max-age=${IMAGE_MAX_AGE_S}`)
+    salida.headers.set('etag', etag)
+
+    return salida
   })
 
   app.get('/api/anilist/image/:kind/:id', async (c) => {

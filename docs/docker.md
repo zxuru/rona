@@ -1,8 +1,8 @@
 # RoNa en Docker
 
-Además del uso local, RoNa se puede desplegar como contenedor en un servidor, un NAS o una LAN.
-La imagen sirve **la interfaz y la API en el mismo origen**, igual que `bun run start`, pero escucha
-en `0.0.0.0:8080` dentro del contenedor y guarda todos sus datos en `/data`.
+Además del uso local, el servidor de RoNa se puede desplegar como contenedor en un servidor, un NAS
+o una LAN. En esta rama la imagen sirve **sólo la API y el proxy de medios**: no hay interfaz web
+que servir y el cliente de escritorio es el nativo Qt de `nativo/`.
 
 > **No expongas el puerto a Internet sin `RONA_TOKEN` y sin TLS delante.** Los plugins se
 > ejecutan **sin sandbox** con los permisos del proceso; un despliegue expuesto sin autenticación es
@@ -17,12 +17,13 @@ Desde la raíz del repositorio:
 docker build -t rona:local .
 ```
 
-La imagen es multi-stage: la primera etapa instala las dependencias y construye la interfaz con
-`bun run build`; la segunda instala sólo las dependencias de producción; la final es `oven/bun` slim
-y corre como usuario **no root** (`bun`, uid 1000).
+`Dockerfile` tiene dos etapas: una instala sólo las dependencias de producción y la final es
+`oven/bun:${BUN_VERSION}-slim`, que corre como usuario **no root** (`bun`, uid 1000). No se
+compila ninguna interfaz y no se copian `nativo/`, `packaging/`, las pruebas ni el fixture: dentro
+sólo están los paquetes que necesita el servidor.
 
-La imagen **no incluye ningún proveedor ni scraper**. Tampoco incluye `desktop/`, las pruebas ni el
-fixture del repositorio: lo único que lleva es la aplicación.
+La imagen **no incluye ningún proveedor ni scraper**. En esta rama no hay un flujo que publique la
+imagen; se construye en local.
 
 ## Ejecutarla
 
@@ -36,8 +37,10 @@ docker run -d --name RoNa \
   rona:local
 ```
 
-Abre `http://127.0.0.1:8080/login`, pega el token y entra. Sin cookie, la interfaz y la API
-responden **401**; `/healthz` es lo único público, además del formulario.
+Sin cookie, la API responde **401**; `/healthz` es lo único público, además del formulario
+`/login`. Ese formulario es una página HTML mínima del modo servidor para canjear `RONA_TOKEN` por
+la cookie `HttpOnly`; no es la interfaz de la aplicación. El cliente nativo de esta rama arranca su
+propio servidor local y no trae todavía una pantalla para conectarse a un servidor remoto con token.
 
 Si quieres entrar desde la LAN sin proxy, publica el puerto en la interfaz que corresponda
 (`-p 8080:8080` o `-p 192.168.1.10:8080:8080`) y añade TLS cuanto antes: el token viaja en la
@@ -101,27 +104,19 @@ hoy no está soportado.
 
 ## Instalar plugins
 
-La imagen arranca **sin ningún proveedor**: hasta que instales uno, la interfaz se ve y no encuentra
-nada. Hay dos caminos, y los dos son deliberados:
+La imagen arranca **sin ningún proveedor**. El camino que conviene en un servidor es montar el
+directorio de plugins desde el host:
 
-1. **Desde Ajustes**, con `RONA_LOCKED` sin poner. Pega el repositorio recomendado, mira qué
-   trae y marca los archivos. Descargar no ejecuta nada; marcar un archivo es el momento en que se
-   importa. Queda en `/data/config/rona/providers/` y se carga sin reiniciar.
-2. **Montando el directorio** de plugins desde el host. Es lo que conviene en un servidor:
+```yaml
+volumes:
+  - rona-data:/data
+  - ./providers:/data/config/rona/providers:ro
+```
 
-   ```yaml
-   volumes:
-     - rona-data:/data
-     - ./providers:/data/config/rona/providers:ro
-   ```
-
-   Los archivos tienen que ser legibles por el uid 1000. El directorio se lee **al arrancar**:
-   después de copiar uno, reinicia el contenedor.
-
-Con `RONA_LOCKED=1` los plugins que ya estén en ese directorio se siguen cargando, pero la API
-no ofrece añadir repositorios, escribir un plugin nuevo ni activar/desactivar archivos. El botón de
-`mpv` tampoco existe. Es el modo que tiene sentido si la lista de plugins la decides tú y no quien
-tiene el token.
+Los archivos tienen que ser legibles por el uid 1000. El cargador los lee al arrancar: después de
+copiar uno, reinicia el contenedor. Sin `RONA_LOCKED`, la API también permite dar de alta
+proveedores y repositorios a un cliente autenticado; con `RONA_LOCKED=1` esas rutas de escritura no
+se registran y sólo se cargan los archivos que ya estén en el directorio.
 
 Los plugins se ejecutan **sin sandbox**, con los permisos del proceso y dentro del contenedor. Eso
 acota el sistema de archivos a lo que el contenedor ve, pero no es un sandbox: pueden leer `/data`,
@@ -155,14 +150,10 @@ historial, favoritos y ajustes.
 
 ## Actualizar
 
-```bash
-docker compose pull
-docker compose up -d
-```
-
-La base y los plugins viven en el volumen y sobreviven al cambio de imagen. La aplicación migra el
-esquema al arrancar. Si vuelves a una imagen anterior, haz una copia del volumen antes: una
-migración no se deshace sola.
+En esta rama no hay flujo de publicación de imagen; si usas una construida por ti, reconstruye y
+vuelve a crear el contenedor con el mismo volumen. La base y los plugins viven en el volumen y
+sobreviven al cambio de imagen. La aplicación migra el esquema al arrancar. Si vuelves a una imagen
+anterior, haz una copia del volumen antes: una migración no se deshace sola.
 
 Para una copia consistente, para el contenedor primero:
 
@@ -186,17 +177,10 @@ el token ni la URL de arranque.
 
 ## Lo que este despliegue no hace
 
+- No sirve ninguna interfaz web: sólo API y proxy de medios.
 - No incluye plugins ni scrapers: eso es responsabilidad de quien usa el programa.
 - No tiene cuentas ni perfiles separados: un token, un historial.
 - No escala horizontalmente con SQLite: una réplica por volumen.
 - No pone TLS: eso es del reverse proxy.
 - No limita la tasa de peticiones: si lo expones, ponlo en el proxy.
 - No aísla los plugins: corren en el mismo proceso que el servidor.
-
-## Publicación de la imagen
-
-Cada release estable publica `ghcr.io/zxuru/rona:<versión>` y `ghcr.io/zxuru/rona:latest`, para
-`linux/amd64` y `linux/arm64`, desde `.github/workflows/release.yml`. Un prerelease (`1.2.3-rc.1`)
-publica sólo la etiqueta de su versión: `latest` se queda en la última estable. Los PRs construyen y
-**arrancan** las dos arquitecturas bajo QEMU sin publicarlas. El detalle del proceso está en
-[release.md](release.md).

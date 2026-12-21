@@ -1,7 +1,7 @@
 diff --git a/lib/parse.js b/lib/parse.js
 --- a/lib/parse.js
 +++ b/lib/parse.js
-@@ -270,6 +270,49 @@ const getStarExtglobSequenceChars = pattern => {
+@@ -270,6 +270,49 @@
    return chars;
  };
  
@@ -51,7 +51,7 @@ diff --git a/lib/parse.js b/lib/parse.js
  const repeatedExtglobRecursion = pattern => {
    let depth = 0;
    let value = pattern.trim();
-@@ -343,6 +386,10 @@ const analyzeRepeatedExtglob = (body, options) => {
+@@ -343,6 +386,10 @@
        : { risky: true };
    }
  
@@ -62,12 +62,14 @@ diff --git a/lib/parse.js b/lib/parse.js
    return { risky: false };
  };
  
-@@ -565,4 +612,8 @@ const parse = (input, options) => {
+@@ -565,6 +612,10 @@
        return;
      }
+ 
 +    if (analysis.collapse === true && (token.type === 'plus' || token.type === 'star')) {
 +      token.close = token.type === 'plus' ? ')' : ')?';
 +    }
 +
      let output = token.close + (opts.capture ? ')' : '');
      let rest;
+ 

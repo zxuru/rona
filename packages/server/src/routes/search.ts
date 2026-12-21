@@ -26,6 +26,7 @@ import {
 import type { CallOptions, Provider } from '@rona/provider-sdk'
 import type { Hono } from 'hono'
 import { streamSSE } from 'hono/streaming'
+import { sinMarcadas } from '../adultos'
 import type { AniListCatalog } from '../anilist/catalog'
 import type { ServerContainer } from '../container'
 import {
@@ -272,6 +273,10 @@ export function registerSearchRoute(app: Hono, options: SearchRouteOptions): voi
 
     return streamSSE(c, async (stream) => {
       const porId = new Map(selected.map((provider) => [provider.id, provider]))
+      // La marca local de adultos se aplica también a lo que devuelven los
+      // proveedores y el catálogo: una obra ya marcada no se enseña con el
+      // interruptor apagado aunque la búsqueda no verifique títulos nuevos.
+      const conAdultos = container === undefined ? true : await adultContentOf(container.store)
       /*
        * La consulta sale primero a los proveedores medidos como más rápidos.
        *
@@ -321,7 +326,20 @@ export function registerSearchRoute(app: Hono, options: SearchRouteOptions): voi
       }
 
       const escribir = async (event: SearchEvent): Promise<void> => {
-        const payload = searchEventSchema.parse(conFiltro(event))
+        const filtrado = conFiltro(event)
+        if (!conAdultos && container !== undefined && filtrado.type === 'results') {
+          const visibles = await sinMarcadas(
+            container.store,
+            filtrado.results,
+            false,
+            (resultado) => resultado.ref,
+          )
+          const payload = searchEventSchema.parse({ ...filtrado, results: visibles })
+          await stream.writeSSE({ event: payload.type, data: JSON.stringify(payload) })
+          return
+        }
+
+        const payload = searchEventSchema.parse(filtrado)
         await stream.writeSSE({ event: payload.type, data: JSON.stringify(payload) })
       }
 

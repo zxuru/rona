@@ -1,0 +1,278 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="RonaWin.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    Title="RoNa"
+    mc:Ignorable="d">
+    <Grid x:Name="Raiz" Background="{StaticResource RonaFondoGradient}" Loaded="Raiz_Loaded" RequestedTheme="Dark">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition x:Name="ColumnaLateral" Width="232" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Barra lateral a toda altura: marca y menú arriba, navegación principal
+             en medio y la tarjeta de progreso abajo. -->
+        <Border
+            x:Name="BarraLateral"
+            Grid.Row="0"
+            Grid.RowSpan="2"
+            Grid.Column="0"
+            BorderBrush="{StaticResource RonaBordeSuaveBrush}"
+            BorderThickness="0,0,1,0"
+            Padding="14,14,14,16">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <Grid Margin="0,0,0,12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Button
+                        x:Name="BotonMenuLateral"
+                        Style="{StaticResource RonaBotonFantasma}"
+                        Width="44"
+                        Height="40"
+                        Padding="0"
+                        HorizontalAlignment="Left"
+                        Click="BotonMenuLateral_Click"
+                        AutomationProperties.Name="Mostrar u ocultar menú"
+                        ToolTipService.ToolTip="Mostrar u ocultar menú">
+                        <FontIcon Glyph="&#xE700;" FontSize="15" Foreground="{StaticResource RonaTextoBrush}" />
+                    </Button>
+                    <StackPanel x:Name="MarcaLateral" Grid.Column="1" Orientation="Horizontal" Spacing="10" Margin="8,0,0,0" VerticalAlignment="Center">
+                        <Image Width="30" Height="30" Source="ms-appx:///Assets/AppIcon.png" />
+                        <TextBlock
+                            Text="RoNa"
+                            FontFamily="Segoe UI Variable Display, Segoe UI"
+                            FontSize="20"
+                            FontWeight="Bold"
+                            Foreground="{StaticResource RonaTextoBrush}"
+                            VerticalAlignment="Center" />
+                    </StackPanel>
+                </Grid>
+
+                <ScrollViewer
+                    Grid.Row="1"
+                    VerticalScrollBarVisibility="Auto"
+                    HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Spacing="6">
+                        <TextBlock
+                            x:Name="EtiquetaExplorar"
+                            Text="EXPLORAR"
+                            Style="{StaticResource RonaEtiqueta}"
+                            Margin="12,0,0,0" />
+                        <ToggleButton
+                            x:Name="NavInicio"
+                            Style="{StaticResource RonaNavBoton}"
+                            Click="NavInicio_Click"
+                            AutomationProperties.Name="Inicio"
+                            ToolTipService.ToolTip="Inicio">
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <FontIcon Glyph="&#xE80F;" FontSize="16" />
+                                <TextBlock x:Name="NavInicioTexto" Text="Inicio" />
+                            </StackPanel>
+                        </ToggleButton>
+
+                        <TextBlock
+                            x:Name="EtiquetaBiblioteca"
+                            Text="TU BIBLIOTECA"
+                            Style="{StaticResource RonaEtiqueta}"
+                            Margin="12,14,0,0" />
+                        <ToggleButton
+                            x:Name="NavHistorial"
+                            Style="{StaticResource RonaNavBoton}"
+                            Click="NavHistorial_Click"
+                            AutomationProperties.Name="Historial"
+                            ToolTipService.ToolTip="Historial">
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <FontIcon Glyph="&#xE81C;" FontSize="16" />
+                                <TextBlock x:Name="NavHistorialTexto" Text="Historial" />
+                            </StackPanel>
+                        </ToggleButton>
+                        <ToggleButton
+                            x:Name="NavDescargas"
+                            Style="{StaticResource RonaNavBoton}"
+                            Click="NavDescargas_Click"
+                            AutomationProperties.Name="Descargas"
+                            ToolTipService.ToolTip="Descargas">
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <FontIcon Glyph="&#xE896;" FontSize="16" />
+                                <TextBlock x:Name="NavDescargasTexto" Text="Descargas" />
+                            </StackPanel>
+                        </ToggleButton>
+                        <ToggleButton
+                            x:Name="NavListas"
+                            Style="{StaticResource RonaNavBoton}"
+                            Click="NavListas_Click"
+                            AutomationProperties.Name="Mis listas"
+                            ToolTipService.ToolTip="Mis listas">
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <FontIcon Glyph="&#xE8FD;" FontSize="16" />
+                                <TextBlock x:Name="NavListasTexto" Text="Mis listas" />
+                            </StackPanel>
+                        </ToggleButton>
+                        <ToggleButton
+                            x:Name="NavPerfil"
+                            Style="{StaticResource RonaNavBoton}"
+                            Click="NavPerfil_Click"
+                            AutomationProperties.Name="Perfil"
+                            ToolTipService.ToolTip="Perfil">
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <FontIcon Glyph="&#xE77B;" FontSize="16" />
+                                <TextBlock x:Name="NavPerfilTexto" Text="Perfil" />
+                            </StackPanel>
+                        </ToggleButton>
+
+                        <TextBlock
+                            x:Name="EtiquetaSistema"
+                            Text="SISTEMA"
+                            Style="{StaticResource RonaEtiqueta}"
+                            Margin="12,14,0,0" />
+                        <ToggleButton
+                            x:Name="NavAjustes"
+                            Style="{StaticResource RonaNavBoton}"
+                            Click="NavAjustes_Click"
+                            AutomationProperties.Name="Ajustes"
+                            ToolTipService.ToolTip="Ajustes">
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <FontIcon Glyph="&#xE713;" FontSize="16" />
+                                <TextBlock x:Name="NavAjustesTexto" Text="Ajustes" />
+                            </StackPanel>
+                        </ToggleButton>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <Border
+                    x:Name="TarjetaLateral"
+                    Grid.Row="2"
+                    Background="#15101D"
+                    BorderBrush="{StaticResource RonaBordeSuaveBrush}"
+                    BorderThickness="1"
+                    CornerRadius="14"
+                    Padding="14,13,14,13"
+                    Margin="0,12,0,0">
+                    <StackPanel Spacing="6">
+                        <FontIcon
+                            Glyph="&#xE81C;"
+                            FontSize="16"
+                            Foreground="{StaticResource RonaAcentoClaroBrush}"
+                            HorizontalAlignment="Left" />
+                        <TextBlock
+                            Text="Tu progreso se guarda solo"
+                            FontSize="13"
+                            FontWeight="SemiBold"
+                            Foreground="{StaticResource RonaTextoBrush}"
+                            TextWrapping="Wrap" />
+                        <TextBlock
+                            Text="Sigue donde lo dejaste desde cualquier cliente de RoNa."
+                            FontSize="12"
+                            Foreground="{StaticResource RonaTextoMutedBrush}"
+                            TextWrapping="Wrap"
+                            LineHeight="17" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- Barra de título con el buscador dentro, como siempre: un solo header.
+             Va encima de la columna de contenido; la marca vive en el lateral. -->
+        <TitleBar
+            x:Name="BarraTitulo"
+            Grid.Row="0"
+            Grid.Column="1"
+            Title=""
+            Subtitle=""
+            MinHeight="48"
+            Background="Transparent">
+            <TitleBar.Content>
+                <Grid
+                    x:Name="ContenedorBusquedaSuperior"
+                    Width="460"
+                    VerticalAlignment="Center"
+                    Margin="0,0,0,2">
+                    <TextBox
+                        x:Name="CajaBusquedaSuperior"
+                        Height="34"
+                        MinHeight="34"
+                        FontSize="13"
+                        Padding="6,0,8,0"
+                        Style="{StaticResource RonaCajaBusqueda}"
+                        PlaceholderText="Buscar anime, género o estudio..."
+                        AutomationProperties.Name="Buscar anime"
+                        ToolTipService.ToolTip="Escribe y pulsa Enter para buscar"
+                        KeyDown="CajaBusquedaSuperior_KeyDown" />
+                </Grid>
+            </TitleBar.Content>
+        </TitleBar>
+
+        <!-- Contenido -->
+        <Frame
+            x:Name="RootFrame"
+            Grid.Row="1"
+            Grid.Column="1"
+            Navigated="RootFrame_Navigated" />
+
+        <!-- Arranque del servidor -->
+        <Grid x:Name="Cargando" Grid.Row="0" Grid.RowSpan="2" Grid.Column="0" Grid.ColumnSpan="2" Background="{StaticResource RonaFondoGradient}">
+            <StackPanel
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Spacing="14"
+                MaxWidth="420">
+                <Image
+                    Width="92"
+                    Height="92"
+                    Source="ms-appx:///Assets/AppIcon.png"
+                    HorizontalAlignment="Center" />
+                <TextBlock
+                    Text="RoNa"
+                    FontFamily="Segoe UI Variable Display, Segoe UI"
+                    FontSize="34"
+                    FontWeight="Bold"
+                    Foreground="{StaticResource RonaTextoBrush}"
+                    HorizontalAlignment="Center" />
+                <TextBlock
+                    x:Name="TextoEstado"
+                    Text="Preparando tu rincón de anime…"
+                    Foreground="{StaticResource RonaTextoBrush}"
+                    FontSize="15"
+                    FontWeight="SemiBold"
+                    HorizontalAlignment="Center"
+                    TextAlignment="Center" />
+                <ProgressRing
+                    x:Name="Progreso"
+                    Width="30"
+                    Height="30"
+                    IsActive="True"
+                    Foreground="{StaticResource RonaAcentoBrush}" />
+                <TextBlock
+                    x:Name="TextoDetalle"
+                    Text="Conectando con el servidor local de RoNa."
+                    Foreground="{StaticResource RonaTextoMutedBrush}"
+                    FontSize="13"
+                    TextWrapping="Wrap"
+                    HorizontalAlignment="Center"
+                    TextAlignment="Center" />
+                <Button
+                    x:Name="BotonReintentar"
+                    Content="Reintentar"
+                    Style="{StaticResource RonaBotonPrimario}"
+                    HorizontalAlignment="Center"
+                    Visibility="Collapsed"
+                    Click="BotonReintentar_Click" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Window>

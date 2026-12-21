@@ -2,9 +2,9 @@
  * Codificación base64url sin `Buffer`.
  *
  * La usan los tickets del proxy y cualquier etiqueta que tenga que viajar en una
- * URL. `Buffer` existe en Bun y en Node, pero **no en el WebView**: el móvil
- * emitía un ticket al abrir el reproductor y la ruta contestaba «Buffer is not
- * defined». Esta implementación es la misma en las tres cáscaras.
+ * URL. `Buffer` existe en Bun y en Node, pero no en cualquier entorno donde se
+ * reutilice este núcleo: sin esa global la ruta contestaba «Buffer is not
+ * defined». Esta implementación no depende de ella.
  *
  * Sin relleno (`=`) a propósito: es lo que pide base64url y lo que hace que el
  * valor quepa en una URL sin escapes.

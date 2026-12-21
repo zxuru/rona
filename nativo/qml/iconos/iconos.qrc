@@ -1,0 +1,28 @@
+<!DOCTYPE RCC>
+<RCC version="1.0">
+  <qresource prefix="/qml/iconos">
+    <file>ajustes.svg</file>
+    <file>atras.svg</file>
+    <file>avanzar10.svg</file>
+    <file>basura.svg</file>
+    <file>buscar.svg</file>
+    <file>carpeta.svg</file>
+    <file>corazon.svg</file>
+    <file>descargar.svg</file>
+    <file>descargas.svg</file>
+    <file>fuente.svg</file>
+    <file>inicio.svg</file>
+    <file>mas.svg</file>
+    <file>pantallaCompleta.svg</file>
+    <file>pausa.svg</file>
+    <file>play.svg</file>
+    <file>reintentar.svg</file>
+    <file>reloj.svg</file>
+    <file>retroceder10.svg</file>
+    <file>saltar.svg</file>
+    <file>silencio.svg</file>
+    <file>subtitulos.svg</file>
+    <file>visto.svg</file>
+    <file>volumen.svg</file>
+  </qresource>
+</RCC>

@@ -133,13 +133,16 @@ const KEY_URI_TAGS: readonly string[] = ['#EXT-X-KEY:', '#EXT-X-MAP:', '#EXT-X-S
  *
  * `#EXT-X-MEDIA` es la que importa: por ahí viajan las pistas de audio y de
  * subtítulos, y es donde VixSrc publica su *rendition* de audio
- * (`?type=audio&rendition=eng`). Dejarla sin reescribir es lo que hacía que
- * hls.js saliera a pedir el audio al sitio de terceros y el navegador lo
- * bloqueara por `connect-src 'self'`: un error de CSP en la consola y una
- * reproducción muda. Las demás —la del truco de avance y las de baja latencia—
+ * (`?type=audio&rendition=eng`). Dejarla sin reescribir hacía que un cliente
+ * HLS saliera a pedir el audio al sitio de terceros en vez de al proxy. Las
+ * demás —la del truco de avance y las de baja latencia—
  * no salen en una lista bajo demanda, porque este proxy no sirve directos, pero
  * una URI de atributo sin reescribir filtra la dirección del upstream igual que
  * cualquier otra: la regla es del atributo, no de la etiqueta.
+ *
+ * Una etiqueta con `URI` que no esté en ninguna de las dos listas se descarta
+ * al reescribir (ver `UNKNOWN_URI_ATTRIBUTE`): no se sabe a qué índice mandarla
+ * y dejarla pasar sería entregar al reproductor una dirección del upstream.
  */
 const SEGMENT_URI_TAGS: readonly string[] = [
   '#EXT-X-MEDIA:',
@@ -151,6 +154,16 @@ const SEGMENT_URI_TAGS: readonly string[] = [
 
 /** El atributo `URI`, con comillas dobles o simples. */
 const URI_ATTRIBUTE = /URI=("([^"]*)"|'([^']*)')/g
+
+/**
+ * Cualquier atributo cuyo nombre acaba en `URI` (también `SERVER-URI` o
+ * `X-ASSET-URI`), precedido por el separador de atributos de la etiqueta.
+ *
+ * Sirve para detectar, en etiquetas que no sabemos reescribir, una dirección
+ * que el reproductor podría seguir fuera del proxy. Se comprueba sobre la línea
+ * ya recortada; no lleva la bandera global para no arrastrar `lastIndex`.
+ */
+const UNKNOWN_URI_ATTRIBUTE = /(?:^|[,:])\s*[A-Z0-9-]*URI=("[^"]*"|'[^']*')/i
 
 function resolveUri(uri: string, baseUrl: string): string {
   try {
@@ -207,8 +220,18 @@ export function rewritePlaylist(text: string, options: RewriteOptions): Rewritte
       continue
     }
 
-    // Las demás etiquetas y las líneas vacías se copian tal cual.
-    if (limpia === '' || limpia.startsWith('#')) {
+    if (limpia === '') {
+      salida.push(linea)
+      continue
+    }
+
+    if (limpia.startsWith('#')) {
+      // Una etiqueta que no sabemos reescribir pero que lleva una URI (por
+      // ejemplo `#EXT-X-SESSION-DATA` o `#EXT-X-IMAGE-STREAM-INF`) se descarta:
+      // copiarla tal cual le entregaría al reproductor una dirección del upstream
+      // para saltarse el proxy. Son etiquetas accesorias; el vídeo no las necesita.
+      if (UNKNOWN_URI_ATTRIBUTE.test(limpia)) continue
+
       salida.push(linea)
       continue
     }

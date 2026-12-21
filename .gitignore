@@ -3,25 +3,11 @@ dist/
 dist-mobile/
 build/
 coverage/
-.vite/
 *.tsbuildinfo
 
-# El ejecutable y los instaladores que produce `bun run package`: se publican en
-# la release, no se versionan. Y la caché de runtimes que deja Bun al compilar
-# para otra plataforma.
-release/
+# La caché de runtimes que deja Bun al compilar para otra plataforma y lo que
+# generan los empaquetados Linux no se versionan.
 .bun-cache/
-
-# El árbol de Rust del anfitrión de ventana (`desktop/`). Lo que compila `cargo`
-# no se versiona; `Cargo.lock` **sí**, porque sin él la release no es reproducible.
-# Van aquí y no en `biome.json` porque biome respeta este archivo.
-desktop/src-tauri/target/
-desktop/src-tauri/gen/
-
-# El JavaScript de la ventana de actualizaciones lo produce `bun run desktop:ui` a
-# partir de `actualizacion.ts`, y `tauri build` lo embebe en el binario. Se
-# regenera en cada build y en el CI; versionarlo sería dejar dos fuentes de verdad.
-desktop/ui/actualizacion.js
 
 # Secretos: nunca dentro del repo. `.env.example` sí, con marcadores.
 .env
@@ -47,8 +33,6 @@ serviceAccount*.json
 .ssh/
 
 # Salidas de herramientas
-playwright-report/
-test-results/
 *.log
 *.trace
 
@@ -61,22 +45,8 @@ test-results/
 *.dump
 .data/
 
-# El paquete de proveedores del build móvil: son scrapers de sitios reales y no
-# viven en el repositorio. Se copian o se apunta `RONA_MOBILE_PROVIDERS`.
-mobile/providers/
-
 # Temporales locales del sandbox
 .tmp/
-
-# Lo que el `.exe` único deja **junto a sí** cuando corre en modo portable —el
-# respaldo de cuando `%LOCALAPPDATA%` no es escribible—: el servidor extraído, el
-# perfil de WebView2 y el informe de `--diagnostico`. En el repositorio sólo
-# aparecen si alguien ejecuta el binario desde aquí, y entonces ensucian el árbol
-# con cosas que no son fuente. Van con barra inicial para no tapar jamás un
-# `bin/` o un `webview/` de verdad dentro de un paquete.
-/bin/
-/webview/
-/diagnostico.txt
 
 # Un worktree por agente: anidado porque el sandbox de escritura se limita al
 # workspace, y en .gitignore para que bun test y biome no recorran la copia
@@ -89,18 +59,20 @@ mobile/providers/
 tareas/
 
 # Skills de terceros instaladas en local por la herramienta: no son del
-# repositorio. Las tres skills propias —`agente-worktree`, que explica el flujo
-# de worktrees; `frontend-rona`, que fija qué skills de diseño usar; y
-# `tablero-kanban`, que hace obligatorio mantener el tablero local— sí se
-# versionan, y el `!` las rescata del comodín anterior.
+# repositorio. Las dos skills propias —`agente-worktree`, que explica el flujo de
+# worktrees, y `tablero-kanban`, que hace obligatorio mantener el tablero local—
+# sí se versionan, y el `!` las rescata del comodín anterior. `frontend-rona` se
+# retiró con la SPA React: la interfaz es ahora Qt/QML en `nativo/`.
 .claude/
 .codex/
 .grok/
 skills-lock.json
 .agents/skills/*
 !.agents/skills/agente-worktree/
-!.agents/skills/frontend-rona/
 !.agents/skills/tablero-kanban/
+
+# Compilación del cliente nativo (Qt/CMake)
+nativo/build/
 
 # Editores y sistema operativo
 .vscode/

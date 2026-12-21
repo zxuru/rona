@@ -258,6 +258,25 @@ export async function checkResolvedDestination(
 export const MAX_REDIRECTS = 5
 
 /**
+ * Cabeceras con credenciales que no cruzan a otro origen al seguir un salto.
+ *
+ * Son las mismas que quita la capacidad de red de los plugins. El proveedor
+ * puede declarar su `Cookie` o su `Authorization` para su propio servidor; si
+ * ese servidor redirige a otro dominio, la credencial no va con él.
+ */
+const CREDENTIAL_HEADERS: readonly string[] = ['cookie', 'authorization', 'proxy-authorization']
+
+function withoutCredentials(
+  headers: Readonly<Record<string, string>>,
+): Readonly<Record<string, string>> {
+  return Object.fromEntries(
+    Object.entries(headers).filter(
+      ([nombre]) => !CREDENTIAL_HEADERS.includes(nombre.toLowerCase()),
+    ),
+  )
+}
+
+/**
  * ¿La excepción cubre esta regla?
  *
  * Sólo loopback y redes privadas. La metadata de nube es un destino que no tiene
@@ -342,6 +361,7 @@ export interface AllowedFetchOptions {
 export async function fetchAllowed(options: AllowedFetchOptions): Promise<Response> {
   const maximo = options.maxRedirects ?? MAX_REDIRECTS
   let actual = options.url
+  let cabeceras: Readonly<Record<string, string>> = options.headers
 
   for (let salto = 0; salto <= maximo; salto++) {
     const destino = await checkResolvedDestination(actual, options.resolver, {
@@ -350,7 +370,7 @@ export async function fetchAllowed(options: AllowedFetchOptions): Promise<Respon
     if (!destino.ok) throw destinationError(destino.rule, actual)
 
     const respuesta = await options.fetchImpl(actual, {
-      headers: options.headers,
+      headers: cabeceras,
       redirect: 'manual',
       ...(options.method === undefined ? {} : { method: options.method }),
       ...(options.body === undefined ? {} : { body: options.body }),
@@ -366,7 +386,14 @@ export async function fetchAllowed(options: AllowedFetchOptions): Promise<Respon
     // conexión abierta mientras se pide el siguiente salto.
     await respuesta.body?.cancel().catch(() => {})
 
-    actual = new URL(location, actual).href
+    const siguiente = new URL(location, actual)
+    if (siguiente.origin !== new URL(actual).origin) {
+      // La credencial es del origen que la declaró, no del que la redirección
+      // decida después. Se quita antes del siguiente salto, no al final.
+      cabeceras = withoutCredentials(cabeceras)
+    }
+
+    actual = siguiente.href
   }
 
   throw destinationError('redirect-limit', actual)
