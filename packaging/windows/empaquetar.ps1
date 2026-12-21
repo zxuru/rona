@@ -14,6 +14,23 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+
+# SHA-256 con .NET directamente. `Get-FileHash` vive en un modulo de PowerShell que en el runner
+# de GitHub Actions (Windows PowerShell lanzado desde pwsh) no se carga y el empaquetado moria
+# al final, despues de generar el ZIP. [System.Security.Cryptography.SHA256] no depende de modulos.
+function Get-RonaSha256 {
+    param([Parameter(Mandatory = $true)][string]$Ruta)
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    $flujo = [System.IO.File]::OpenRead($Ruta)
+    try {
+        $bytes = $sha.ComputeHash($flujo)
+    } finally {
+        $flujo.Dispose()
+        $sha.Dispose()
+    }
+    return ([System.BitConverter]::ToString($bytes) -replace '-', '').ToLowerInvariant()
+}
+
 $raiz = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 . (Join-Path $raiz 'nativo\scripts\windows.ps1')
 if (-not $QtDir) { $QtDir = Find-RonaQt }
@@ -127,7 +144,7 @@ Write-Host '==> Generando ZIP'
 Compress-Archive -LiteralPath $appDir -DestinationPath $zip -CompressionLevel Optimal
 if (-not (Test-Path -LiteralPath $zip)) { throw "No se genero $zip." }
 
-$hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+$hash = Get-RonaSha256 -Ruta $zip
 $linea = "$hash  rona-$version-windows-x64.zip"
 [System.IO.File]::WriteAllText((Join-Path $Salida 'SHA256SUMS-windows.txt'), $linea + "`n", (New-Object System.Text.UTF8Encoding($false)))
 
