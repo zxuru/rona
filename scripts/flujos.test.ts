@@ -87,7 +87,7 @@ describe('flujos de GitHub', () => {
     ).toBe(true)
   })
 
-  test('release publica el AppImage de Linux y release-please lo lanza', async () => {
+  test('release publica el AppImage de Linux y el portable WinUI de Windows, y release-please lo lanza', async () => {
     const flujos = await leerFlujos()
     const release = flujos.get('release.yml')
     expect(release).toBeDefined()
@@ -112,10 +112,28 @@ describe('flujos de GitHub', () => {
       pasos.some((paso) => String(paso.uses ?? '').startsWith('actions/upload-artifact@')),
     ).toBe(true)
 
-    const publicar = release?.jobs.publicar
-    expect(publicar?.needs).toEqual(expect.arrayContaining(['comprobar', 'appimage', 'docker']))
+    const winui = release?.jobs['winui-windows']
+    expect(winui?.needs).toBe('comprobar')
+    expect(String(winui?.['runs-on'])).toMatch(/^windows-/)
+    const pasosWinui = winui?.steps ?? []
+    expect(pasosWinui.some((paso) => paso.uses?.startsWith('actions/setup-dotnet@'))).toBe(true)
     expect(
-      publicar?.steps?.some((paso) => paso.uses?.startsWith('actions/download-artifact@')),
+      pasosWinui.some((paso) => paso.run?.includes('packaging/windows/empaquetar-winui.ps1')),
+    ).toBe(true)
+    expect(pasosWinui.some((paso) => paso.uses?.startsWith('actions/upload-artifact@'))).toBe(true)
+
+    const publicar = release?.jobs.publicar
+    expect(publicar?.needs).toEqual(
+      expect.arrayContaining(['comprobar', 'appimage', 'winui-windows', 'docker']),
+    )
+    const descargas = publicar?.steps?.filter((paso) =>
+      paso.uses?.startsWith('actions/download-artifact@'),
+    )
+    expect(descargas?.some((paso) => paso.with?.name === 'winui-windows-x64')).toBe(true)
+    expect(
+      publicar?.steps?.some((paso) =>
+        paso.run?.includes('sha256sum -c SHA256SUMS-winui-windows.txt'),
+      ),
     ).toBe(true)
 
     const rp = flujos.get('release-please.yml')

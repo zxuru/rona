@@ -78,6 +78,7 @@ Requisitos: Windows 10 1809 o superior, SDK de .NET 10 y Bun. Desde la raíz:
 bun install
 bun run nativo-win:build   # compila en Debug (x64)
 bun run nativo-win         # compila y abre la ventana
+bun run nativo-win:empaquetar:windows   # portable ZIP autocontenido en dist/
 ```
 
 ### Windows (portable Qt)
@@ -109,6 +110,7 @@ bun run nativo          # compila nativo/ y abre la ventana
 | `bun run nativo:build` / `bun run nativo` | Compila y abre el cliente Qt en Linux. |
 | `bun run nativo:test` | Compila y ejecuta las pruebas nativas en Linux contra el servidor real. |
 | `bun run nativo-win:build` / `bun run nativo-win` | Compila y abre el cliente WinUI 3 en Debug. |
+| `bun run nativo-win:empaquetar:windows` | Genera `dist/rona-<versión>-winui-windows-x64.zip` (WinUI 3 autocontenido, servidor e icono dentro) y su SHA-256. |
 | `bun run nativo:build:windows` / `bun run nativo:windows` | Compila (MSVC) y abre el cliente Qt en Windows. |
 | `bun run nativo:test:windows` | Compila y ejecuta las pruebas nativas del cliente Qt en Windows. |
 | `bun run nativo:empaquetar:windows` | Genera `dist/rona-<versión>-windows-x64.zip` y su SHA-256. |
