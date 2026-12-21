@@ -7,6 +7,14 @@ está publicando —desde `## [X.Y.Z]` hasta el encabezado siguiente— y la peg
 se escriba aquí es lo que se lee en la página de descargas. La versión la sube `release-please` en los
 diez `package.json`; este archivo lo mantiene él cuando el PR de release se fusiona.
 
+## [0.17.0](https://github.com/zxuru/rona/compare/v0.16.0...v0.17.0) (2026-12-21)
+
+
+### Features
+
+* **windows:** publicar el cliente WinUI 3 portable en la release ([865e561](https://github.com/zxuru/rona/commit/865e5611081f0ef3a0a13a18a4e53f9ca2c29f88))
+* **windows:** publicar el cliente WinUI 3 portable en la release ([9e3fa8c](https://github.com/zxuru/rona/commit/9e3fa8c77bd8435e7b59507c665b7d2cb42d22e0))
+
 ## [0.16.0](https://github.com/zxuru/rona/compare/v0.15.3...v0.16.0) (2026-12-21)
 
 
