@@ -1,7 +1,0 @@
-{
-  "$schema": "../gen/schemas/desktop-schema.json",
-  "identifier": "default",
-  "description": "Sin permisos a propósito. Lo que deja ciego al webview es `permissions: []`: no hay ninguna capacidad concedida, así que no puede invocar ni un solo comando, y por eso no hay superficie de IPC que auditar. `windows` no aporta nada aquí —al deserializar, la lista vacía es indistinguible de omitir el campo— y se deja vacío para no prometer lo que no hace. La ventana carga http://127.0.0.1 y el servidor se lanza desde Rust con std::process::Command, no con el plugin de shell.",
-  "windows": [],
-  "permissions": []
-}

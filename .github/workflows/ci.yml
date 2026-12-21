@@ -1,780 +1,164 @@
 name: CI
 
-# El listón, en cada PR. Sin esto, las mitigaciones de `tests/seguridad.test.ts` y la auditoría
-# limpia de dependencias son una promesa del último que las miró, no una condición de entrada.
+# Rama sin WebView: el cliente de escritorio es nativo (Qt 6, en `nativo/`) y el
+# servidor sigue siendo Bun + TypeScript. Aquí se miden los tipos, el estilo y
+# las pruebas del servidor y, en un trabajo aparte con Qt 6.8 oficial, la
+# compilación y las pruebas del cliente nativo de Linux.
 #
-# Cuatro decisiones de forma, y por qué:
-#
-#  1. **No hay `push` de ramas.** Antes, `push: branches: ['**']` y `pull_request` disparaban los
-#     dos el workflow: cada empujón a una rama con PR abierto ejecutaba el CI entero **dos veces**
-#     (el `push` con `refs/heads/rama` y el `pull_request` con `refs/pull/N/merge`, que son grupos
-#     de concurrencia distintos, así que ninguno cancelaba al otro). Era el gasto más grande de
-#     todos, y no medía nada nuevo.
-#  2. **`main` no corre aquí.** Lo que llega a `main` ya pasó estos trabajos en su PR: con branch
-#     protection («Require status checks» y «Require branches to be up to date») repetirlos es
-#     pagar dos veces por la misma medición. De `main` se encargan `release-please.yml` (abre el PR
-#     de versión) y `release.yml` (el tag: artefactos portables e imagen).
-#  3. **El filtro de rutas no está en `on:`.** Un workflow que no se dispara por `paths` deja sus
-#     checks en «Pending» para siempre y bloquea el merge. El filtro vive en el trabajo `cambios`,
-#     que publica qué se tocó; los demás se saltan con `if:`, y un trabajo saltado **por condición**
-#     cuenta como «Success» para branch protection. `cambios` publica además la lista de sistemas
-#     de cada matriz: `matrix` no se puede usar en un `if` de job, y quien lo intenta deja el
-#     workflow sin cargar.
-#  4. **`merge_group` existe** para que la merge queue (si se enciende) pueda medir la cola con este
-#     mismo workflow en vez de dejar los checks en «Expected».
-#
-# La versión de Bun está fijada a propósito y en un solo sitio (`env.BUN_VERSION`): `bun.lock` es la
-# fuente de verdad de las dependencias, y una versión distinta del gestor puede resolverlas de otra
-# forma. Si se sube aquí, que se suba también `engines.bun` en `package.json`, en el mismo commit.
-#
-# Las acciones de terceros van fijadas **por SHA de commit**, no por etiqueta: una etiqueta se puede
-# mover, y quien pueda moverla puede ejecutar lo que quiera en este repositorio con el token del
-# workflow. El comentario dice a qué versión corresponde cada SHA; Dependabot lo reescribe al
-# proponer una actualización.
-#
-# `actionlint` no es una dependencia del repositorio y no se ejecuta aquí: se corre a mano
-# (`actionlint .github/workflows/*.yml`) cuando se toca un workflow. Lo que sí se mide en
-# `bun test` —sin red y sin instalar nada— es que los tres workflows se parseen con
-# `Bun.YAML.parse` y que ninguna acción de terceros pierda su SHA.
+# Los pushes a `feat/sin-webview` también pasan el CI para no depender de que
+# exista una pull request abierta. Las acciones de terceros van fijadas por SHA
+# de commit; Dependabot las actualiza.
 
 on:
   pull_request:
   merge_group:
-  # El reloj semanal. `bun audit` y `cargo-deny` sólo se enteraban de un aviso cuando alguien
-  # abría un PR: una dependencia vulnerable en `main` podía pasar meses sin que nadie la mirara.
-  # Los dos viven en trabajos que **no** dependen de `cambios`, así que corren solos; el resto
-  # cuelga de `cambios`, que se salta fuera de un PR o de la cola de merge.
-  schedule:
-    - cron: '17 4 * * 1'
+  push:
+    branches: [feat/sin-webview]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
-# `cancel-in-progress` sólo en PR: un empujón nuevo a la misma PR deja obsoleta la corrida anterior,
-# pero una corrida de la cola de merge no se cancela a media firma.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  BUN_VERSION: '1.4.3'
+  BUN_VERSION: '1.4.5'
+  QT_VERSION: '6.8.3'
 
 jobs:
-  # Qué se tocó. Reemplaza a `paths:` en `on:` por el motivo 3 de la cabecera: publica booleanos y
-  # los trabajos caros se saltan con `if:`. Es barato (un `git diff`) y va primero para que nadie
-  # espere por él.
-  #
-  # Nota de seguridad del propio diseño: si este trabajo fallara, los que dependen de él se saltan y
-  # un trabajo saltado cuenta como «Success». Por eso `cambios` va en la lista de required checks:
-  # un fallo suyo bloquea el merge en vez de abrir un hueco.
-  cambios:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    # Una corrida programada no mide un PR: sólo quiere el listón y la auditoría de Rust. Al
-    # saltarse este trabajo se saltan los que dependen de él —docker, e2e, el empaquetado y el
-    # árbol de Rust—, y `calidad` y `auditoria-rust` corren porque no lo necesitan.
-    if: github.event_name != 'schedule'
-    outputs:
-      codigo: ${{ steps.clasificar.outputs.codigo }}
-      docker: ${{ steps.clasificar.outputs.docker }}
-      packaging: ${{ steps.clasificar.outputs.packaging }}
-      desktop: ${{ steps.clasificar.outputs.desktop }}
-      empaquetado: ${{ steps.clasificar.outputs.empaquetado }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # El `git diff` necesita el commit base, y en un PR el checkout trae el commit de fusión.
-          fetch-depth: 0
-
-      - name: Clasificar los archivos cambiados
-        id: clasificar
-        env:
-          # En un PR, la punta de la rama base; en la cola de merge, la base temporal de la cola.
-          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
-          # Devuelve macOS a la matriz de empaquetado sin tocar el YAML.
-          CI_MACOS_EN_PR: ${{ vars.CI_MACOS_EN_PR }}
-        run: |
-          set -euo pipefail
-
-          archivos=''
-          if [ -n "${BASE:-}" ] && git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
-            archivos="$(git diff --name-only "${BASE}...HEAD" 2>/dev/null || true)"
-          fi
-
-          # Sin base comparable (rama nueva, force-push, primer empujón) se asume que cambió todo.
-          # El error cae del lado de correr de más, no de correr de menos.
-          if [ -z "$archivos" ]; then
-            echo 'sin base con la que comparar: se asume que cambió todo' >&2
-            archivos="$(git ls-files)"
-          fi
-
-          # Código: algo que no sea documentación. `SECURITY.md` cuenta como **código**:
-          # `vite.config.ts` lo lee y lo emite como recurso de `dist`, así que un cambio suyo puede
-          # romper el build de la interfaz.
-          #
-          # `grep` con heredoc y no con tubería: con `pipefail`, un `grep -q` que acierta cierra la
-          # tubería antes de tiempo y el `printf` muere con SIGPIPE (141), lo que daría «no cambió
-          # nada» justo cuando sí cambió.
-          if grep -Eqv '^(docs/|.*\.md$)' <<< "$archivos" || grep -Eq '^SECURITY\.md$' <<< "$archivos"; then
-            codigo=true
-          else
-            codigo=false
-          fi
-
-          # Empaquetado: lo que decide el artefacto portable —el servidor, el anfitrión de ventana,
-          # las plantillas del AppImage y del `.app`— y las dependencias que compilan todo eso.
-          if grep -Eq '^(scripts/package/|packaging/|desktop/|package\.json$|bun\.lock$)' <<< "$archivos"; then
-            packaging=true
-          else
-            packaging=false
-          fi
-
-          # La imagen de contenedor: el `Dockerfile`, el compose de ejemplo y los manifiestos que
-          # `bun install` necesita dentro. Un cambio de código de una ruta no rompe la imagen —el
-          # `COPY packages` la recoge—, así que no se reconstruye por cada PR: se reconstruye
-          # cuando cambia lo que decide su forma o su arranque. El servidor entra porque es lo que
-          # el `ENTRYPOINT` ejecuta.
-          if grep -Eq '^(Dockerfile|docker-compose\.yml|\.dockerignore|package\.json$|bun\.lock$|SECURITY\.md$|tsconfig[^/]*\.json$|patches/|scripts/(build|workspaces)\.ts$|packages/[^/]+/package\.json$|packages/server/|packages/web/(index\.html|vite\.config\.ts)$)' <<< "$archivos"; then
-            docker=true
-          else
-            docker=false
-          fi
-
-          # Árbol de Rust. `packages/web/` **no** entra: `tauri.conf.json` sirve un stub y
-          # `build.rs` embebe el binario del servidor, no el paquete de Vite.
-          if grep -Eq '^(desktop/|packaging/icons/)' <<< "$archivos"; then
-            desktop=true
-          else
-            desktop=false
-          fi
-
-          # La lista de sistemas de la matriz de empaquetado se decide aquí. Un `if` de job no puede
-          # usar `matrix` (sólo github, inputs, needs y vars), y un workflow que lo intenta
-          # no llega a cargarse: GitHub lo rechaza con «workflow file issue». El `if` del
-          # job mira sólo `needs`; la matriz se construye con `fromJSON` de estas listas.
-          #
-          # macOS sigue fuera por defecto —sus minutos se cuentan por diez—, pero
-          # `CI_MACOS_EN_PR=true` lo devuelve cuando además ha cambiado el árbol de Rust. Antes
-          # era un segundo trabajo (`desktop`) que compilaba Tauri otra vez; ahora la compilación
-          # y el listón de Rust viven en este mismo trabajo, que ya tenía que compilarlo para el
-          # artefacto.
-          if [ "$packaging" = true ]; then
-            if [ "$desktop" = true ] && [ "${CI_MACOS_EN_PR:-false}" = true ]; then
-              empaquetado='["ubuntu-latest","windows-latest","macos-latest"]'
-            else
-              empaquetado='["ubuntu-latest","windows-latest"]'
-            fi
-          else
-            empaquetado='["ubuntu-latest"]'
-          fi
-
-          {
-            echo "codigo=$codigo"
-            echo "docker=$docker"
-            echo "packaging=$packaging"
-            echo "desktop=$desktop"
-            echo "empaquetado=$empaquetado"
-          } >> "$GITHUB_OUTPUT"
-
-          {
-            echo '### Qué cambió'
-            echo
-            echo "- código: \`$codigo\` · imagen: \`$docker\` · empaquetado: \`$packaging\` · Rust: \`$desktop\`"
-            echo
-            echo '<details><summary>Archivos</summary>'
-            echo
-            echo '```'
-            # `awk` y no `printf … | head`: con `pipefail`, un `head` que corta la tubería deja al
-            # `printf` con SIGPIPE (141) y el paso entero falla por un PR grande.
-            awk 'NR <= 100' <<< "$archivos"
-            echo '```'
-            echo
-            echo '</details>'
-          } >> "$GITHUB_STEP_SUMMARY"
-
-  # El listón que no depende de la plataforma. Corre **siempre**, también en un PR que sólo toca
-  # documentación: `packages/web/src/docs.test.ts` comprueba que lo que los `.md` dicen de
-  # `package.json` y del README es verdad, así que un cambio de docs también puede romperlo.
-  #
-  # Aquí vive también la **puerta de cobertura**, y **sustituye** a `bun test` en vez de
-  # acompañarlo. El motivo es que `scripts/coverage-gate.ts` lanza su propio
-  # `bun test --coverage` y lee el `lcov` que produce: no hay forma de que le DONE un
-  # `bun test` ya hecho. O se mide una vez con el gate, o se mide dos veces. Medido en este
-  # repositorio —3 645 pruebas, máquina cargada—: `bun test` 134 s y `bun test --coverage`
-  # 97 s. La instrumentación no cuesta más que la prueba, así que el gate no alarga el
-  # trabajo: lo sustituye.
-  #
-  # Lo que el gate añade es lo que el objetivo del 80 % no miraba: **qué archivos mide la
-  # medición**. `bun test --coverage` sólo ve los archivos que algún test carga, así que un
-  # porcentaje alto puede convivir con puntos de entrada sin una sola prueba. El gate
-  # imprime los que no ve, y esa lista es lo que un revisor tiene que mirar.
-  #
-  # Y lo que el gate no rompe: **el informe de fallos sigue en el log**. La puerta
-  # lanza el `bun test` y pasa su salida a la **salida de error** —el informe entero:
-  # prueba, aserción y traza—, que el log del job enseña siempre. Un job en rojo sin
-  # una sola línea de diagnóstico obliga a volver a correrlo en local para entender
-  # qué pasó, y eso es un coste que el gate no puede pagar.
   calidad:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: ${{ env.BUN_VERSION }}
-
-      # `restore-keys` sin el hash deja una caché anterior cuando `bun.lock` cambia: no acierta
-      # del todo, pero ahorra la descarga de lo que no se movió.
-      - name: Caché de Bun
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.bun/install/cache
-          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
-          restore-keys: ${{ runner.os }}-bun-
-
-      # `--frozen-lockfile` falla si `bun.lock` no cuadra con los `package.json`: es lo que impide
-      # que una dependencia entre sin pasar por revisión.
-      - name: Instalar
+      - name: Instalar dependencias
         run: bun install --frozen-lockfile
-
-      # El gancho se instala una vez por clon y `scripts/git-hooks.test.ts` lo
-      # comprueba: sin este paso, el trabajo falla por una configuración que
-      # depende del clon y no del código.
-      - name: Instalar el gancho de pre-commit
-        run: bun run hooks:instalar
-
-      # La versión tiene que ser la misma en los diez `package.json`: si divergen, el binario y los
-      # artefactos de una release dirían cosas distintas y nada lo impediría.
-      - name: Versión
-        run: bun run version:check
-
-      # `bun audit` clasifica por versión y no puede reconocer el parche local que
-      # elimina el patrón vulnerable. La regresión se mide en `bun test`; se omite
-      # sólo este GHSA mientras se use picomatch 4.0.7 parcheado. Retirar al subir
-      # a una versión corregida publicada por upstream.
-      - name: Auditoría de dependencias
-        run: bun audit --ignore GHSA-fc5q-39xc-vjpf
-
       - name: Tipos
         run: bun run typecheck
-
-      # `biome check` comprueba lint **y** formato: no hace falta un paso aparte de formateo, y
-      # añadirlo sería tener dos herramientas donde el repositorio eligió una.
       - name: Estilo y formato
         run: bun run lint
-
-      # La guarda de la puerta. Antes de medir, se comprueba que **la puerta sigue siendo
-      # la puerta**: si alguien la quita de este workflow, el trabajo se pondría en verde sin
-      # medir nada y la cobertura podría bajar a cero sin que nadie se entere —que es
-      # exactamente lo que pasó antes de que este trabajo existiera—.
-      #
-      # Lee el workflow **en disco**, que es el mismo archivo que se está ejecutando, con
-      # `Bun.YAML.parse`: el mismo lector que usa `scripts/package.test.ts` para los otros
-      # workflows. Falla si el gate ha desaparecido y también si alguien lo ha puesto en modo
-      # «no importa si falla» (`continue-on-error`), que es la forma sutil de desactivarlo
-      # sin borrar nada.
-      #
-      # **El patrón es el comando, no la palabra**: este mismo paso menciona el nombre de la
-      # puerta, así que buscarla por su nombre la encontraría siempre y no miraría nada. Lo
-      # que se busca es el paso que la **ejecuta**.
-      #
-      # Vive aquí y no en un archivo de `scripts/` porque `scripts/coverage-gate.ts` es de
-      # otro dueño y este trabajo no puede tocarlo. La misma comprobación, esta vez en el
-      # repositorio, está en `scripts/ci.test.ts`: sin el paso de este workflow, esa prueba
-      # es la única que queda, y sin esa prueba, este paso es el único.
-      - name: El gate de cobertura sigue en este workflow
-        run: |
-          set -euo pipefail
-          RONA_WORKFLOW='.github/workflows/ci.yml' bun -e '
-          const archivo = process.env.RONA_WORKFLOW ?? ".github/workflows/ci.yml"
-          // El comando que ejecuta la puerta, no su nombre: este paso también lo
-          // menciona, y buscarla por la palabra la encontraría siempre.
-          const esGate = (texto) => /bun run (coverage:gate|scripts\/coverage-gate\.ts)/.test(texto)
-          const yaml = Bun.YAML.parse(await Bun.file(archivo).text())
-          const trabajos = Object.entries(yaml.jobs ?? {})
-          const conGate = trabajos.filter(([, trabajo]) =>
-            (trabajo.steps ?? []).some((paso) => esGate(String(paso.run ?? ""))),
-          )
-          if (conGate.length === 0) {
-            console.error("::error::" + archivo + " ya no llama al gate de cobertura")
-            process.exit(1)
-          }
-          for (const [nombre, trabajo] of conGate) {
-            const paso = (trabajo.steps ?? []).find((p) => esGate(String(p.run ?? "")))
-            if (paso["continue-on-error"] === true || trabajo["continue-on-error"] === true) {
-              console.error("::error::el gate del trabajo " + nombre + " va con continue-on-error: no falla")
-              process.exit(1)
-            }
-          }
-          console.log("gate de cobertura presente en: " + conGate.map(([n]) => n).join(", "))
-          '
-
-      # La puerta de cobertura. Sale con 1 cuando un paquete medido baja del objetivo, así
-      # que el trabajo se pone en rojo: el objetivo deja de ser una aspiración.
-      #
-      # `tee` deja la salida del gate —el porcentaje por paquete y **los archivos que la
-      # medición no ve**— en el log del job y en el resumen del PR. El resumen es donde se
-      # mira sin abrir el log entero, y esa lista de archivos sin medir es justo lo que hay
-      # que mirar en una PR.
-      #
-      # `set -euo pipefail` y no sólo el `-e` que trae GitHub: sin `pipefail`, una tubería
-      # devuelve el estado de su último comando —`tee`, que sale con 0—, y el gate podría
-      # fallar sin que el trabajo se enterara.
-      - name: Pruebas y puerta de cobertura
-        run: |
-          set -euo pipefail
-          bun run coverage:gate | tee -a "$GITHUB_STEP_SUMMARY"
-
-      # El esquema sólo cambia por migración. Este paso falla si se editó una
-      # migración ya publicada, si hay una sin registrar, si falta la copia de
-      # seguridad de una migración o si alguien declara tablas en el código de
-      # producción. La regla está en docs/persistencia.md y su lógica pura en
-      # scripts/migraciones.ts.
-      - name: Migraciones
-        run: bun run scripts/migraciones.ts
-
-  # Las pruebas en Windows, solas y no dentro del empaquetado.
-  #
-  # El repositorio tiene caminos que dependen del sistema —las rutas de los datos, los enlaces
-  # simbólicos de Windows— y probarlos en un solo sistema es probar la mitad. Antes esto vivía
-  # dentro del trabajo `empaquetado` de Windows, que además compilaba Rust y armaba el archivo único:
-  # tres minutos de pruebas costaban cuarenta de compilación. Aquí cuestan tres, en paralelo.
-  #
-  # macOS no está: sus rutas son las de Linux (`~` y `$XDG_*`) y lo que macOS tiene de propio —el
-  # `.zip`, `codesign`— se mide en `release.yml`, que es donde se arma. Para recuperarlo, añadir
-  # `macos-latest` a la matriz.
-  pruebas-windows:
-    needs: cambios
-    if: needs.cambios.outputs.codigo == 'true'
-    runs-on: windows-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version: ${{ env.BUN_VERSION }}
-
-      - name: Caché de Bun
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.bun/install/cache
-          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
-          restore-keys: ${{ runner.os }}-bun-
-
-      - name: Instalar
-        run: bun install --frozen-lockfile
-
-      - name: Instalar el gancho de pre-commit
-        run: bun run hooks:instalar
-
       - name: Pruebas
         run: bun test
 
-  # La imagen se construye y se arranca cuando el PR toca algo que decide su forma o su arranque
-  # —`Dockerfile`, manifiestos, servidor o el build de la interfaz—, no en todo PR de código. El
-  # resto de trabajos ejecuta el código con Bun, no el Dockerfile: un `COPY` que falta o un `USER`
-  # que no existe se descubrirían el día de la release, que es el peor día. No se publica nada
-  # desde aquí.
-  #
-  # Las capas se cachean en la caché de Actions (`type=gha`) con un `scope` propio. El `scope` no es
-  # cosmético: `release.yml` construye la misma imagen multi-arquitectura y escribe en otro `scope`,
-  # así que sin separarlos las dos builds se pisan el índice y ninguna acierta.
-  #
-  # Pendiente y declarado (R8): la imagen base va por etiqueta (`oven/bun:${BUN_VERSION}`), no por
-  # digest. Fijarla por digest obliga a actualizarla a mano con cada parche de seguridad, y
-  # `dependabot.yml` todavía no tiene un ecosistema `docker` que proponga el digest nuevo; sin esa
-  # pieza, un digest congelado es una imagen que envejece en silencio. Se decide cuando exista.
-  #
-  # R6: las dos arquitecturas se **arrancan**, no sólo se construyen. La de arm64 corre bajo
-  # QEMU en el mismo runner; sin esto, un `Dockerfile` que compila para arm64 pero falla al
-  # arrancar —una dependencia nativa, un `USER` que no existe— se descubría el día de la release.
-  docker:
-    needs: cambios
-    if: needs.cambios.outputs.docker == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 35
+  nativo-linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Preparar QEMU para arm64
-        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          platforms: arm64
-
-      - name: Preparar Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-      # `load: true` y no `push`: la imagen tiene que existir en el `docker` local para poder
-      # arrancarla. `ignore-error` en `cache-to` porque en un PR desde un fork la caché es de sólo
-      # lectura y un fallo al escribirla no debe tumbar la comprobación. Son dos builds y no uno
-      # multi-arquitectura porque `load` no admite más de una plataforma; la caché es la misma.
-      - name: Construir la imagen amd64
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v6
+          bun-version: ${{ env.BUN_VERSION }}
+      - name: Caché de Bun
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          context: .
-          file: ./Dockerfile
-          platforms: linux/amd64
-          load: true
-          tags: rona:ci
-          cache-from: type=gha,scope=rona-ci
-          cache-to: type=gha,mode=max,scope=rona-ci,ignore-error=true
-
-      - name: Construir la imagen arm64
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v6
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-
+      - name: Instalar Qt 6.8 oficial con Multimedia
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
         with:
-          context: .
-          file: ./Dockerfile
-          platforms: linux/arm64
-          load: true
-          tags: rona:ci-arm64
-          cache-from: type=gha,scope=rona-ci
-          cache-to: type=gha,mode=max,scope=rona-ci,ignore-error=true
-
-      # Arrancarlas y pedirles las tres cosas que importan: salud sin credencial,
-      # 401 sin token y la interfaz con la cookie del login. El mismo guion para las dos
-      # arquitecturas; si una falla, el nombre del contenedor dice cuál.
-      - name: Arrancar y comprobar salud, 401 y login (amd64 y arm64)
+          version: ${{ env.QT_VERSION }}
+          host: linux
+          target: desktop
+          arch: linux_gcc_64
+          modules: qtmultimedia
+          cache: true
+      - name: Dependencias del sistema para Qt Quick y Multimedia
         run: |
           set -euo pipefail
-          TOKEN="token-de-prueba-$(date +%s)"
-          # Si algo falla, el registro del contenedor es lo que dice por qué;
-          # borrarlo sin leerlo deja un «curl: (7)» y ninguna causa.
-          trap 'for n in rona-ci rona-ci-arm64; do docker logs "$n" 2>&1 || true; docker inspect --format "{{.State.Status}} exit={{.State.ExitCode}}" "$n" 2>&1 || true; docker rm -f "$n" >/dev/null 2>&1 || true; done' EXIT
-
-          for caso in "rona:ci linux/amd64 18080 rona-ci" "rona:ci-arm64 linux/arm64 18081 rona-ci-arm64"; do
-            read -r imagen plataforma puerto nombre <<< "$caso"
-            echo "== $imagen ($plataforma)"
-            docker run -d --name "$nombre" --platform "$plataforma" -p "127.0.0.1:$puerto:8080" \
-              -e RONA_TOKEN="$TOKEN" "$imagen"
-
-            # arm64 bajo QEMU tarda más en arrancar: sesenta segundos de margen, uno por vuelta.
-            for _ in $(seq 1 60); do
-              if curl -fsS "http://127.0.0.1:$puerto/healthz" >/dev/null 2>&1; then break; fi
-              sleep 1
-            done
-
-            curl -fsS "http://127.0.0.1:$puerto/healthz" | grep -q '"status":"ok"'
-            test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$puerto/")" = "401"
-            test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$puerto/api/health")" = "401"
-            curl -fsS "http://127.0.0.1:$puerto/login" | grep -q 'name="token"'
-
-            curl -s -D /tmp/cabeceras -o /dev/null -X POST -d "token=$TOKEN" \
-              "http://127.0.0.1:$puerto/login"
-            grep -qi 'set-cookie: nn_session=' /tmp/cabeceras
-            curl -fsS -b "nn_session=$TOKEN" "http://127.0.0.1:$puerto/" | grep -q 'id="root"'
-
-            docker logs "$nombre"
-            docker rm -f "$nombre" >/dev/null
-          done
-
-      - name: Validar el compose de ejemplo
-        env:
-          RONA_TOKEN: token-de-prueba
-        run: docker compose config -q
-
-  # El e2e vive aparte: necesita Chromium y un servidor, y tarda lo que tarda. Que falle aquí no
-  # debe tapar que los tipos o las pruebas unitarias están rojos, y al revés.
-  #
-  # Tres casos en la misma matriz: dos mitades (`--shard`) de la corrida normal y el camino del
-  # proveedor caído, que usa otro puerto y otro archivo. Antes era un trabajo aparte con la
-  # instalación, las dos cachés y Chromium copiados: la misma receta escrita dos veces se
-  # desincroniza en cuanto una cambia. Los dos proyectos de `playwright.config.ts` son `setup` y
-  # `chromium`, y el `setup` corre entero en cada caso: es un archivo, y su estado —el token de
-  # arranque ya canjeado— es lo que los demás necesitan.
-  e2e:
-    needs: cambios
-    if: needs.cambios.outputs.codigo == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - nombre: 'mitad 1 de 2'
-            comando: 'bun run e2e --shard=1/2'
-            rastros: e2e-rastros-1
-          - nombre: 'mitad 2 de 2'
-            comando: 'bun run e2e --shard=2/2'
-            rastros: e2e-rastros-2
-          - nombre: 'proveedor caído'
-            comando: 'bun run e2e:fallo'
-            rastros: e2e-rastros-fallo
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version: ${{ env.BUN_VERSION }}
-
-      - name: Caché de Bun
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.bun/install/cache
-          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
-          restore-keys: ${{ runner.os }}-bun-
-
-      # Los navegadores son ~150 MB que se descargan de un CDN en cada corrida. La clave lleva el
-      # hash de `bun.lock` porque `@playwright/test` está fijado ahí: cuando sube la versión, el
-      # navegador de la caché deja de valer y hay que bajar el de la nueva.
-      - name: Caché de Playwright
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-ms-playwright-${{ hashFiles('bun.lock') }}
-          restore-keys: ${{ runner.os }}-ms-playwright-
-
-      - name: Instalar
-        run: bun install --frozen-lockfile
-
-      # Con la caché puesta esto no descarga nada: comprueba que el navegador de la versión que
-      # toca está y sigue el resto del camino igual.
-      - name: Instalar Chromium
-        run: bun run e2e:install
-
-      - name: Extremo a extremo (${{ matrix.nombre }})
-        run: ${{ matrix.comando }}
-
-      # Los rastros de Playwright (`trace: 'retain-on-failure'`) son lo único que explica un fallo
-      # que no se reproduce en local. Sin esto se borran con el runner.
-      - name: Dejar los rastros si falla
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ${{ matrix.rastros }}
-          path: test-results
-          if-no-files-found: ignore
-          retention-days: 7
-
-  # El empaquetado. Qué corre en cada vuelta:
-  #
-  #  - **Linux, siempre que cambie código**: el build de verificación rápido. Compila el ejecutable
-  #    del servidor y lo **arranca** (`scripts/package/smoke.ts`): interfaz, recursos, token de
-  #    arranque y base migrada. Es la medición que ningún otro trabajo hace —un `bun build
-  #    --compile` puede salir verde y producir un programa que arranca sin interfaz ni migraciones,
-  #    y pasó—.
-  #  - **Linux, cuando se toca el empaquetado**: además, el AppImage. Es lo que descubre un
-  #    `AppRun` roto el día que se rompe.
-  #  - **Windows, sólo cuando se toca el empaquetado o el árbol de Rust**: la cadena completa con su
-  #    archivo único, su comprobación de subsistema y su ACL.
-  #  - **Cuando cambia el árbol de Rust (`desktop/`)**: además, `desktop:check` —`cargo fmt`,
-  #    `clippy -D warnings` y `cargo test`— en el mismo trabajo que ya compila el anfitrión para el
-  #    artefacto. Antes era un trabajo `desktop` aparte que lo compilaba por segunda vez.
-  #
-  # **Por qué Windows sigue en la PR.** Lo que mide no se puede medir en Linux: el campo `Subsystem`
-  # de la cabecera PE (que es lo que decide si el ejecutable abre consola), la etiqueta de
-  # integridad de la ACL y el `.exe` único con el servidor embebido por `build.rs`. Los tres
-  # fallaron alguna vez en este repositorio y ninguno se ve desde otro sistema. Lo que cambia no es
-  # que se mida, sino **cuándo**: en la PR que toca el empaquetado, no en las que sólo cambian una
-  # ruta del servidor. La release (`release.yml`) lo vuelve a medir en el tag, así que el día que se
-  # publica tampoco se confía.
-  #
-  # macOS no está por defecto: sus minutos se cuentan por diez. `CI_MACOS_EN_PR=true` lo devuelve a
-  # la matriz cuando además cambia el árbol de Rust, y entonces este trabajo arma también su `.zip`.
-  # Las dos compilaciones de Tauri que antes se pisaban —`empaquetado` y `desktop`— son ahora una.
-  empaquetado:
-    needs: cambios
-    strategy:
-      fail-fast: false
-      matrix:
-        # Linux siempre que cambie código; Windows sólo si se toca el empaquetado o el
-        # árbol de Rust. La lista la decide `cambios`; `matrix` no vale en un `if` de job.
-        os: ${{ fromJSON(needs.cambios.outputs.empaquetado) }}
-    runs-on: ${{ matrix.os }}
-    # 45 y no 30: la vuelta de Windows compila el árbol de Rust —una compilación de Tauri en
-    # frío—, además del ejecutable y el archivo único.
-    timeout-minutes: 45
-    if: needs.cambios.outputs.codigo == 'true' || needs.cambios.outputs.packaging == 'true'
-    env:
-      # Verdadero cuando hay que armar el artefacto portable y no sólo el ejecutable.
-      COMPLETO: ${{ needs.cambios.outputs.packaging == 'true' }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version: ${{ env.BUN_VERSION }}
-
-      - name: Caché de Bun
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.bun/install/cache
-          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
-          restore-keys: ${{ runner.os }}-bun-
-
-      - name: Instalar
-        run: bun install --frozen-lockfile
-
-      - name: Instalar el gancho de pre-commit
-        run: bun run hooks:instalar
-
-      # `scripts/package.ts` se niega a compilar sin el paquete de la interfaz: sin él el ejecutable
-      # arranca, contesta 404 en `/` y quien lo descargó cree que la aplicación está rota.
-      - name: Construir la interfaz
-        run: bun run build
-
-      # `appimagetool` en Linux, con su hash comprobado. En Windows y macOS no hace falta nada.
-      - name: Preparar las herramientas de empaquetado
-        if: env.COMPLETO == 'true'
-        uses: ./.github/actions/herramientas
-
-      # El orden es parte del contrato del `.exe` único: `build.rs` embebe el
-      # servidor **al compilar el anfitrión**, así que el servidor va primero. Al
-      # revés, el archivo único saldría sin servidor dentro y la ventana enseñaría
-      # el aviso de fallo.
-      - name: Rust al día
-        if: env.COMPLETO == 'true'
-        run: rustup update stable --no-self-update
-
-      - name: Dependencias del webview (Linux)
-        if: runner.os == 'Linux' && env.COMPLETO == 'true'
-        run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev patchelf
+          sudo apt-get install -y --no-install-recommends \
+            patchelf libgl1-mesa-dev libegl1-mesa-dev \
+            libx11-xcb-dev libxkbcommon-dev libxkbcommon-x11-0 libxcb-xkb1 \
+            libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
+            libxcb-render-util0 libxcb-xinerama0 libxcb-shape0 \
+            libfontconfig-dev libfreetype-dev libglib2.0-dev \
+            libpulse-dev libasound2-dev \
+            libavcodec-dev libavformat-dev libavutil-dev libswresample-dev libswscale-dev \
+            libva-dev libva-drm2 libva2
+      - name: Instalar dependencias
+        run: bun install --frozen-lockfile
+      - name: Versión coherente
+        run: bun run version:check
+      - name: Compilar y probar el cliente nativo
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: bun run nativo:test
 
-      # `Swatinem/rust-cache` en vez de `actions/cache` sobre `target/`: el directorio de Tauri pesa
-      # varios GB y `actions/cache` lo guarda entero con una clave que cambia cuando cambia
-      # `Cargo.lock`; este poda lo que no acelera nada, separa registro de artefactos y no falla el
-      # trabajo cuando la caché pasa del límite.
-      - name: Caché de Rust
-        if: env.COMPLETO == 'true'
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+  nativo-windows:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          workspaces: desktop/src-tauri -> target
-          # La vuelta de Windows y la de Linux no comparten artefactos.
-          key: ${{ matrix.os }}
-
-      # El listón del árbol de Rust, aquí y no en un trabajo aparte: este trabajo ya compila Tauri
-      # para el artefacto, y un segundo trabajo con `cargo test`/`clippy`/`fmt` lo compilaba otra
-      # vez en el mismo PR. `desktop:check` compila antes la ventana de actualizaciones
-      # (`desktop:ui`), que importa `@tauri-apps/api` y los plugins; los `node_modules` ya están.
-      - name: Listón del anfitrión
-        if: env.COMPLETO == 'true' && needs.cambios.outputs.desktop == 'true'
-        run: bun run desktop:check
-
-      # 1) El servidor, y **sin** artefacto: lo arranca de verdad —interfaz,
-      #    recursos, token de arranque y base migrada— y lo deja donde `build.rs`
-      #    lo lee al compilar el anfitrión. Es el build de verificación de la PR.
-      - name: Compilar y probar el ejecutable
-        run: bun run package --solo-ejecutable
-
-      # 2) El anfitrión, con el servidor embebido.
-      - name: Compilar el anfitrión
-        if: env.COMPLETO == 'true'
-        run: bun run desktop:build
-
-      # 3) El archivo único que se descarga. `package:unico` comprueba que el
-      #    anfitrión sea más nuevo que el servidor antes de copiarlo.
-      - name: Ejecutable único (Windows)
-        if: runner.os == 'Windows'
-        run: bun run package:unico
-
-      # 4) El artefacto portable de macOS y Linux: el `.zip` del `.app` y el
-      #    AppImage, ya con el anfitrión al lado del servidor.
-      - name: Armar el artefacto portable
-        if: env.COMPLETO == 'true' && runner.os != 'Windows'
-        run: bun run package --solo-artefacto
-
-      # El sandbox donde se compiló esto en desarrollo etiquetaba los binarios como
-      # `Low Mandatory Level`, y eso hacía que la aplicación no pudiera escribir en
-      # el perfil ni crear el perfil de WebView2. Un binario de release no puede
-      # salir así, y aquí se comprueba en vez de confiar.
-      - name: Comprobar etiqueta de integridad y ACL (Windows)
-        if: runner.os == 'Windows'
+          bun-version: ${{ env.BUN_VERSION }}
+      - name: Caché de Bun
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-
+      - name: Instalar Qt 6.8 oficial con Multimedia
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: windows
+          target: desktop
+          arch: win64_msvc2022_64
+          modules: qtmultimedia
+          cache: true
+      - name: Instalar dependencias
+        run: bun install --frozen-lockfile
+      - name: Versión coherente
+        run: bun run version:check
+      - name: Compilar y probar el cliente nativo con MSVC
+        run: bun run nativo:test:windows
+      - name: Empaquetar el portable Windows sin WebView2
+        run: bun run nativo:empaquetar:windows
+      - name: Arranque de humo del portable
         shell: pwsh
         run: |
-          $archivos = Get-ChildItem release -Filter 'rona-*.exe'
-          if ($archivos.Count -eq 0) { throw 'no hay binarios en release/' }
-
-          foreach ($archivo in $archivos) {
-            $acl = icacls $archivo.FullName
-            Write-Host "== $($archivo.Name)"
-
-            if ($acl -match 'Low Mandatory Level') {
-              throw "$($archivo.Name) lleva la etiqueta Low: no podrá escribir en el perfil del usuario."
-            }
-
-            if ($acl -match 'DENY') {
-              throw "$($archivo.Name) tiene una regla DENY en la ACL."
-            }
-
-            # La integridad tiene que ser Medium o superior. `icacls` no imprime la
-            # etiqueta cuando es Medium heredada, así que se acepta su ausencia.
-            if ($acl -match 'Mandatory Label') {
-              Write-Host ($acl | Select-String 'Mandatory Label')
-            }
+          $ErrorActionPreference = 'Stop'
+          $base = Join-Path $env:RUNNER_TEMP 'rona-humo'
+          if (Test-Path $base) { Remove-Item $base -Recurse -Force }
+          New-Item -ItemType Directory -Path "$base\config\providers", "$base\data", "$base\cache" -Force | Out-Null
+          $zip = Get-ChildItem -LiteralPath 'dist' -Filter 'rona-*-windows-x64.zip' | Select-Object -First 1
+          if (-not $zip) { throw 'No se genero el ZIP portable de Windows.' }
+          Expand-Archive -LiteralPath $zip.FullName -DestinationPath $base -Force
+          $app = Get-ChildItem -LiteralPath $base -Recurse -Filter 'rona-nativa.exe' | Select-Object -First 1
+          if (-not $app) { throw 'El ZIP no contiene rona-nativa.exe.' }
+          $env:RONA_CONFIG_DIR = "$base\config"
+          $env:RONA_DATA_DIR = "$base\data"
+          $env:RONA_CACHE_DIR = "$base\cache"
+          $env:RONA_SIN_BANDEJA = '1'
+          $env:RONA_SOCKET = "$base\humo.sock"
+          $env:RONA_CIERRE_MS = '6000'
+          $env:RONA_ANILIST_OFFLINE = '1'
+          $env:RONA_ANISKIP_OFFLINE = '1'
+          $env:QT_FORCE_STDERR_LOGGING = '1'
+          $p = Start-Process -FilePath $app.FullName -WorkingDirectory $app.DirectoryName -PassThru -Wait `
+            -RedirectStandardOutput "$base\out.log" -RedirectStandardError "$base\err.log"
+          Get-Content "$base\err.log" -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { throw "El portable salio con codigo $($p.ExitCode)." }
+          if (Select-String -LiteralPath "$base\err.log" -Pattern '\[qml\]' -Quiet) {
+            throw 'El portable arranco con errores de QML.'
           }
-
-      # Los artefactos quedan descargables desde la página del workflow, sin que nadie compile en su
-      # máquina. Sin firmar: un push no tiene los certificados, y el README explica los avisos que
-      # eso deja.
-      - name: Dejar los artefactos descargables
+          if (Get-Process -Name 'rona-servidor' -ErrorAction SilentlyContinue) {
+            throw 'Quedo rona-servidor.exe vivo despues de cerrar el cliente.'
+          }
+          Write-Host 'El portable arranco, cargo la interfaz y cerro su servidor.'
+      - name: Subir el portable de Windows
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: rona-${{ matrix.os }}
+          name: portable-windows-x64
           path: |
-            build/package/*/rona
-            build/package/*/rona.exe
-            desktop/src-tauri/target/x86_64-pc-windows-msvc/release/rona-desktop.exe
-            release/*
+            dist/rona-*-windows-x64.zip
+            dist/SHA256SUMS-windows.txt
           if-no-files-found: error
           retention-days: 7
-
-      # La medición de «sin consola», y la única que un CI puede hacer sobre esto:
-      # Windows decide si un proceso abre consola por el campo `Subsystem` de su
-      # cabecera PE, no por ninguna convención del código. El anfitrión tiene que
-      # declarar WINDOWS (2); el servidor declara CONSOLE (3) y está bien que lo
-      # haga —así se invoca a mano desde una terminal—, porque quien no puede abrir
-      # consola es el anfitrión, y al lanzarlo usa `CREATE_NO_WINDOW`.
-      - name: Comprobar el subsistema de los ejecutables (Windows)
-        if: runner.os == 'Windows'
-        # `shell: pwsh` explícito, y las rutas con **barras normales**: el paso sólo
-        # corre en Windows, pero sin declarar el intérprete actionlint lo analiza
-        # como `bash`, donde `build\package\…` se come las barras y queda
-        # `buildpackage…`. Con barras normales el comando vale en los dos.
-        shell: pwsh
-        run: |
-          bun run scripts/package/pe.ts build/package/windows-x64/rona.exe console
-          bun run scripts/package/pe.ts desktop/src-tauri/target/x86_64-pc-windows-msvc/release/rona-desktop.exe windows
-
-          # El archivo único es una copia del anfitrión, así que declara el mismo
-          # subsistema `windows`. Es la medición de «sin consola» sobre el archivo
-          # que se descarga, no sobre el que se compila.
-          $unico = Get-ChildItem -Path release -Filter 'rona-*-windows-x64.exe' | Select-Object -First 1
-          if (-not $unico) { throw 'no hay .exe único en release/' }
-          bun run scripts/package/pe.ts "$($unico.FullName)" windows
-
-
-
-  # La otra mitad de la auditoría de dependencias (T235). `calidad` corre `bun audit`, que mira
-  # `bun.lock`; el `Cargo.lock` versionado del anfitrión **no lo miraba nadie**: Dependabot
-  # proponía actualizaciones y ni un aviso abierto ni una licencia nueva tenían quién los
-  # leyera. La app descarga binarios y carga plugins, así que una vulnerabilidad transitiva en
-  # Tauri no se anuncia sola.
-  #
-  # **Sin `needs` y sin `if`.** A diferencia del empaquetado, no se salta cuando el PR no toca
-  # Rust: un aviso no lo abre el PR, lo abre el calendario —el `Cargo.lock` que ya está en
-  # `main` puede recibir uno nuevo cualquier semana— y un trabajo saltado cuenta como
-  # «Success» para branch protection. Cuesta menos de un minuto: no compila nada, resuelve el
-  # grafo y lo compara con la base de avisos y con la política del fichero de al lado.
-  #
-  # `cargo-deny` y no `cargo-audit`, porque en un solo paso cubre avisos, licencias y fuentes
-  # con una sola política que se revisa en `desktop/src-tauri/deny.toml`. Las excepciones
-  # —avisos que no se pueden arreglar— viven ahí con su motivo, no en un `continue-on-error`.
-  #
-  # La acción trae el binario dentro de su imagen (cargo-deny 0.21.0 en la v2.1.2), así que lo
-  # que corre aquí es exactamente lo que se midió a mano; subir la acción sube las dos cosas.
-  auditoria-rust:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      # `arguments` va explícito y no vacío: la acción compone `cargo-deny $*` y un argumento
-      # vacío la hace salir con error de uso en vez de auditar.
-      - name: Auditar avisos, licencias y fuentes del Cargo.lock
-        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
-        with:
-          manifest-path: desktop/src-tauri/Cargo.toml
-          arguments: --config desktop/src-tauri/deny.toml

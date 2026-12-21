@@ -715,3 +715,144 @@ describe('las relaciones de una obra', () => {
     })
   })
 })
+
+describe('el top 100, las tendencias y las películas del año', () => {
+  const CIEN: readonly RawMediaFixture[] = Array.from({ length: 100 }, (_, indice) => ({
+    id: 9000 + indice,
+    romaji: `Obra ${indice + 1}`,
+    score: 100 - indice,
+  }))
+
+  test('el top 100 pide las dos páginas en una sola petición y las junta en orden', async () => {
+    await conCatalogo({ top100: CIEN }, async ({ catalog, fake }) => {
+      const resultado = await catalog.top100(false)
+      expect(resultado.ok ? resultado.value.length : 0).toBe(100)
+      expect(resultado.ok ? resultado.value[0]?.id : 0).toBe(9000)
+      expect(resultado.ok ? resultado.value[99]?.id : 0).toBe(9099)
+
+      expect(fake.calls).toHaveLength(1)
+      expect(fake.calls[0]?.query).toContain('SCORE_DESC')
+      expect(fake.calls[0]?.query).toContain('isAdult: false')
+      expect(fake.calls[0]?.query.match(/Page\(/g)?.length).toBe(2)
+
+      // La segunda lectura sale de la caché.
+      await catalog.top100(false)
+      expect(fake.calls).toHaveLength(1)
+    })
+  })
+
+  test('el top 100 quita una obra que AniList repita entre las dos páginas', async () => {
+    const pagina1 = CIEN.slice(0, 50)
+    const repetida = [
+      ...pagina1,
+      ...Array.from({ length: 50 }, () => pagina1[0] as RawMediaFixture),
+    ]
+
+    await conCatalogo({ top100: repetida }, async ({ catalog }) => {
+      const resultado = await catalog.top100(false)
+      const ids = resultado.ok ? resultado.value.map((una) => una.id) : []
+
+      expect(ids).toHaveLength(50)
+      expect(new Set(ids).size).toBe(50)
+      expect(ids[0]).toBe(9000)
+      expect(ids[49]).toBe(9049)
+    })
+  })
+
+  test('el eje de adultos cambia la consulta y la clave de caché del top 100', async () => {
+    await conCatalogo({ top100: [KIMETSU] }, async ({ catalog, fake }) => {
+      await catalog.top100(false)
+      await catalog.top100(true)
+
+      expect(fake.calls).toHaveLength(2)
+      expect(fake.calls[0]?.query).toContain('isAdult: false')
+      expect(fake.calls[1]?.query).not.toContain('isAdult: false')
+    })
+  })
+
+  test('tendencias usa TRENDING_DESC, tope de 30 y caché propia de un día', async () => {
+    const cuarenta = Array.from({ length: 40 }, (_, indice) => ({
+      id: 7000 + indice,
+      romaji: `Tendencia ${indice + 1}`,
+    }))
+
+    await conCatalogo({ trending: cuarenta }, async ({ catalog, fake, reloj }) => {
+      const primera = await catalog.trending(false)
+      expect(primera.ok ? primera.value.length : 0).toBe(30)
+      expect(fake.calls[0]?.query).toContain('sort: TRENDING_DESC')
+      expect(fake.calls[0]?.variables.perPage).toBe(50)
+
+      await catalog.trending(false)
+      expect(fake.calls).toHaveLength(1)
+
+      reloj.avanzar(TTL_SECONDS.anilistTrending * 1000 + 1)
+      await catalog.trending(false)
+      expect(fake.calls).toHaveLength(2)
+    })
+  })
+
+  test('películas pide las terminadas del año del reloj, por popularidad, con tope de 30', async () => {
+    const cuarenta = Array.from({ length: 40 }, (_, indice) => ({
+      id: 8000 + indice,
+      romaji: `Película ${indice + 1}`,
+      format: 'MOVIE',
+    }))
+
+    await conCatalogo({ movies: cuarenta }, async ({ catalog, fake }) => {
+      const resultado = await catalog.movies(false)
+      expect(resultado.ok ? resultado.value.length : 0).toBe(30)
+
+      const consulta = fake.calls[0]?.query ?? ''
+      expect(consulta).toContain('format_in: [MOVIE]')
+      expect(consulta).toContain('status: FINISHED')
+      expect(consulta).toContain('seasonYear: $anio')
+      expect(consulta).toContain('sort: POPULARITY_DESC')
+      expect(fake.calls[0]?.variables.anio).toBe(new Date(1_700_000_000_000).getUTCFullYear())
+
+      await catalog.movies(false)
+      expect(fake.calls).toHaveLength(1)
+    })
+  })
+
+  test('lo cacheado con el TTL viejo de seis horas sigue vigente con el TTL nuevo de un día', async () => {
+    await conCatalogo(
+      { top100: [KIMETSU], trending: [KIMETSU], movies: [KIMETSU] },
+      async ({ catalog, fake, reloj, db }) => {
+        await catalog.top100(false)
+        await catalog.trending(false)
+        await catalog.movies(false)
+        const llamadas = fake.calls.length
+        expect(llamadas).toBe(3)
+
+        // Lo que dejó la versión anterior: filas con TTL corto y siete horas de antigüedad.
+        const viejo = reloj.now() - 7 * 60 * 60 * 1000
+        const anio = new Date(reloj.now()).getUTCFullYear()
+        db.query(
+          'UPDATE anilist_list_cache SET fetched_at = ?, ttl_s = ? WHERE query_key IN (?, ?, ?)',
+        ).run(viejo, 21600, 'top100:safe', 'trending:safe', `movies:${anio}:safe`)
+
+        // Con el TTL nuevo (un día) no se vuelve a preguntar a AniList.
+        expect((await catalog.top100(false)).ok).toBe(true)
+        expect((await catalog.trending(false)).ok).toBe(true)
+        expect((await catalog.movies(false)).ok).toBe(true)
+        expect(fake.calls).toHaveLength(llamadas)
+
+        // Pasado el día sí se refresca.
+        reloj.avanzar(86400 * 1000)
+        await catalog.top100(false)
+        expect(fake.calls).toHaveLength(llamadas + 1)
+      },
+    )
+  })
+
+  test('si AniList falla, las tres devuelven error y no inventan una lista', async () => {
+    await conCatalogo(
+      { status: { SCORE_DESC: 500, TRENDING_DESC: 500, POPULARITY_DESC: 500 } },
+      async ({ catalog }) => {
+        expect((await catalog.top100(false)).ok).toBe(false)
+        expect((await catalog.trending(false)).ok).toBe(false)
+        expect((await catalog.movies(false)).ok).toBe(false)
+      },
+    )
+  })
+})

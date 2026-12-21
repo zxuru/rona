@@ -16,7 +16,9 @@ pierde o que se mezcla.
 - El commit incluye **sólo** los archivos de esa tarea. Si el árbol ya venía sucio, se commitea
   primero lo pendiente como su propio commit, y lo dice el mensaje.
 - Antes de commitear: `bun run typecheck`, `bun run lint` y `bun test` en verde en los paquetes
-  tocados. Si algo está en rojo, se arregla o se declara en el mensaje del commit; no se calla.
+  tocados; si se toca `nativo/`, también `bun run nativo:test` en Linux y
+  `bun run nativo:test:windows` en Windows. Si algo está en rojo, se arregla o se declara en el
+  mensaje del commit; no se calla.
 - El autor es `RoNa <RoNa@localhost>` (configuración local del repositorio).
 
 El detalle del listón, con sus ocho puntos, está en el **Definition of Done** de
@@ -86,40 +88,40 @@ bun run scripts/agente.ts abandonar T60 --si   # destructivo: tira la rama sin i
    `cerrar` pasa, porque lleva `MERGE_HEAD`. El integrador pasa con `RONA_INTEGRADOR=1`.
    Se instala una vez por clon con `bun run hooks:instalar`; sin eso el gancho existe y no corre.
 
-## Móvil y TV: reglas permanentes
+## Windows, Android y TV
 
-El plan y la auditoría viven en `docs/plan-movil-tv.md`. Estas reglas no se negocian por fase.
+El plan vive en `docs/plan-sin-webview.md`. Cada plataforma tiene su cliente nativo optimizado para
+su sistema (Linux con Qt 6 Quick/QML en `nativo/`; Windows con WinUI 3 en C# en `nativo-win/`,
+además del portable Qt; Android y TV pendientes) y todas comparten el progreso de visualización a
+través del servidor Bun. Nada se declara probado sin compilar y ejecutar en su plataforma.
 
-**Decisiones vigentes (2026-11-27):** app **autocontenida**; **proveedores incluidos y activos** en
-el build, sin plugins de usuario en móvil; **APK firmado** (sin tienda) con **actualización
-automática** y confirmación del sistema; **Android TV es Leanback en el mismo APK**; **descargas
-offline en F3**; **PiP es requisito** (Android en F2, iOS en F3); mínimos **Android 8.0/API 26** e
-**iOS 16.0**. La clave de firma vive fuera del repositorio, en secretos de CI y copia cifrada.
-
-- **Un solo núcleo.** La lógica de aplicación vive una vez, en `packages/core`/`packages/server`, y
-  se comparte. Prohibido copiarla a `mobile/`, a Rust o a Kotlin. `mobile/` es cáscara y adaptadores.
-- **Adaptadores, no `if (platform)`.** `storage`, `network`, `files` y `player` se consumen por
-  puertos. La UI no sabe si está en escritorio, Android, iOS o TV; pregunta capacidades.
-- **Capacidades.** `platform: desktop|mobile|tv` e `input: mouse|touch|dpad` se detectan en la
-  cáscara y se pasan por contexto. Las funciones de escritorio (`tray`, Discord RPC, modo portable,
-  instancia única, actualizador, mpv, plugins de usuario) se **apagan** fuera de escritorio: la ruta
-  no se registra o el componente no se pinta. Un 404 explicable es mejor que un fallo raro.
-- **Móvil.** Layout táctil, objetivos ≥ 44 px, iconos antes que textos largos, gestos del reproductor,
-  safe areas (`env(safe-area-inset-*)`), orientación y `wakeLock` cuando se pueda. Nada de hover como
-  única forma de descubrir una acción.
-- **TV.** Interfaz de 10 pies, navegación espacial con D-pad, foco siempre visible, sin trampas de
-  foco, sin hover, textos y controles grandes, reproductor controlable sólo con el mando y `Back`
-  consistente.
-- **Rendimiento con presupuesto.** Arranque, memoria, bundle y batería se miden contra la tabla de
-  `docs/plan-movil-tv.md`. hls.js se carga diferido; las listas largas se virtualizan; las imágenes
-  van `loading="lazy"`/`decoding="async"`, salvo el destacado.
-- **Persistencia.** La base y las migraciones son las mismas en todas las plataformas. El progreso y
-  la biblioteca sobreviven a la actualización; una base local no crea una segunda verdad frente a una
-  instancia remota.
-- **Escritorio no se rompe.** Antes de cerrar: `bun run typecheck`, `bun run lint`, `bun test`,
-  `bun run e2e` si se tocó UI y `bun run desktop:check` si se tocó Rust. El CI manda.
-- **Cierre de fase.** Criterios medidos, dispositivos probados, pendientes declarados y commit
-  atómico con sus rutas. Sin dispositivo real, una función no se declara medida.
+- **Sin WebView en ninguna plataforma.** No se reintroducen Tauri, React, WebKitGTK, WebView2,
+  Android WebView, `hls.js`, Vite ni Playwright como atajo.
+- **Un solo núcleo, un solo contrato y un solo progreso.** La lógica de producto y el historial
+  viven en `packages/*` y su base de datos; los clientes de cualquier plataforma consumen la misma
+  API HTTP y no copian reglas de negocio, esquemas ni guardan un historial propio.
+- **Android (pendiente).** App Kotlin + Jetpack Compose + Media3/ExoPlayer, sin WebView. La lógica
+  que antes corría dentro del WebView (`packages/mobile-runtime`, ya retirado) tiene que vivir en
+  Kotlin con SQLite nativo o en un núcleo Rust/JS embebido; no hay atajo WebView.
+- **Windows (base hecha).** Cliente Qt compilado con MSVC 2022 y Qt 6.8.3, servidor `.exe` sin
+  consola y atado a un Job Object, instancia única por named pipe, portable ZIP sin WebView2 y
+  `nativo-windows` en CI. Pendiente: instalador MSI/NSIS firmado, registro de `rona://`,
+  actualizador, publicación Windows en `release.yml` y prueba en una VM sin Qt ni Visual Studio.
+  Los scripts y pasos están en `nativo/README.md`; no se vuelve a Tauri ni a WebView2.
+- **Windows propio (WinUI 3).** `nativo-win/` es el cliente WinUI 3 en C#/.NET 10: arranca el
+  servidor con Job Object, canjea la sesión, habla la API HTTP/SSE y tiene Inicio (Continuar viendo,
+  Quiero ver, Mis listas, Novedades, Top 100 de AniList, Popular ahora y Películas más vistas),
+  Buscar (una tarjeta por obra agrupando proveedores, desde la barra de título), Historial, Descargas,
+  Mis listas, Perfil, Ficha con cambio de proveedor, marcas, listas, miniaturas y descargas,
+  Reproductor (pantalla completa F11/Esc, cambio de fuente, salto de atascos y `?mf=1`) y Ajustes
+  (tema, idioma, proveedores activos y orden manual). `openDb` comprueba que la base escribe de
+  verdad y reintenta si SQLite la abrió en sólo lectura, y un fallo al guardar en caché ya no tumba
+  la respuesta (`readThrough`). Se compila con `bun run nativo-win:build`; el detalle está en
+  `nativo-win/README.md`. Pendiente bandeja, subtítulos externos, selector de servidor remoto,
+  pruebas automáticas, empaquetado autocontenido/MSIX y firma. Linux no se toca al cambiar
+  `nativo-win/`.
+- **Cierre de fase.** Criterios medidos, pendientes declarados y commit atómico con sus rutas. Sin
+  dispositivo o compilador de la plataforma, una función no se declara medida.
 
 ## Fuentes de verdad
 
@@ -128,14 +130,16 @@ offline en F3**; **PiP es requisito** (Android en F2, iOS en F3); mínimos **And
 | Decisiones y DoD | `tasks/plan.md` | Al abrir una fase o cambiar el listón |
 | Tareas en curso | `tasks/todo.md`, `tasks/discovery.md` | Al cerrar un task (marcar y anotar la verificación) |
 | Cierre desde un worktree | `tasks/done/T<id>.md` | Al terminar el task; lo integra el integrador |
+| Plan y fases sin WebView | `docs/plan-sin-webview.md` | Al cerrar una fase o cambiar el alcance de plataformas |
+| Arquitectura y producto | `AGENTS.md`, `DESIGN.md`, `PRODUCT.md`, `docs/specs/SPEC-web-ui.md` | Al cambiar el cliente o sus reglas |
 | Propuesta de contrato | `docs/specs/proposals/SPEC-<módulo>.<task>.md` | Al proponer un cambio de spec sin ser su dueño |
 | Contrato de cada módulo | `docs/specs/SPEC-*.md` | Al cambiar una interfaz pública: es evento de versión mayor y requiere aprobación |
 | Comandos y arranque | `README.md` | Al añadir o renombrar un script de `package.json` |
 | Riesgo residual | `SECURITY.md` | Al añadir una superficie que no se mitiga |
 
-`README.md` y los scripts de `package.json` son un **caché** de la configuración: si divergen, el
-comando manda. Las pruebas de `packages/web/src/docs.test.ts` fallan cuando citan algo que no
-existe.
+`README.md`, `nativo/README.md` y los scripts de `package.json` son un **caché** de la
+configuración: si divergen, el comando manda. No hay hoy una prueba automática que vigile las citas
+de la documentación.
 
 ## Verificación
 
@@ -143,16 +147,21 @@ Cada criterio de aceptación se marca **con la medición que lo sostiene**, no c
 
 - Una prueba nueva se mide **mutando la implementación**: se rompe el comportamiento a propósito y
   la prueba tiene que fallar. Un test que pasa con el código roto no mide nada, y en este
-  repositorio ya ha pasado cinco veces (el registro está en `docs/v1-report.md`).
+  repositorio ya ha pasado cinco veces (el registro está en `docs/historial/v1-report.md`).
 - Sin `any` implícito, sin `@ts-ignore`, sin `as` para silenciar, sin tests saltados.
-- Los textos de interfaz van en `packages/web/src/i18n/es.ts`; los de `recsys`, en su propio i18n.
-  Nada de cadenas sueltas en los componentes.
+- Los textos de `recsys` van en su propio i18n. En el cliente nativo los textos están todavía
+  incrustados en QML: centralizarlos en un catálogo es trabajo pendiente si se añade i18n.
 - Los comentarios explican **por qué**, no qué. En español, como el resto del repositorio.
 
-## Frontend: diseño y movimiento
+## Cliente nativo: interfaz Qt
 
-Revisar o mejorar la interfaz de `packages/web` se hace con la skill de proyecto
-`.agents/skills/frontend-rona/SKILL.md`: fija el orden de carga (`impeccable` →
-`make-interfaces-feel-better` → `transitions-dev`, y `gsap-*` el día que haya GSAP) y las reglas de
-movimiento del repo. Esa skill se versiona; las de terceros viven en `.agents/skills/` **sin
-versionar**, así que no vienen con un clon nuevo.
+La interfaz de escritorio vive en `nativo/` (Qt 6 Quick/QML, C++20, Qt Multimedia y Qt Network).
+No usa WebView, Tauri, React, Vite ni WebKit. El arranque, los requisitos, la estructura y lo que
+falta están en `nativo/README.md` y `docs/plan-sin-webview.md`.
+
+- Los tokens visuales (color, radio, tipografía) viven en `nativo/qml/tema.js`; una pantalla nueva
+  los reutiliza en vez de escribir colores sueltos.
+- Las pantallas están en `nativo/qml/paginas/` y los componentes en `nativo/qml/componentes/`.
+- El cliente sólo consume la API del servidor local con la cookie de sesión; no lee la base de
+  datos ni copia lógica de servidor.
+- Al tocar `nativo/`, compilar y pasar `bun run nativo:test` antes de commitear.

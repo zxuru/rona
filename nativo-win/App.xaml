@@ -1,0 +1,570 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Application
+    x:Class="RonaWin.App"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:RonaWin"
+    xmlns:controls="using:RonaWin.Controls"
+    RequestedTheme="Dark">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <controls:BoolAVisibilidad x:Key="BoolAVisibilidad" />
+            <controls:EstadoDescargaABrush x:Key="EstadoDescargaABrush" />
+
+            <!-- Paleta RoNa: tinta ciruela, crema y el naranja del anillo del icono. -->
+            <Color x:Key="SystemAccentColor">#FFFF6A3D</Color>
+            <Color x:Key="SystemAccentColorLight1">#FFFF8A4A</Color>
+            <Color x:Key="SystemAccentColorLight2">#FFFFA36E</Color>
+            <Color x:Key="SystemAccentColorLight3">#FFFFBE99</Color>
+            <Color x:Key="SystemAccentColorDark1">#FFF4552A</Color>
+            <Color x:Key="SystemAccentColorDark2">#FFD9441F</Color>
+            <Color x:Key="SystemAccentColorDark3">#FFB23617</Color>
+
+            <SolidColorBrush x:Key="RonaFondoBrush" Color="#0B080F" />
+            <SolidColorBrush x:Key="RonaFondoSuaveBrush" Color="#120D19" />
+            <SolidColorBrush x:Key="RonaSuperficieBrush" Color="#17111F" />
+            <SolidColorBrush x:Key="RonaElevadaBrush" Color="#201827" />
+            <SolidColorBrush x:Key="RonaHoverBrush" Color="#261C31" />
+            <SolidColorBrush x:Key="RonaBordeBrush" Color="#2C2236" />
+            <SolidColorBrush x:Key="RonaBordeSuaveBrush" Color="#1E1628" />
+            <SolidColorBrush x:Key="RonaTextoBrush" Color="#FDF3E7" />
+            <SolidColorBrush x:Key="RonaTextoDimBrush" Color="#B5A7BD" />
+            <SolidColorBrush x:Key="RonaTextoMutedBrush" Color="#81748C" />
+            <SolidColorBrush x:Key="RonaAcentoBrush" Color="#FF6A3D" />
+            <SolidColorBrush x:Key="RonaAcentoClaroBrush" Color="#FF8A4A" />
+            <SolidColorBrush x:Key="RonaAcentoFuerteBrush" Color="#F4552A" />
+            <SolidColorBrush x:Key="RonaAcentoSuaveBrush" Color="#2B1A1D" />
+            <SolidColorBrush x:Key="RonaCremaBrush" Color="#F6D9C6" />
+            <SolidColorBrush x:Key="RonaExitoBrush" Color="#5ED39B" />
+            <SolidColorBrush x:Key="RonaErrorBrush" Color="#FF7A7A" />
+
+            <LinearGradientBrush x:Key="RonaFondoGradient" StartPoint="0,0" EndPoint="1,1">
+                <GradientStop Color="#171020" Offset="0" />
+                <GradientStop Color="#0D0912" Offset="0.5" />
+                <GradientStop Color="#0B080F" Offset="1" />
+            </LinearGradientBrush>
+
+            <LinearGradientBrush x:Key="RonaAcentoGradient" StartPoint="0,0" EndPoint="1,1">
+                <GradientStop Color="#FF8A4A" Offset="0" />
+                <GradientStop Color="#F4552A" Offset="1" />
+            </LinearGradientBrush>
+
+            <LinearGradientBrush x:Key="RonaSombraInferior" StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#00000000" Offset="0" />
+                <GradientStop Color="#AA0B080F" Offset="0.7" />
+                <GradientStop Color="#F20B080F" Offset="1" />
+            </LinearGradientBrush>
+
+            <!-- Tipografía -->
+            <Style x:Key="RonaTituloPagina" TargetType="TextBlock">
+                <Setter Property="FontFamily" Value="Segoe UI Variable Display, Segoe UI" />
+                <Setter Property="FontSize" Value="34" />
+                <Setter Property="FontWeight" Value="Bold" />
+                <Setter Property="Foreground" Value="{StaticResource RonaTextoBrush}" />
+                <Setter Property="LineHeight" Value="40" />
+            </Style>
+
+            <Style x:Key="RonaSubtitulo" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="14" />
+                <Setter Property="Foreground" Value="{StaticResource RonaTextoDimBrush}" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+                <Setter Property="LineHeight" Value="20" />
+            </Style>
+
+            <Style x:Key="RonaSeccion" TargetType="TextBlock">
+                <Setter Property="FontFamily" Value="Segoe UI Variable Display, Segoe UI" />
+                <Setter Property="FontSize" Value="22" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Foreground" Value="{StaticResource RonaTextoBrush}" />
+            </Style>
+
+            <Style x:Key="RonaEtiqueta" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="11" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="CharacterSpacing" Value="90" />
+                <Setter Property="Foreground" Value="{StaticResource RonaTextoMutedBrush}" />
+            </Style>
+
+            <Style x:Key="RonaChip" TargetType="Border">
+                <Setter Property="Background" Value="#1D1526" />
+                <Setter Property="BorderBrush" Value="{StaticResource RonaBordeBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="14" />
+                <Setter Property="Padding" Value="10,5,10,5" />
+            </Style>
+
+            <!-- Botón principal: naranja del anillo, texto tinta. -->
+            <Style x:Key="RonaBotonPrimario" TargetType="Button">
+                <Setter Property="Foreground" Value="#200E07" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="FontSize" Value="14" />
+                <Setter Property="Padding" Value="20,11,20,11" />
+                <Setter Property="CornerRadius" Value="10" />
+                <Setter Property="Background" Value="{StaticResource RonaAcentoGradient}" />
+                <Setter Property="UseSystemFocusVisuals" Value="True" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border
+                                x:Name="Root"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="{TemplateBinding CornerRadius}"
+                                Padding="{TemplateBinding Padding}"
+                                BorderThickness="0">
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="CommonStates">
+                                        <VisualState x:Name="Normal" />
+                                        <VisualState x:Name="PointerOver">
+                                            <VisualState.Setters>
+                                                <Setter Target="Root.Opacity" Value="0.9" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Pressed">
+                                            <VisualState.Setters>
+                                                <Setter Target="Root.Opacity" Value="0.78" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Disabled">
+                                            <VisualState.Setters>
+                                                <Setter Target="Root.Opacity" Value="0.38" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                                <ContentPresenter
+                                    x:Name="Contenido"
+                                    Content="{TemplateBinding Content}"
+                                    ContentTemplate="{TemplateBinding ContentTemplate}"
+                                    Foreground="{TemplateBinding Foreground}"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center" />
+                            </Border>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- Botón secundario: superficie con borde. -->
+            <Style x:Key="RonaBotonSecundario" TargetType="Button">
+                <Setter Property="Foreground" Value="{StaticResource RonaTextoBrush}" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="FontSize" Value="14" />
+                <Setter Property="Padding" Value="18,10,18,10" />
+                <Setter Property="CornerRadius" Value="10" />
+                <Setter Property="Background" Value="{StaticResource RonaElevadaBrush}" />
+                <Setter Property="BorderBrush" Value="{StaticResource RonaBordeBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="UseSystemFocusVisuals" Value="True" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border
+                                x:Name="Root"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="{TemplateBinding CornerRadius}"
+                                Padding="{TemplateBinding Padding}">
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="CommonStates">
+                                        <VisualState x:Name="Normal" />
+                                        <VisualState x:Name="PointerOver">
+                                            <VisualState.Setters>
+                                                <Setter Target="Root.Background" Value="#2C2138" />
+                                                <Setter Target="Root.BorderBrush" Value="#43324F" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Pressed">
+                                            <VisualState.Setters>
+                                                <Setter Target="Root.Background" Value="#22192C" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Disabled">
+                                            <VisualState.Setters>
+                                                <Setter Target="Root.Opacity" Value="0.38" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                                <ContentPresenter
+                                    x:Name="Contenido"
+                                    Content="{TemplateBinding Content}"
+                                    ContentTemplate="{TemplateBinding ContentTemplate}"
+                                    Foreground="{TemplateBinding Foreground}"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center" />
+                            </Border>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- Botón fantasma: sin fondo hasta pasar por encima. -->
+            <Style x:Key="RonaBotonFantasma" TargetType="Button">
+                <Setter Property="Foreground" Value="{StaticResource RonaTextoDimBrush}" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="FontSize" Value="14" />
+                <Setter Property="Padding" Value="12,8,12,8" />
+                <Setter Property="CornerRadius" Value="9" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="UseSystemFocusVisuals" Value="True" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border
+                                x:Name="Root"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="{TemplateBinding CornerRadius}"
+                                Padding="{TemplateBinding Padding}">
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="CommonStates">
+                                        <VisualState x:Name="Normal" />
+                                        <VisualState x:Name="PointerOver">
+                                            <VisualState.Setters>
+                                                <Setter Target="Root.Background" Value="#241B2F" />
+                                                <Setter Target="Contenido.Foreground" Value="{StaticResource RonaTextoBrush}" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Pressed">
+                                            <VisualState.Setters>
+                                                <Setter Target="Root.Background" Value="#2E223B" />
+                                                <Setter Target="Contenido.Foreground" Value="{StaticResource RonaTextoBrush}" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Disabled">
+                                            <VisualState.Setters>
+                                                <Setter Target="Root.Opacity" Value="0.38" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                                <ContentPresenter
+                                    x:Name="Contenido"
+                                    Content="{TemplateBinding Content}"
+                                    ContentTemplate="{TemplateBinding ContentTemplate}"
+                                    Foreground="{TemplateBinding Foreground}"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center" />
+                            </Border>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- Elemento de navegación lateral: ToggleButton con estado marcado. -->
+            <Style x:Key="RonaNavBoton" TargetType="ToggleButton">
+                <Setter Property="Foreground" Value="{StaticResource RonaTextoDimBrush}" />
+                <Setter Property="FontSize" Value="15" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Height" Value="44" />
+                <Setter Property="Padding" Value="12,0,12,0" />
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="HorizontalContentAlignment" Value="Left" />
+                <Setter Property="CornerRadius" Value="10" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="UseSystemFocusVisuals" Value="True" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ToggleButton">
+                            <Border
+                                x:Name="Root"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="{TemplateBinding CornerRadius}"
+                                Padding="{TemplateBinding Padding}">
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="CommonStates">
+                                        <VisualState x:Name="Normal" />
+                                        <VisualState x:Name="PointerOver">
+                                            <VisualState.Setters>
+                                                <Setter Target="Root.Background" Value="#1E1629" />
+                                                <Setter Target="Contenido.Foreground" Value="{StaticResource RonaTextoBrush}" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Pressed">
+                                            <VisualState.Setters>
+                                                <Setter Target="Root.Background" Value="#261C33" />
+                                                <Setter Target="Contenido.Foreground" Value="{StaticResource RonaTextoBrush}" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Disabled" />
+                                        <VisualState x:Name="Checked">
+                                            <VisualState.Setters>
+                                                <Setter Target="Root.Background" Value="#2B1A1D" />
+                                                <Setter Target="Contenido.Foreground" Value="{StaticResource RonaAcentoClaroBrush}" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="CheckedPointerOver">
+                                            <VisualState.Setters>
+                                                <Setter Target="Root.Background" Value="#362022" />
+                                                <Setter Target="Contenido.Foreground" Value="{StaticResource RonaAcentoClaroBrush}" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="CheckedPressed">
+                                            <VisualState.Setters>
+                                                <Setter Target="Root.Background" Value="#3F2425" />
+                                                <Setter Target="Contenido.Foreground" Value="{StaticResource RonaAcentoClaroBrush}" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Indeterminate" />
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                                <ContentPresenter
+                                    x:Name="Contenido"
+                                    Content="{TemplateBinding Content}"
+                                    ContentTemplate="{TemplateBinding ContentTemplate}"
+                                    Foreground="{TemplateBinding Foreground}"
+                                    HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                    VerticalAlignment="Center" />
+                            </Border>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- Marca de biblioteca (Favorito / Quiero ver / Visto). -->
+            <Style x:Key="RonaToggleMarca" TargetType="ToggleButton">
+                <Setter Property="Foreground" Value="{StaticResource RonaTextoBrush}" />
+                <Setter Property="FontSize" Value="13" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Padding" Value="16,9,16,9" />
+                <Setter Property="CornerRadius" Value="10" />
+                <Setter Property="Background" Value="{StaticResource RonaElevadaBrush}" />
+                <Setter Property="BorderBrush" Value="{StaticResource RonaBordeBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="UseSystemFocusVisuals" Value="True" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ToggleButton">
+                            <Border
+                                x:Name="Root"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="{TemplateBinding CornerRadius}"
+                                Padding="{TemplateBinding Padding}">
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="CommonStates">
+                                        <VisualState x:Name="Normal" />
+                                        <VisualState x:Name="PointerOver">
+                                            <VisualState.Setters>
+                                                <Setter Target="Root.Background" Value="#2C2138" />
+                                                <Setter Target="Root.BorderBrush" Value="#43324F" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Pressed">
+                                            <VisualState.Setters>
+                                                <Setter Target="Root.Background" Value="#22192C" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Disabled">
+                                            <VisualState.Setters>
+                                                <Setter Target="Root.Opacity" Value="0.38" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Checked">
+                                            <VisualState.Setters>
+                                                <Setter Target="Root.Background" Value="#33201F" />
+                                                <Setter Target="Root.BorderBrush" Value="{StaticResource RonaAcentoBrush}" />
+                                                <Setter Target="Contenido.Foreground" Value="{StaticResource RonaAcentoClaroBrush}" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="CheckedPointerOver">
+                                            <VisualState.Setters>
+                                                <Setter Target="Root.Background" Value="#3E2623" />
+                                                <Setter Target="Root.BorderBrush" Value="{StaticResource RonaAcentoClaroBrush}" />
+                                                <Setter Target="Contenido.Foreground" Value="{StaticResource RonaAcentoClaroBrush}" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="CheckedPressed">
+                                            <VisualState.Setters>
+                                                <Setter Target="Root.Background" Value="#482B27" />
+                                                <Setter Target="Root.BorderBrush" Value="{StaticResource RonaAcentoClaroBrush}" />
+                                                <Setter Target="Contenido.Foreground" Value="{StaticResource RonaAcentoClaroBrush}" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Indeterminate" />
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                                <ContentPresenter
+                                    x:Name="Contenido"
+                                    Content="{TemplateBinding Content}"
+                                    ContentTemplate="{TemplateBinding ContentTemplate}"
+                                    Foreground="{TemplateBinding Foreground}"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center" />
+                            </Border>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+            <!-- Cuadro de búsqueda: un TextBox normal (sin AutoSuggestBox) con
+                 plantilla propia para que el texto quede centrado en vertical y el
+                 botón Buscar pueda tener exactamente su misma altura (48). -->
+            <Style x:Key="RonaBotonIcono" TargetType="Button">
+                <Setter Property="Foreground" Value="{StaticResource RonaTextoMutedBrush}" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="CornerRadius" Value="8" />
+                <Setter Property="Padding" Value="7,5,7,5" />
+                <Setter Property="UseSystemFocusVisuals" Value="True" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border
+                                x:Name="Root"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="{TemplateBinding CornerRadius}"
+                                Padding="{TemplateBinding Padding}">
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="CommonStates">
+                                        <VisualState x:Name="Normal" />
+                                        <VisualState x:Name="PointerOver">
+                                            <VisualState.Setters>
+                                                <Setter Target="Root.Background" Value="#2C2138" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Pressed">
+                                            <VisualState.Setters>
+                                                <Setter Target="Root.Background" Value="#22192C" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Disabled">
+                                            <VisualState.Setters>
+                                                <Setter Target="Root.Opacity" Value="0.35" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                                <ContentPresenter
+                                    Content="{TemplateBinding Content}"
+                                    ContentTemplate="{TemplateBinding ContentTemplate}"
+                                    Foreground="{TemplateBinding Foreground}"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center" />
+                            </Border>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <Style x:Key="RonaCajaBusqueda" TargetType="TextBox">
+                <Setter Property="Foreground" Value="{StaticResource RonaTextoBrush}" />
+                <Setter Property="Background" Value="#17111F" />
+                <Setter Property="BorderBrush" Value="{StaticResource RonaBordeBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="FontSize" Value="15" />
+                <Setter Property="Height" Value="48" />
+                <Setter Property="MinHeight" Value="48" />
+                <Setter Property="Padding" Value="16,0,10,0" />
+                <Setter Property="CornerRadius" Value="12" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+                <Setter Property="HorizontalContentAlignment" Value="Left" />
+                <Setter Property="TextAlignment" Value="Left" />
+                <Setter Property="SelectionHighlightColor" Value="{StaticResource RonaAcentoBrush}" />
+                <Setter Property="UseSystemFocusVisuals" Value="False" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="TextBox">
+                            <Grid>
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="FocusStates">
+                                        <VisualState x:Name="Focused">
+                                            <VisualState.Setters>
+                                                <Setter Target="Fondo.BorderBrush" Value="{StaticResource RonaAcentoBrush}" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Unfocused" />
+                                        <VisualState x:Name="PointerFocused" />
+                                    </VisualStateGroup>
+                                    <VisualStateGroup x:Name="ButtonStates">
+                                        <VisualState x:Name="ButtonVisible">
+                                            <VisualState.Setters>
+                                                <Setter Target="DeleteButton.Visibility" Value="Visible" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="ButtonCollapsed" />
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                                <Border
+                                    x:Name="Fondo"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    CornerRadius="{TemplateBinding CornerRadius}" />
+                                <Grid Margin="{TemplateBinding Padding}" ColumnSpacing="2">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <!-- Lupa a la izquierda y clicable, como en WinUI Gallery:
+                                         pulsarla lanza la búsqueda igual que Enter. -->
+                                    <Button
+                                        x:Name="BotonLupa"
+                                        Grid.Column="0"
+                                        Style="{StaticResource RonaBotonIcono}"
+                                        Width="28"
+                                        Height="28"
+                                        Padding="0"
+                                        VerticalAlignment="Center"
+                                        ToolTipService.ToolTip="Buscar"
+                                        AutomationProperties.Name="Buscar ahora">
+                                        <FontIcon Glyph="&#xE721;" FontSize="14" />
+                                    </Button>
+                                    <ScrollViewer
+                                        x:Name="ContentElement"
+                                        Grid.Column="1"
+                                        VerticalAlignment="Center"
+                                        VerticalScrollBarVisibility="Hidden"
+                                        VerticalScrollMode="Disabled"
+                                        HorizontalScrollBarVisibility="Hidden"
+                                        HorizontalScrollMode="Auto"
+                                        IsTabStop="False"
+                                        AutomationProperties.AccessibilityView="Raw" />
+                                    <TextBlock
+                                        x:Name="PlaceholderTextContentPresenter"
+                                        Grid.Column="1"
+                                        VerticalAlignment="Center"
+                                        Foreground="{StaticResource RonaTextoMutedBrush}"
+                                        Text="{TemplateBinding PlaceholderText}"
+                                        IsHitTestVisible="False"
+                                        Visibility="Collapsed" />
+                                    <!-- La X necesita su propio hueco: con el Padding de
+                                         RonaBotonIcono el glifo quedaba recortado por la
+                                         mitad. 24x24, sin relleno y centrada en su columna. -->
+                                    <Button
+                                        x:Name="DeleteButton"
+                                        Grid.Column="2"
+                                        Width="24"
+                                        Height="24"
+                                        Padding="0"
+                                        CornerRadius="12"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Center"
+                                        Style="{StaticResource RonaBotonIcono}"
+                                        IsTabStop="False"
+                                        Visibility="Collapsed"
+                                        AutomationProperties.Name="Borrar texto"
+                                        ToolTipService.ToolTip="Borrar texto">
+                                        <FontIcon
+                                            Glyph="&#xE711;"
+                                            FontSize="11"
+                                            Width="12"
+                                            Height="12"
+                                            HorizontalAlignment="Center"
+                                            VerticalAlignment="Center" />
+                                    </Button>
+                                </Grid>
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        </ResourceDictionary>
+
+    </Application.Resources>
+</Application>

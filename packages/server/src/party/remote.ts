@@ -28,6 +28,7 @@ import {
   partySyncReplySchema,
   partySyncRequestSchema,
 } from '@rona/core'
+import { readCappedText } from '@rona/media-proxy'
 import type { Hono } from 'hono'
 
 /** `fetch` inyectable: las pruebas no salen a la red. */
@@ -99,11 +100,13 @@ async function leerJson<T>(
   response: Response,
   schema: { safeParse: (value: unknown) => { success: boolean; data?: T } },
 ): Promise<T | undefined> {
-  const texto = await response.text()
-  if (texto.length > MAX_JSON_BYTES) return undefined
+  // Con tope mientras llega: un servidor anfitrión hostil no puede hinchar la
+  // memoria del invitado con un cuerpo enorme antes de que se mire el tamaño.
+  const leida = await readCappedText(response, MAX_JSON_BYTES)
+  if (!leida.ok) return undefined
 
   try {
-    const parsed = schema.safeParse(JSON.parse(texto))
+    const parsed = schema.safeParse(JSON.parse(leida.text))
 
     return parsed.success ? parsed.data : undefined
   } catch {

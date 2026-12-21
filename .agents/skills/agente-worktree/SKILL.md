@@ -104,9 +104,8 @@ integración no puedan.
 
 ### El temporal del sistema no se puede escribir
 
-`mkdtemp` sobre `%TEMP%` falla con `EPERM`, y no sólo en las pruebas: Playwright guarda ahí su caché
-de transformación y el runner ni llega a recoger las pruebas. El e2e ya lo resuelve: `bun run e2e`
-pasa por `scripts/e2e.ts`, que fija `PLAYWRIGHT_TRANSFORM_CACHE_DIR` en `.tmp/` **antes** de
-arrancar Playwright, y `scripts/e2e-server.ts` crea la base y el plugin en `.tmp/` también. Cualquier
-script nuevo que llame a `tmpdir()` debe usar `.tmp/` del repositorio o recibir el temporal por
-variable de entorno; si no, funciona en la máquina de quien lo escribe y falla en el sandbox.
+`mkdtemp` sobre `%TEMP%` falla con `EPERM`. Los arneses de esta rama que lanzan servidores o
+necesitan archivos temporales lo resuelven bajo `.tmp/` del repositorio: por ejemplo
+`bun run nativo:test` usa `.tmp/nativo-prueba`. Cualquier script nuevo que llame a `tmpdir()` debe
+usar `.tmp/` del repositorio o recibir el temporal por variable de entorno; si no, funciona en la
+máquina de quien lo escribe y falla en el sandbox.

@@ -19,6 +19,7 @@ export {
   type RangeOutcome,
   upstreamFailure,
 } from './byte-proxy'
+export { type CappedRead, readCapped, readCappedText } from './capped'
 export {
   ALLOW_LOOPBACK_ENV,
   type AllowedFetchOptions,
@@ -71,6 +72,11 @@ export {
   type MuxRemuxOptions,
   segmentosDePlaylist,
 } from './download/mux-remux'
+export {
+  type EstadoFmp4,
+  escalasDeInit,
+  reempaquetarSegmentoFmp4,
+} from './fmp4'
 export {
   createPlaylistCache,
   defaultKeyPath,

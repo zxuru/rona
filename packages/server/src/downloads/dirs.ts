@@ -1,13 +1,11 @@
 /**
  * El listado de carpetas que alimenta el selector de destino.
  *
- * El navegador no puede dar una ruta absoluta —`showDirectoryPicker` devuelve un
- * identificador sin ruta y `<input webkitdirectory>` nombres relativos—, así que
- * el selector lo sirve el servidor: enumera las carpetas de una ruta y la
- * interfaz navega con eso. Es una superficie nueva y va declarada en
- * `SECURITY.md`: se leen **nombres de carpeta**, nunca el contenido de un
- * archivo, y la petición pasa por los mismos guardianes de sesión, origen y
- * `Host` que el resto de `/api/`.
+ * Un cliente que no pueda resolver por su cuenta una ruta absoluta necesita que
+ * el servidor enumere las carpetas de una ruta; la interfaz navega con eso. Es
+ * una superficie declarada en `SECURITY.md`: se leen **nombres de carpeta**,
+ * nunca el contenido de un archivo, y la petición pasa por los mismos guardianes
+ * de sesión, origen y `Host` que el resto de `/api/`.
  *
  * Un fallo no se lanza: se devuelve con su motivo, porque el motivo es lo que la
  * ruta traduce a un estado HTTP y lo que la pantalla puede contar.

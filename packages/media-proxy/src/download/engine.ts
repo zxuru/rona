@@ -287,9 +287,21 @@ export async function downloadTask(input: DownloadEngineInput): Promise<Download
   }
 
   const minino = input.minFreeBytes ?? MIN_FREE_BYTES
-  if (input.freeBytes !== undefined && (await input.freeBytes()) < minino) {
-    throw new Error(`no hay espacio suficiente: se necesitan al menos ${minino} bytes libres`)
-  }
+  const freeBytes = input.freeBytes
+  const comprobarEspacio =
+    freeBytes === undefined
+      ? undefined
+      : async (): Promise<void> => {
+          if ((await freeBytes()) < minino) {
+            throw new Error(
+              `no hay espacio suficiente: se necesitan al menos ${minino} bytes libres`,
+            )
+          }
+        }
+
+  // Antes de empezar y, en descargas largas, repetida durante la bajada: un
+  // solo vistazo al principio no ve un disco que se llena a mitad de camino.
+  await comprobarEspacio?.()
 
   const stream = await input.resolve(input.task)
   if (stream === undefined) throw new Error('el proveedor no dio ningún stream para descargar')
@@ -306,6 +318,7 @@ export async function downloadTask(input: DownloadEngineInput): Promise<Download
       ...(stream.headers === undefined ? {} : { headers: stream.headers }),
       signal: input.signal,
       fetchImpl: fetchSeguro,
+      ...(comprobarEspacio === undefined ? {} : { checkSpace: comprobarEspacio }),
       ...(input.onProgress === undefined ? {} : { onProgress: input.onProgress }),
     })
 
@@ -336,6 +349,7 @@ export async function downloadTask(input: DownloadEngineInput): Promise<Download
     signal: input.signal,
     fetchImpl: fetchSeguro,
     ...(remux === undefined ? {} : { remux }),
+    ...(comprobarEspacio === undefined ? {} : { checkFreeSpace: comprobarEspacio }),
     // Convertir no puede tumbar una descarga que ya está entera en disco.
     remuxOpcional: true,
     ...(input.onProgress === undefined ? {} : { onProgress: input.onProgress }),

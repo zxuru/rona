@@ -1,5 +1,6 @@
 /**
- * SHA-256 en hexadecimal, con la Web Crypto que existe en Bun y en el WebView.
+ * SHA-256 en hexadecimal, con Web Crypto (`crypto.subtle`), disponible en Bun y
+ * en cualquier entorno que la exponga.
  *
  * Sustituye a `Bun.CryptoHasher` en las rutas que derivan un ETag. La operación
  * es asíncrona porque `crypto.subtle` lo es; las dos rutas que la usan ya lo

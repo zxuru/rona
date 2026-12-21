@@ -23,6 +23,7 @@ import {
   fetchAllowed,
   MAX_SUBTITLE_BYTES,
   type Resolver,
+  readCapped,
   srtToVtt,
   subtitleKind,
   subtitleTooLarge,
@@ -370,15 +371,17 @@ export function registerCastSessionRoutes(
         })
       }
 
-      const bytes = new Uint8Array(await upstream.arrayBuffer())
-      if (bytes.byteLength > MAX_SUBTITLE_BYTES) {
+      // Con tope mientras llega: `arrayBuffer()` acumulaba el subtítulo entero
+      // antes de que la comprobación de tamaño pudiera verlo.
+      const leido = await readCapped(upstream, MAX_SUBTITLE_BYTES)
+      if (!leido.ok) {
         return c.json(
-          errorResponseSchema.parse({ error: subtitleTooLarge(bytes.byteLength).message }),
+          errorResponseSchema.parse({ error: subtitleTooLarge(leido.seen).message }),
           413,
         )
       }
 
-      const { text } = decodeSubtitle(bytes)
+      const { text } = decodeSubtitle(leido.bytes)
       const cuerpo = tipo === 'srt' ? srtToVtt(text) : text
 
       c.header('content-type', 'text/vtt; charset=utf-8')

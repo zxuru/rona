@@ -18,6 +18,7 @@ import type {
   AniListRelatedResponse,
   DiscoverResponse,
   EnrichmentResponse,
+  EpisodeImagesResponse,
 } from '@rona/core'
 import { createFixtureProvider } from '@rona/providers-fixture'
 import { type FakeAniList, fakeAniList, type RawMediaFixture } from '../__fixtures__/anilist'
@@ -418,6 +419,76 @@ describe('el enriquecimiento de una ficha', () => {
   })
 })
 
+describe('las miniaturas de episodio de una ficha', () => {
+  const EPISODIOS = [
+    {
+      title: 'Episode 2 - La segunda',
+      thumbnail: 'https://img1.ak.crunchyroll.com/i/spire2-tmb/segunda_full.jpg',
+      site: 'Crunchyroll',
+    },
+    {
+      title: 'Episode 1 - La primera',
+      thumbnail: 'https://img1.ak.crunchyroll.com/i/spire1-tmb/primera_full.jpg',
+      site: 'Crunchyroll',
+    },
+    {
+      title: 'Trailer',
+      thumbnail: 'https://img1.ak.crunchyroll.com/i/spire1-tmb/trailer_full.jpg',
+      site: 'Crunchyroll',
+    },
+    {
+      title: 'Episode 3 - Ajena',
+      thumbnail: 'https://cdn.ejemplo.invalido/tercera_full.jpg',
+      site: 'Crunchyroll',
+    },
+  ]
+
+  test('llegan por número y la imagen se sirve por la ruta local, no por la CDN', async () => {
+    await conApp(
+      { search: { 'Aurora Nocturna': [AURORA] }, streamingEpisodes: { 555: EPISODIOS } },
+      async ({ pedir, fake }) => {
+        const respuesta = await pedir(`/api/anime/fixture/${REF}/episode-images`)
+        expect(respuesta.status).toBe(200)
+
+        const cuerpo = (await respuesta.json()) as EpisodeImagesResponse
+        expect(cuerpo.items).toEqual([
+          { number: 1, image: '/api/anilist/image/episode/555/1' },
+          { number: 2, image: '/api/anilist/image/episode/555/2' },
+        ])
+
+        const primera = await pedir('/api/anilist/image/episode/555/1')
+        expect(primera.status).toBe(200)
+        expect(primera.headers.get('content-type')).toContain('image/jpeg')
+        expect(fake.images.some((url) => url.includes('primera_full.jpg'))).toBe(true)
+
+        // La miniatura de un host que no está en la lista blanca nunca se descarga.
+        const ajena = await pedir('/api/anilist/image/episode/555/3')
+        expect(ajena.status).toBe(404)
+        expect(fake.images.some((url) => url.includes('tercera_full.jpg'))).toBe(false)
+
+        // Un episodio sin miniatura tampoco la inventa.
+        const inexistente = await pedir('/api/anilist/image/episode/555/9')
+        expect(inexistente.status).toBe(404)
+      },
+    )
+  })
+
+  test('sin proveedor es 404; sin streaming o sin ficha, lista vacía', async () => {
+    await conApp({ search: { 'Aurora Nocturna': [AURORA] } }, async ({ pedir }) => {
+      const ajeno = await pedir('/api/anime/desconocido/x/episode-images')
+      expect(ajeno.status).toBe(404)
+
+      const sinEpisodios = await pedir(`/api/anime/fixture/${REF}/episode-images`)
+      expect(sinEpisodios.status).toBe(200)
+      expect(((await sinEpisodios.json()) as EpisodeImagesResponse).items).toEqual([])
+
+      const sinFicha = await pedir('/api/anime/fixture/nadie-abrio-esta/episode-images')
+      expect(sinFicha.status).toBe(200)
+      expect(((await sinFicha.json()) as EpisodeImagesResponse).items).toEqual([])
+    })
+  })
+})
+
 describe('los relacionados de AniList', () => {
   /** Lo que AniList declara relacionado con «Aurora Nocturna» (id 555). */
   const RELACIONES = {
@@ -602,6 +673,137 @@ describe('los guards siguen delante', () => {
       const sinCookie = await pedir('/api/discover/top?media=anime', { headers: {} })
 
       expect(sinCookie.status).toBe(401)
+    })
+  })
+})
+
+describe('las filas nuevas de Inicio', () => {
+  const PELICULA: RawMediaFixture = {
+    id: 4242,
+    romaji: 'Película del Año',
+    format: 'MOVIE',
+    year: 2026,
+    score: 78,
+  }
+
+  test('top100 devuelve cien piezas en orden, con su referencia local cuando existe', async () => {
+    const cien: RawMediaFixture[] = Array.from({ length: 100 }, (_, indice) => ({
+      id: 5000 + indice,
+      romaji: `Puesto ${indice + 1}`,
+      score: 100 - indice,
+    }))
+    // La local (Aurora) ocupa el último puesto para mirar la referencia.
+    cien[99] = AURORA
+
+    await conApp({ top100: cien }, async ({ pedir, fake }) => {
+      const respuesta = await pedir('/api/discover/top100')
+      expect(respuesta.status).toBe(200)
+
+      const cuerpo = (await respuesta.json()) as DiscoverResponse
+      expect(cuerpo.items).toHaveLength(100)
+      expect(cuerpo.items[0]?.anilistId).toBe(5000)
+      expect(cuerpo.items[99]?.anilistId).toBe(AURORA.id)
+      expect(cuerpo.items[99]?.ref).toEqual({ providerId: 'fixture', value: REF })
+      expect(cuerpo.items[0]?.ref).toBeUndefined()
+      expect(fake.calls[0]?.query).toContain('SCORE_DESC')
+
+      const antes = fake.calls.length
+      await pedir('/api/discover/top100')
+      expect(fake.calls.length).toBe(antes)
+    })
+  })
+
+  test('trending devuelve las piezas de TRENDING_DESC y su forma es la misma', async () => {
+    await conApp({ trending: [KIMETSU, AURORA] }, async ({ pedir, fake }) => {
+      const respuesta = await pedir('/api/discover/trending')
+      expect(respuesta.status).toBe(200)
+
+      const cuerpo = (await respuesta.json()) as DiscoverResponse
+      expect(cuerpo.items.map((item) => item.anilistId)).toEqual([KIMETSU.id, AURORA.id])
+      expect(cuerpo.items[1]?.ref).toEqual({ providerId: 'fixture', value: REF })
+      expect(fake.calls[0]?.query).toContain('sort: TRENDING_DESC')
+    })
+  })
+
+  test('movies pide las películas del año y respeta limit entre 1 y 30', async () => {
+    const peliculas: RawMediaFixture[] = Array.from({ length: 35 }, (_, indice) => ({
+      ...PELICULA,
+      id: 4242 + indice,
+      romaji: `Película ${indice + 1}`,
+    }))
+
+    await conApp({ movies: peliculas }, async ({ pedir, fake }) => {
+      const todas = (await (await pedir('/api/discover/movies')).json()) as DiscoverResponse
+      expect(todas.items).toHaveLength(30)
+      expect(todas.items[0]?.format).toBe('MOVIE')
+      expect(todas.items[0]?.kind).toBe('movie')
+
+      const cinco = (await (await pedir('/api/discover/movies?limit=5')).json()) as DiscoverResponse
+      expect(cinco.items.map((item) => item.anilistId)).toEqual(
+        peliculas.slice(0, 5).map((p) => p.id),
+      )
+
+      const cero = (await (await pedir('/api/discover/movies?limit=0')).json()) as DiscoverResponse
+      expect(cero.items).toHaveLength(1)
+
+      const texto = (await (
+        await pedir('/api/discover/movies?limit=abc')
+      ).json()) as DiscoverResponse
+      expect(texto.items).toHaveLength(30)
+
+      // Las tres lecturas comparten la misma caché: una sola petición a AniList.
+      expect(fake.calls).toHaveLength(1)
+      const consulta = fake.calls[0]?.query ?? ''
+      expect(consulta).toContain('seasonYear: $anio')
+      expect(consulta).toContain('status: FINISHED')
+      expect(consulta).toContain('sort: POPULARITY_DESC')
+    })
+  })
+
+  test('el interruptor de adultos decide qué se pide y qué se sirve', async () => {
+    const marcada: RawMediaFixture = { id: 777, romaji: 'Obra Marcada', isAdult: true }
+
+    await conApp({ trending: [marcada, KIMETSU] }, async ({ pedir, fake, db }) => {
+      // Con el interruptor apagado, la consulta filtra y la ruta descarta por si acaso.
+      const apagado = (await (await pedir('/api/discover/trending')).json()) as DiscoverResponse
+      expect(apagado.items.map((item) => item.anilistId)).toEqual([KIMETSU.id])
+      expect(fake.calls[0]?.query).toContain('isAdult: false')
+
+      await encender(pedir)
+      db.query('UPDATE anilist_list_cache SET fetched_at = 0').run()
+
+      const encendido = (await (await pedir('/api/discover/trending')).json()) as DiscoverResponse
+      expect(encendido.items.map((item) => item.anilistId)).toEqual([marcada.id, KIMETSU.id])
+      expect(fake.calls[1]?.query).not.toContain('isAdult: false')
+    })
+  })
+
+  test('si AniList no contesta, las filas llegan vacías con 200, no con error', async () => {
+    await conApp(
+      { status: { SCORE_DESC: 500, TRENDING_DESC: 500, POPULARITY_DESC: 500 } },
+      async ({ pedir }) => {
+        for (const ruta of [
+          '/api/discover/top100',
+          '/api/discover/trending',
+          '/api/discover/movies',
+        ]) {
+          const respuesta = await pedir(ruta)
+          expect(respuesta.status).toBe(200)
+          expect(await respuesta.json()).toEqual({ items: [] })
+        }
+      },
+    )
+  })
+
+  test('sin sesión las tres rutas nuevas son 401', async () => {
+    await conApp({}, async ({ pedir }) => {
+      for (const ruta of [
+        '/api/discover/top100',
+        '/api/discover/trending',
+        '/api/discover/movies',
+      ]) {
+        expect((await pedir(ruta, { headers: {} })).status).toBe(401)
+      }
     })
   })
 })

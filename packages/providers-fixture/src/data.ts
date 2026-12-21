@@ -78,10 +78,10 @@ export const TITULO_CON_REFERER = 'selva-de-hormigon'
 /**
  * El catálogo viaja en el bundle, no se lee del disco al arrancar.
  *
- * El WebView móvil no tiene sistema de archivos que ofrecer y, sin esto, importar
- * el proveedor de prueba dentro de la app reventaba antes de pintar la primera
- * pantalla. La lectura con `readFileSync` se queda sólo en `cargarCatalogo`,
- * que usan las pruebas para medir un archivo roto.
+ * Un cliente sin sistema de archivos que ofrecer no puede leerlo del disco al
+ * arrancar; sin esto, importar el proveedor de prueba dentro de la app reventaba
+ * antes de pintar la primera pantalla. La lectura con `readFileSync` se queda
+ * sólo en `cargarCatalogo`, que usan las pruebas para medir un archivo roto.
  */
 export const CATALOGO: readonly TituloFixture[] = catalogoSchema.parse(catalogoJson).titulos
 

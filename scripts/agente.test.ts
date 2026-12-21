@@ -142,7 +142,7 @@ describe('puertoDe', () => {
     expect(puertoDe('T60')).not.toBe(puertoDe('T6'))
   })
 
-  test('no pisa los puertos del CLI, Vite ni e2e', () => {
+  test('no pisa los puertos del CLI ni los de pruebas locales', () => {
     for (const id of ['T1', 'T60', 'T63']) {
       expect(puertoDe(id)).toBeGreaterThan(8000)
     }

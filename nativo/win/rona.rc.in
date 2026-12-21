@@ -1,0 +1,33 @@
+#include <windows.h>
+
+// Icono de la aplicación y propiedades del ejecutable que muestra Windows en
+// Propiedades > Detalles y en el Administrador de tareas.
+IDI_ICON1 ICON DISCARDABLE "@RONA_ICO_RC@"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION @RONA_VERSION_RC@,0
+ PRODUCTVERSION @RONA_VERSION_RC@,0
+ FILEFLAGSMASK 0x3fL
+ FILEFLAGS 0x0L
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_APP
+ FILESUBTYPE VFT2_UNKNOWN
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", "RoNa\0"
+            VALUE "FileDescription", "RoNa\0"
+            VALUE "FileVersion", "@RONA_VERSION@\0"
+            VALUE "InternalName", "rona-nativa\0"
+            VALUE "OriginalFilename", "rona-nativa.exe\0"
+            VALUE "ProductName", "RoNa\0"
+            VALUE "ProductVersion", "@RONA_VERSION@\0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

@@ -1,9 +1,8 @@
 # Lo que no entra en el contexto de la imagen.
 #
-# Se queda fuera todo lo que no hace falta para construir la interfaz ni para
-# ejecutar el servidor: dependencias locales, historial, escritorio, artefactos
-# de empaquetado y pruebas. `SECURITY.md` sí entra: Vite lo emite dentro de
-# `packages/web/dist` y la pantalla de Ajustes lo sirve.
+# La imagen sólo construye y ejecuta el servidor Bun: no compila interfaz ni
+# necesita escritorio, empaquetado, documentación ni pruebas. `SECURITY.md` no
+# hace falta dentro de la imagen porque no hay interfaz que lo sirva.
 
 node_modules
 **/node_modules
@@ -16,34 +15,27 @@ node_modules
 .vscode
 .idea
 
-desktop
+nativo
+packaging
+dist
 release
 build
 coverage
-playwright-report
-test-results
 .bun-cache
 .data
 .tmp
 .worktrees
 
-# El build de la interfaz se genera dentro de la imagen; uno viejo en el
-# contexto sólo puede colarse.
-packages/web/dist
 packages/*/fixtures
-
-# Pruebas y arneses: no los necesita ni Vite ni el servidor.
-tests
-**/e2e
-**/*.test.ts
-**/*.test.tsx
 **/__fixtures__
-playwright.config.ts
+
+# Pruebas y arneses: no los necesita el servidor.
+tests
+**/*.test.ts
 
 # Documentación que no se sirve y secretos que no se construyen.
 docs
 tasks
 *.log
-debug.log
 .env
 .env.*

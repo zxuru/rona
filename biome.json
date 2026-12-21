@@ -7,14 +7,7 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": [
-      "**",
-      "!desktop/src-tauri",
-      "!desktop/ui/actualizacion.js",
-      "!**/*.md",
-      "!**/*.yml",
-      "!**/*.yaml"
-    ]
+    "includes": ["**", "!nativo", "!**/*.md", "!**/*.yml", "!**/*.yaml"]
   },
   "formatter": {
     "enabled": true,
@@ -51,40 +44,5 @@
         "organizeImports": "on"
       }
     }
-  },
-  "overrides": [
-    {
-      "includes": [
-        "packages/web/src/features/player/Player.tsx",
-        "packages/web/src/features/player/PlayerFrame.tsx"
-      ],
-      "linter": {
-        "rules": {
-          "a11y": {
-            "useMediaCaption": "off"
-          }
-        }
-      }
-    },
-    {
-      "includes": ["**/*.test.tsx"],
-      "linter": {
-        "rules": {
-          "suspicious": {
-            "noReactStringRefs": "off"
-          }
-        }
-      }
-    },
-    {
-      "includes": ["packages/web/e2e/favorites.e2e.ts", "packages/web/e2e/home.e2e.ts"],
-      "linter": {
-        "rules": {
-          "performance": {
-            "useDomNodeTextContent": "off"
-          }
-        }
-      }
-    }
-  ]
+  }
 }

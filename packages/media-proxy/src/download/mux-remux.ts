@@ -7,8 +7,8 @@
  *
  * Lo que produce `mux.js` es un **fMP4**: una cabecera —`ftyp` y `moov`— y una
  * lista de fragmentos `moof`+`mdat`. Pegados en orden son un MP4 válido que abre
- * cualquier reproductor y que el navegador reproduce con `<video>`, que es lo que
- * la biblioteca necesita para no depender de hls.js después de convertir.
+ * cualquier reproductor, incluido Qt Multimedia, sin depender de HLS después de
+ * convertir.
  *
  * Tres cosas que `mux.js` deja a medias porque las escribió para MSE —donde el
  * reproductor pone el resto— y que aquí hay que cerrar:

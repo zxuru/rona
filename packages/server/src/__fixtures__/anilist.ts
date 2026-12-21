@@ -17,6 +17,7 @@
 
 import type { FetchLike } from '@rona/media-proxy'
 import { ANILIST_IMAGE_HOSTS } from '../anilist/client'
+import { isStreamingThumbnailUrl } from '../anilist/entries'
 
 /** Una obra cruda de AniList, con lo que la aplicación lee. */
 export interface RawMediaFixture {
@@ -93,6 +94,12 @@ export function mediaJson(media: RawMediaFixture): Record<string, unknown> {
 export interface AniListFixture {
   /** El top, en orden. */
   readonly top?: readonly RawMediaFixture[]
+  /** El top 100 por puntuación, en orden: el doble lo parte en p1 y p2 como AniList. */
+  readonly top100?: readonly RawMediaFixture[]
+  /** Lo que AniList tiene como tendencia ahora (`TRENDING_DESC`). */
+  readonly trending?: readonly RawMediaFixture[]
+  /** Las películas del año en curso por popularidad (`seasonYear`). */
+  readonly movies?: readonly RawMediaFixture[]
   /** La parrilla: el capítulo que sale. */
   readonly airing?: readonly {
     readonly media: RawMediaFixture
@@ -133,6 +140,13 @@ export interface AniListFixture {
   readonly relations?: Readonly<
     Record<number, readonly { readonly relation: string; readonly media: RawMediaFixture }[]>
   >
+  /** Los episodios en streaming de cada obra, por su id de AniList (lo que publica `streamingEpisodes`). */
+  readonly streamingEpisodes?: Readonly<
+    Record<
+      number,
+      readonly { readonly title: string; readonly thumbnail: string; readonly site?: string }[]
+    >
+  >
   /**
    * Estado exacto por consulta que contenga este texto.
    *
@@ -152,7 +166,10 @@ export function fakeAniList(fixture: AniListFixture = {}): FakeAniList {
   const impl: FetchLike = async (input, init) => {
     // Su CDN de imágenes: un JPEG mínimo, para que la ruta de la imagen tenga
     // algo que servir sin salir a la red.
-    if (ANILIST_IMAGE_HOSTS.some((host) => input.includes(`//${host}/`))) {
+    if (
+      ANILIST_IMAGE_HOSTS.some((host) => input.includes(`//${host}/`)) ||
+      isStreamingThumbnailUrl(input)
+    ) {
       images.push(input)
 
       return new Response(new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), {
@@ -197,6 +214,17 @@ export function fakeAniList(fixture: AniListFixture = {}): FakeAniList {
 
         return new Response('{}', { status, headers })
       }
+    }
+
+    // Las miniaturas de episodio de una obra, por su id.
+    if (query.includes('streamingEpisodes {')) {
+      const id = typeof variables.id === 'number' ? variables.id : Number(variables.id)
+
+      return Response.json({
+        data: {
+          Media: { id, streamingEpisodes: fixture.streamingEpisodes?.[id] ?? [] },
+        },
+      })
     }
 
     // Las relaciones de una obra, por su id.
@@ -259,6 +287,36 @@ export function fakeAniList(fixture: AniListFixture = {}): FakeAniList {
       }
 
       return Response.json({ data: paginas })
+    }
+
+    // El top 100: dos alias de la misma consulta, aplanados como los publica la API.
+    if (query.includes('SCORE_DESC')) {
+      const todas = fixture.top100 ?? []
+
+      return Response.json({
+        data: {
+          p1: { media: todas.slice(0, 50).map((una) => mediaJson(una)) },
+          p2: { media: todas.slice(50, 100).map((una) => mediaJson(una)) },
+        },
+      })
+    }
+
+    if (query.includes('sort: TRENDING_DESC')) {
+      return Response.json({
+        data: {
+          Page: { media: (fixture.trending ?? []).map((una) => mediaJson(una)) },
+        },
+      })
+    }
+
+    // Las películas por año van antes que el resto de consultas con `[MOVIE]`,
+    // que son los estrenos recientes y comparten el formato.
+    if (query.includes('seasonYear:')) {
+      return Response.json({
+        data: {
+          Page: { media: (fixture.movies ?? []).map((una) => mediaJson(una)) },
+        },
+      })
     }
 
     if (query.includes('airingSchedules')) {

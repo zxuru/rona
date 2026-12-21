@@ -93,6 +93,17 @@ export {
 } from './repositories/episodes'
 export { createFavoritesRepository, type FavoritesStore } from './repositories/favorites'
 export {
+  createUserListsRepository,
+  ListItemAnimeNotFoundError,
+  type ListName,
+  ListNameConflictError,
+  ListNotFoundError,
+  normalizeListName,
+  type UserListDetails,
+  type UserListSummary,
+  type UserListsStore,
+} from './repositories/lists'
+export {
   createPlanToWatchRepository,
   type PlanToWatchStore,
   type PlanToWatchTitle,
