@@ -7,7 +7,10 @@ name: Release
 #   - `dist/rona-<versión>-winui-windows-x64.zip` con el cliente WinUI 3 para
 #     Windows x64 (.NET 10 y Windows App SDK autocontenidos, servidor Bun dentro
 #     e icono oficial; lo construye packaging/windows/empaquetar-winui.ps1).
-#   - `dist/SHA256SUMS-winui-windows.txt` con la suma SHA-256 del ZIP de Windows.
+#   - `dist/rona-<versión>-winui-windows-x64-autoextraible.exe`: el mismo
+#     portable en un solo .exe; al abrirlo se extrae en %LOCALAPPDATA% y abre RoNa.
+#   - `dist/SHA256SUMS-winui-windows.txt` con las sumas SHA-256 del ZIP y del
+#     autoextraible de Windows.
 #   - la imagen Docker del servidor en GHCR (amd64 + arm64), como antes.
 #
 # El tag lo crea el PR de release de `release-please` (en borrador) y
@@ -271,8 +274,9 @@ jobs:
 
   # Cliente WinUI 3 para Windows x64 (el cliente propio de Windows). Se publica
   # autocontenido: Rona.exe con .NET 10 y Windows App SDK dentro, el servidor Bun
-  # compilado al lado y el icono oficial. Se comprueba el ZIP y se hace un
-  # arranque real de la ventana antes de subirlo a la release.
+  # compilado al lado y el icono oficial, en ZIP y en autoextraible .exe de un
+  # solo archivo. Se comprueban ambos, el icono y las sumas, y se hace un arranque
+  # real de la ventana con cada uno antes de subirlos a la release.
   winui-windows:
     needs: comprobar
     runs-on: windows-2022
@@ -298,19 +302,29 @@ jobs:
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File packaging/windows/empaquetar-winui.ps1
 
-      - name: Comprobar el ZIP, el icono y la suma SHA-256
+      - name: Comprobar el ZIP, el autoextraible, el icono y las sumas SHA-256
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          $nombre = "rona-$version-winui-windows-x64.zip"
-          $zip = "dist/$nombre"
+          $nombreZip = "rona-$version-winui-windows-x64.zip"
+          $zip = "dist/$nombreZip"
+          $nombreExe = "rona-$version-winui-windows-x64-autoextraible.exe"
+          $exe = "dist/$nombreExe"
           $sumas = "dist/SHA256SUMS-winui-windows.txt"
-          if (-not (Test-Path $zip)) { throw "No se genero $zip." }
-          if (-not (Test-Path $sumas)) { throw "No se genero $sumas." }
-          $linea = (Get-Content $sumas -Raw).Trim()
-          $esperado = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-          if ($linea -ne "$esperado  $nombre") { throw "La suma SHA-256 no coincide con el ZIP: $linea" }
+          foreach ($ruta in @($zip, $exe, $sumas)) {
+            if (-not (Test-Path $ruta)) { throw "No se genero $ruta." }
+          }
+          $lineas = @(Get-Content $sumas | Where-Object { $_.Trim().Length -gt 0 })
+          foreach ($par in @(@($nombreZip, $zip), @($nombreExe, $exe))) {
+            $esperado = (Get-FileHash $par[1] -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($lineas -notcontains "$esperado  $($par[0])") { throw "La suma SHA-256 no coincide con $($par[0])." }
+          }
+          Add-Type -AssemblyName System.Drawing
+          $iconoExe = [System.Drawing.Icon]::ExtractAssociatedIcon((Resolve-Path $exe))
+          if ($null -eq $iconoExe) { throw 'El autoextraible no lleva icono incrustado.' }
+          $iconoExe.Dispose()
+          if ((Get-Item $exe).Length -lt (Get-Item $zip).Length) { throw 'El autoextraible es mas pequeno que el ZIP: no lleva el paquete incrustado.' }
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $archivo = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $zip))
           try {
@@ -329,6 +343,7 @@ jobs:
             if ($hashIco -ne $hashFuente) { throw 'El icono dentro del ZIP no coincide con nativo-win/Assets/AppIcon.ico.' }
           } finally { $archivo.Dispose() }
           Write-Host "ZIP correcto: $zip ($([Math]::Round((Get-Item $zip).Length / 1MB, 1)) MB), icono oficial verificado."
+          Write-Host "Autoextraible correcto: $exe ($([Math]::Round((Get-Item $exe).Length / 1MB, 1)) MB), icono y suma verificados."
 
       - name: Arranque de humo del portable WinUI
         shell: pwsh
@@ -379,12 +394,76 @@ jobs:
               Stop-Process -Force -ErrorAction SilentlyContinue
           }
 
+      - name: Arranque de humo del autoextraible WinUI
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $exe = (Resolve-Path "dist/rona-$version-winui-windows-x64-autoextraible.exe").Path
+          $base = Join-Path $env:RUNNER_TEMP "rona-autoextraible-humo"
+          if (Test-Path $base) { Remove-Item $base -Recurse -Force }
+          New-Item -ItemType Directory -Path "$base\config\providers", "$base\data", "$base\cache" -Force | Out-Null
+          $destino = Join-Path $base "extraido"
+          $env:RONA_AUTOEXTRAIBLE_DESTINO = $destino
+          $env:RONA_CONFIG_DIR = "$base\config"
+          $env:RONA_DATA_DIR = "$base\data"
+          $env:RONA_CACHE_DIR = "$base\cache"
+          $env:RONA_ANILIST_OFFLINE = '1'
+          $env:RONA_ANISKIP_OFFLINE = '1'
+          $lanzador = Start-Process -FilePath $exe -PassThru
+          $app = $null
+          $hijo = $null
+          try {
+            if (-not $lanzador.WaitForExit(60000)) { throw 'El autoextraible no termino de preparar la app en 60 s.' }
+            if ($lanzador.ExitCode -ne 0) { throw "El autoextraible salio con codigo $($lanzador.ExitCode)." }
+            foreach ($rel in @('Rona.exe', 'rona-servidor.exe', 'Assets\AppIcon.ico', 'Assets\AppIcon.png', 'LEEME.txt', 'vcruntime140.dll', 'msvcp140.dll', 'Microsoft.WindowsAppRuntime.dll', 'Microsoft.ui.xaml.dll')) {
+              if (-not (Test-Path -LiteralPath (Join-Path $destino $rel))) { throw "El autoextraible no extrajo $rel." }
+            }
+            $hashIco = (Get-FileHash (Join-Path $destino 'Assets\AppIcon.ico') -Algorithm SHA256).Hash.ToLowerInvariant()
+            $hashFuente = (Get-FileHash 'nativo-win/Assets/AppIcon.ico' -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($hashIco -ne $hashFuente) { throw 'El icono extraido no coincide con nativo-win/Assets/AppIcon.ico.' }
+            $limite = (Get-Date).AddSeconds(60)
+            $ventana = $false
+            while ((Get-Date) -lt $limite) {
+              Start-Sleep -Seconds 1
+              if (-not $app) {
+                $app = Get-Process -Name 'Rona' -ErrorAction SilentlyContinue |
+                  Where-Object { $_.Path -and $_.Path.StartsWith($destino, [System.StringComparison]::OrdinalIgnoreCase) } |
+                  Select-Object -First 1
+              }
+              if ($app) {
+                $app.Refresh()
+                if ($app.MainWindowHandle -ne 0 -and $app.MainWindowTitle -eq 'RoNa') { $ventana = $true }
+              }
+              if (-not $hijo) {
+                $hijo = Get-Process -Name 'rona-servidor' -ErrorAction SilentlyContinue |
+                  Where-Object { $_.Path -and $_.Path.StartsWith($destino, [System.StringComparison]::OrdinalIgnoreCase) } |
+                  Select-Object -First 1
+              }
+              if ($ventana -and $hijo) { break }
+            }
+            if (-not $ventana) { throw 'El autoextraible no abrio la ventana RoNa en 60 s.' }
+            if (-not $hijo) { throw 'El autoextraible no arranco el servidor empaquetado en 60 s.' }
+            Write-Host "Autoextraible correcto: extraido en $destino, ventana RoNa (PID $($app.Id)) y servidor (PID $($hijo.Id))."
+          } finally {
+            if ($app -and -not $app.HasExited) {
+              $null = $app.CloseMainWindow()
+              if (-not $app.WaitForExit(15000)) { $app.Kill() }
+            }
+            Get-Process -Name 'rona-servidor' -ErrorAction SilentlyContinue |
+              Where-Object { $_.Path -and $_.Path.StartsWith($destino, [System.StringComparison]::OrdinalIgnoreCase) } |
+              Stop-Process -Force -ErrorAction SilentlyContinue
+            if ($lanzador -and -not $lanzador.HasExited) { $lanzador.Kill() }
+          }
+
       - name: Subir el portable WinUI de Windows
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: winui-windows-x64
           path: |
             dist/rona-*-winui-windows-x64.zip
+            dist/rona-*-winui-windows-x64-autoextraible.exe
             dist/SHA256SUMS-winui-windows.txt
           if-no-files-found: error
           retention-days: 7
@@ -465,6 +544,7 @@ jobs:
           sha256sum -c SHA256SUMS.txt
           sha256sum -c SHA256SUMS-winui-windows.txt
           grep -q 'winui-windows-x64\.zip$' SHA256SUMS-winui-windows.txt
+          grep -q 'winui-windows-x64-autoextraible\.exe$' SHA256SUMS-winui-windows.txt
           ls -l
 
       - name: Enseñar qué se va a publicar

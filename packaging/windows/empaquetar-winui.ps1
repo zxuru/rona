@@ -1,8 +1,11 @@
-# Empaqueta RoNa para Windows x64 con el cliente WinUI 3 como carpeta portable y ZIP:
+# Empaqueta RoNa para Windows x64 con el cliente WinUI 3 como carpeta portable, ZIP y
+# autoextraible .exe de un solo archivo:
 #   - Rona.exe con .NET 10 y Windows App SDK 2.7 autocontenidos (no hace falta instalar
 #     el SDK, el runtime de .NET ni el Windows App Runtime en el equipo destino)
 #   - rona-servidor.exe (servidor Bun compilado con las migraciones incrustadas)
 #   - Assets/AppIcon.ico y AppIcon.png oficiales de RoNa
+#   - rona-<version>-winui-windows-x64-autoextraible.exe: lleva el ZIP dentro, se extrae
+#     en %LOCALAPPDATA%\Programs\RoNa\<version> y abre Rona.exe (doble clic y listo)
 #
 # Uso:
 #   powershell -File packaging\windows\empaquetar-winui.ps1
@@ -153,6 +156,9 @@ RoNa $version para Windows x64 (cliente WinUI 3, portable)
    todo lo que usa la app viaja dentro de esta carpeta.
 4. Si Windows SmartScreen avisa, el ejecutable no esta firmado. Puedes
    comprobarlo con el SHA-256 que acompana al ZIP.
+5. Si descargaste el .exe autoextraible, no hace falta descomprimir este ZIP:
+   al abrirlo se extrae solo en %LOCALAPPDATA%\Programs\RoNa\$version y abre
+   Rona.exe. En los siguientes arranques lo reutiliza y abre la app directamente.
 
 Datos: la configuracion, la base de datos, las descargas y la cache se guardan
 en las carpetas de usuario de Windows (no dentro de este paquete).
@@ -179,10 +185,64 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 if (-not (Test-Path -LiteralPath $zip)) { throw "No se genero $zip." }
 
 $hash = Get-RonaSha256 -Ruta $zip
-$linea = "$hash  $nombreZip"
-[System.IO.File]::WriteAllText((Join-Path $Salida 'SHA256SUMS-winui-windows.txt'), $linea + "`n", (New-Object System.Text.UTF8Encoding($false)))
+
+Write-Host '==> Generando el autoextraible .exe (ZIP incrustado)'
+$csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+if (-not (Test-Path -LiteralPath $csc)) {
+    throw 'No encuentro csc.exe de .NET Framework 4.x para compilar el autoextraible.'
+}
+$fw = Split-Path $csc -Parent
+foreach ($assembly in @('mscorlib.dll', 'System.dll', 'System.Core.dll', 'System.Drawing.dll', 'System.Windows.Forms.dll', 'System.IO.Compression.dll')) {
+    if (-not (Test-Path -LiteralPath (Join-Path $fw $assembly))) {
+        throw "Falta $assembly en $fw para compilar el autoextraible."
+    }
+}
+$fuenteStub = Join-Path $raiz 'packaging\windows\autoextraible\RonaAutoextraible.cs'
+if (-not (Test-Path -LiteralPath $fuenteStub)) { throw "No encuentro $fuenteStub." }
+
+$coincidencia = [regex]::Match($version, '^\d+(\.\d+){0,3}')
+if (-not $coincidencia.Success) { throw "Version no valida para el autoextraible: $version" }
+$partesVersion = @($coincidencia.Value -split '\.')
+while ($partesVersion.Count -lt 4) { $partesVersion += '0' }
+$versionAssembly = $partesVersion -join '.'
+$fuenteVersion = Join-Path $obra 'RonaAutoextraible.Version.cs'
+$codigoVersion = @"
+[assembly: System.Reflection.AssemblyCompany("RoNa")]
+[assembly: System.Reflection.AssemblyVersion("$versionAssembly")]
+[assembly: System.Reflection.AssemblyFileVersion("$versionAssembly")]
+[assembly: System.Reflection.AssemblyInformationalVersion("$version")]
+namespace RonaAutoextraible { internal static class RonaGenerado { public const string Version = "$version"; } }
+"@
+[System.IO.File]::WriteAllText($fuenteVersion, $codigoVersion, (New-Object System.Text.UTF8Encoding($false)))
+
+$nombreExe = "rona-$version-winui-windows-x64-autoextraible.exe"
+$autoextraible = Join-Path $Salida $nombreExe
+if (Test-Path -LiteralPath $autoextraible) { Remove-Item -LiteralPath $autoextraible -Force }
+$argumentosCsc = @(
+    '/nologo', '/noconfig', '/target:winexe', '/platform:x64', '/optimize+',
+    "/win32icon:$icoFuente",
+    "/resource:$zip,RonaPayload.zip",
+    "/r:$(Join-Path $fw 'mscorlib.dll')",
+    "/r:$(Join-Path $fw 'System.dll')",
+    "/r:$(Join-Path $fw 'System.Core.dll')",
+    "/r:$(Join-Path $fw 'System.Drawing.dll')",
+    "/r:$(Join-Path $fw 'System.Windows.Forms.dll')",
+    "/r:$(Join-Path $fw 'System.IO.Compression.dll')",
+    "/out:$autoextraible",
+    $fuenteStub,
+    $fuenteVersion
+)
+& $csc @argumentosCsc
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $autoextraible)) {
+    throw "No se pudo generar el autoextraible ($LASTEXITCODE)."
+}
+$hashExe = Get-RonaSha256 -Ruta $autoextraible
+
+$lineas = @("$hash  $nombreZip", "$hashExe  $nombreExe") -join "`n"
+[System.IO.File]::WriteAllText((Join-Path $Salida 'SHA256SUMS-winui-windows.txt'), $lineas + "`n", (New-Object System.Text.UTF8Encoding($false)))
 
 $zipMb = (Get-Item -LiteralPath $zip).Length / 1MB
-Write-Host ("Listo: {0} ({1:N1} MB)" -f $zip, $zipMb)
-Write-Host "SHA-256: $hash"
+$exeMb = (Get-Item -LiteralPath $autoextraible).Length / 1MB
+Write-Host ("Listo ZIP: {0} ({1:N1} MB) SHA-256: {2}" -f $zip, $zipMb, $hash)
+Write-Host ("Listo autoextraible: {0} ({1:N1} MB) SHA-256: {2}" -f $autoextraible, $exeMb, $hashExe)
 Write-Host "Carpeta de trabajo: $appDir"

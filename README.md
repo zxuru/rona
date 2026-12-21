@@ -78,7 +78,7 @@ Requisitos: Windows 10 1809 o superior, SDK de .NET 10 y Bun. Desde la raíz:
 bun install
 bun run nativo-win:build   # compila en Debug (x64)
 bun run nativo-win         # compila y abre la ventana
-bun run nativo-win:empaquetar:windows   # portable ZIP autocontenido en dist/
+bun run nativo-win:empaquetar:windows   # portable ZIP + autoextraible .exe en dist/
 ```
 
 ### Windows (portable Qt)
@@ -110,7 +110,7 @@ bun run nativo          # compila nativo/ y abre la ventana
 | `bun run nativo:build` / `bun run nativo` | Compila y abre el cliente Qt en Linux. |
 | `bun run nativo:test` | Compila y ejecuta las pruebas nativas en Linux contra el servidor real. |
 | `bun run nativo-win:build` / `bun run nativo-win` | Compila y abre el cliente WinUI 3 en Debug. |
-| `bun run nativo-win:empaquetar:windows` | Genera `dist/rona-<versión>-winui-windows-x64.zip` (WinUI 3 autocontenido, servidor e icono dentro) y su SHA-256. |
+| `bun run nativo-win:empaquetar:windows` | Genera `dist/rona-<versión>-winui-windows-x64.zip` y `dist/rona-<versión>-winui-windows-x64-autoextraible.exe` (WinUI 3 autocontenido, servidor e icono dentro) con su SHA-256. El autoextraible se descomprime solo en `%LOCALAPPDATA%\Programs\RoNa\<versión>` y abre RoNa. |
 | `bun run nativo:build:windows` / `bun run nativo:windows` | Compila (MSVC) y abre el cliente Qt en Windows. |
 | `bun run nativo:test:windows` | Compila y ejecuta las pruebas nativas del cliente Qt en Windows. |
 | `bun run nativo:empaquetar:windows` | Genera `dist/rona-<versión>-windows-x64.zip` y su SHA-256. |
@@ -147,10 +147,11 @@ docs/              plan sin WebView, Docker, proveedores; historial/ archiva la 
   pruebas. Pendientes: actualizador nativo, instalador firmado y las funciones que por ahora sólo
   están en Windows (listas personalizadas, Historial y Perfil como pantallas propias).
 - **Windows (WinUI 3)**: es el cliente propio de Windows y cubre Inicio, Buscar, Ficha,
-  Reproductor, Historial, Descargas, Mis listas, Perfil y Ajustes. Pendientes: bandeja del sistema,
-  subtítulos externos, selector de servidor remoto, pruebas automáticas del cliente, empaquetado
-  autocontenido/MSIX, firma y publicación en `release.yml`. En equipos con Smart App Control, un
-  ejecutable recién compilado y sin firmar puede bloquearse; la firma es lo que lo evita.
+  Reproductor, Historial, Descargas, Mis listas, Perfil y Ajustes. Se publica en `release.yml` como
+  ZIP portable y como autoextraible `.exe` de un solo archivo. Pendientes: bandeja del sistema,
+  subtítulos externos, selector de servidor remoto, pruebas automáticas del cliente, MSIX/instalador
+  y firma. En equipos con Smart App Control, un ejecutable recién compilado y sin firmar puede
+  bloquearse; la firma es lo que lo evita.
 - **Windows (Qt portable)**: compila con MSVC, pasa sus pruebas y se empaqueta como ZIP sin
   WebView2. Pendientes: instalador MSI/NSIS, firma, registro de `rona://`, actualizador y prueba en
   una VM limpia.
