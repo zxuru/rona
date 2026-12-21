@@ -121,6 +121,11 @@ describe('flujos de GitHub', () => {
       pasosWinui.some((paso) => paso.run?.includes('packaging/windows/empaquetar-winui.ps1')),
     ).toBe(true)
     expect(pasosWinui.some((paso) => paso.uses?.startsWith('actions/upload-artifact@'))).toBe(true)
+    const subidaWinui = pasosWinui.find((paso) => paso.uses?.startsWith('actions/upload-artifact@'))
+    expect(String(subidaWinui?.with?.path ?? '')).toContain('autoextraible.exe')
+    expect(
+      pasosWinui.some((paso) => String(paso.run ?? '').includes('RONA_AUTOEXTRAIBLE_DESTINO')),
+    ).toBe(true)
 
     const publicar = release?.jobs.publicar
     expect(publicar?.needs).toEqual(
@@ -134,6 +139,9 @@ describe('flujos de GitHub', () => {
       publicar?.steps?.some((paso) =>
         paso.run?.includes('sha256sum -c SHA256SUMS-winui-windows.txt'),
       ),
+    ).toBe(true)
+    expect(
+      publicar?.steps?.some((paso) => paso.run?.includes('winui-windows-x64-autoextraible\\.exe$')),
     ).toBe(true)
 
     const rp = flujos.get('release-please.yml')

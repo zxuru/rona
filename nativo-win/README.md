@@ -75,9 +75,12 @@ visualización, las marcas, las listas y los ajustes son los mismos en ambos.
       rechazados se listan con su motivo y sin interruptor.
 - [ ] Bandeja del sistema, subtítulos externos y selector de servidor remoto (URL y token por
       HTTPS).
-- [x] Empaquetado autocontenido en ZIP (`packaging/windows/empaquetar-winui.ps1`, comando
-      `bun run nativo-win:empaquetar:windows`) y publicación en `release.yml` (trabajo
-      `winui-windows`, archivo `rona-<versión>-winui-windows-x64.zip`).
+- [x] Empaquetado autocontenido en ZIP y autoextraible `.exe`
+      (`packaging/windows/empaquetar-winui.ps1`, comando `bun run nativo-win:empaquetar:windows`) y
+      publicación en `release.yml` (trabajo `winui-windows`, archivos
+      `rona-<versión>-winui-windows-x64.zip` y `rona-<versión>-winui-windows-x64-autoextraible.exe`).
+      El autoextraible lleva el ZIP incrustado, se extrae en `%LOCALAPPDATA%\Programs\RoNa\<versión>`
+      y abre `Rona.exe`; en arranques posteriores reutiliza esa carpeta.
 - [ ] Pruebas automáticas del cliente, MSIX/instalador y firma.
 
 ## Por qué `?mf=1` en las playlists
