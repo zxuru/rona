@@ -7,6 +7,43 @@ está publicando —desde `## [X.Y.Z]` hasta el encabezado siguiente— y la peg
 se escriba aquí es lo que se lee en la página de descargas. La versión la sube `release-please` en los
 diez `package.json`; este archivo lo mantiene él cuando el PR de release se fusiona.
 
+## [0.19.0](https://github.com/zxuru/rona/compare/v0.18.0...v0.19.0) (2026-12-22)
+
+
+### Features
+
+* **windows:** actualizador de un solo boton desde GitHub en Ajustes ([30b1633](https://github.com/zxuru/rona/commit/30b1633b526155a58b820188e13959a6f84c565e))
+* **windows:** actualizador de un solo boton desde GitHub en Ajustes ([d993d29](https://github.com/zxuru/rona/commit/d993d294c6cccfbd49ec6a15ae2efa230a48b809))
+
+## [0.18.0](https://github.com/zxuru/rona/compare/v0.17.0...v0.18.0) (2026-12-21)
+
+
+### Features
+
+* **windows:** anadir autoextraible .exe a la release ([9ee1826](https://github.com/zxuru/rona/commit/9ee1826161159926cc2d5fd0eb96ba440da405db))
+* **windows:** anadir autoextraible .exe a la release ([0a36410](https://github.com/zxuru/rona/commit/0a36410357ef34944482a8646e6934e0040a7ff3))
+
+## [0.17.0](https://github.com/zxuru/rona/compare/v0.16.0...v0.17.0) (2026-12-21)
+
+
+### Features
+
+* **windows:** publicar el cliente WinUI 3 portable en la release ([865e561](https://github.com/zxuru/rona/commit/865e5611081f0ef3a0a13a18a4e53f9ca2c29f88))
+* **windows:** publicar el cliente WinUI 3 portable en la release ([9e3fa8c](https://github.com/zxuru/rona/commit/9e3fa8c77bd8435e7b59507c665b7d2cb42d22e0))
+
+## [0.16.0](https://github.com/zxuru/rona/compare/v0.15.3...v0.16.0) (2026-12-21)
+
+
+### Features
+
+* **nativo-win,servidor:** Inicio con listas y AniList, Historial, Descargas WinUI y proxy endurecido ([7232148](https://github.com/zxuru/rona/commit/7232148382ef03b2a3b8b2330be11f070b76fdd0))
+* **nativo-win:** cliente WinUI 3 para Windows con proxy mf=1 y arranque tolerante ([c8a5b81](https://github.com/zxuru/rona/commit/c8a5b812413e53a884d97eca814a9cbf2d3da01d))
+
+
+### Bug Fixes
+
+* **windows:** calcular el SHA-256 del portable con .NET en vez de Get-FileHash ([9936586](https://github.com/zxuru/rona/commit/99365863336f4ad5aeb953d434f8ec2004f5a5e3))
+
 ## [0.15.3](https://github.com/zxuru/rona/compare/v0.15.2...v0.15.3) (2026-12-19)
 
 

@@ -75,8 +75,24 @@ visualización, las marcas, las listas y los ajustes son los mismos en ambos.
       rechazados se listan con su motivo y sin interruptor.
 - [ ] Bandeja del sistema, subtítulos externos y selector de servidor remoto (URL y token por
       HTTPS).
-- [ ] Pruebas automáticas del cliente, empaquetado autocontenido, MSIX/instalador, firma y
-      publicación en `release.yml`.
+- [x] Empaquetado autocontenido en ZIP y autoextraible `.exe`
+      (`packaging/windows/empaquetar-winui.ps1`, comando `bun run nativo-win:empaquetar:windows`) y
+      publicación en `release.yml` (trabajo `winui-windows`, archivos
+      `rona-<versión>-winui-windows-x64.zip` y `rona-<versión>-winui-windows-x64-autoextraible.exe`).
+      El autoextraible lleva el ZIP incrustado, se extrae en `%LOCALAPPDATA%\Programs\RoNa\<versión>`
+      y abre `Rona.exe`; en arranques posteriores reutiliza esa carpeta. El empaquetador fija la
+      versión publicada en `Rona.exe` (`-p:Version` / `-p:InformationalVersion`), que es la que se
+      compara al buscar actualizaciones.
+- [x] **Actualizaciones desde GitHub** (`Services/Actualizaciones.cs` y la tarjeta
+      «Actualizaciones» de Ajustes): consulta `releases/latest` de `zxuru/rona` (como mucho una vez
+      cada 10 minutos; el resultado se guarda en memoria), avisa con un punto en Ajustes si hay una
+      versión nueva, descarga `rona-<versión>-winui-windows-x64-autoextraible.exe` en
+      `%LOCALAPPDATA%\Programs\RoNa\Updates` y solo lo instala si el SHA-256 coincide con
+      `SHA256SUMS-winui-windows.txt`. Un lanzador oculto espera a que RoNa se cierre y abre el
+      autoextraible; los datos, listas y descargas del usuario no se tocan. La variable
+      `RONA_ACTUALIZACIONES_DIR` solo existe para pruebas. Si Windows bloquea el ejecutable sin firma
+      (Smart App Control), el aviso queda en la tarjeta y hay que bajar la release a mano.
+- [ ] Pruebas automáticas del cliente, MSIX/instalador y firma.
 
 ## Por qué `?mf=1` en las playlists
 

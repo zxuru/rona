@@ -10,7 +10,7 @@
             <StackPanel Spacing="8">
                 <TextBlock Text="Ajustes" Style="{StaticResource RonaTituloPagina}" />
                 <TextBlock
-                    Text="Se guardan en el servidor de RoNa y valen para todos tus clientes: el de Windows, el de Linux y la interfaz web."
+                    Text="Se guardan en el servidor de RoNa y valen para todos tus clientes: el de Windows y el de Linux."
                     Style="{StaticResource RonaSubtitulo}" />
             </StackPanel>
 
@@ -221,6 +221,94 @@
                 </Grid>
             </StackPanel>
 
+            <!-- Actualizaciones -->
+            <Border
+                x:Name="TarjetaActualizaciones"
+                Background="{StaticResource RonaSuperficieBrush}"
+                BorderBrush="{StaticResource RonaBordeBrush}"
+                BorderThickness="1"
+                CornerRadius="18"
+                Padding="24,22,24,22">
+                <StackPanel Spacing="14">
+                    <StackPanel Spacing="4">
+                        <TextBlock
+                            Text="Actualizaciones"
+                            FontFamily="Segoe UI Variable Display, Segoe UI"
+                            FontSize="18"
+                            FontWeight="SemiBold"
+                            Foreground="{StaticResource RonaTextoBrush}" />
+                        <TextBlock
+                            Text="RoNa mira en GitHub si hay una versión nueva, descarga el autoextraible oficial, comprueba su SHA-256 y se reinicia para instalarla. Tus datos, listas y descargas no se tocan."
+                            FontSize="13"
+                            Foreground="{StaticResource RonaTextoMutedBrush}"
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <Grid ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Border
+                            Width="42"
+                            Height="42"
+                            CornerRadius="12"
+                            Background="{StaticResource RonaAcentoSuaveBrush}"
+                            VerticalAlignment="Center">
+                            <FontIcon
+                                Glyph="&#xE895;"
+                                FontSize="18"
+                                Foreground="{StaticResource RonaAcentoClaroBrush}"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                            <TextBlock
+                                x:Name="VersionActualTexto"
+                                Text="RoNa para Windows"
+                                FontSize="14"
+                                FontWeight="SemiBold"
+                                Foreground="{StaticResource RonaTextoBrush}" />
+                            <TextBlock
+                                x:Name="EstadoActualizacion"
+                                Text="Comprobando si hay actualizaciones…"
+                                FontSize="12"
+                                Foreground="{StaticResource RonaTextoMutedBrush}"
+                                TextWrapping="Wrap" />
+                        </StackPanel>
+                        <Button
+                            x:Name="BotonActualizar"
+                            Grid.Column="2"
+                            Content="Buscar actualización"
+                            Style="{StaticResource RonaBotonPrimario}"
+                            Click="BotonActualizar_Click"
+                            VerticalAlignment="Center"
+                            IsEnabled="False" />
+                    </Grid>
+
+                    <ProgressBar
+                        x:Name="ProgresoActualizacion"
+                        Minimum="0"
+                        Maximum="1"
+                        Height="4"
+                        Foreground="{StaticResource RonaAcentoBrush}"
+                        Visibility="Collapsed" />
+                    <TextBlock
+                        x:Name="DetalleActualizacion"
+                        FontSize="12"
+                        Foreground="{StaticResource RonaTextoMutedBrush}"
+                        TextWrapping="Wrap"
+                        Visibility="Collapsed" />
+                    <TextBlock
+                        x:Name="AvisoFirma"
+                        Text="Las versiones se publican sin firma de código: si Windows bloquea el autoextraible (Smart App Control o SmartScreen), descarga la versión nueva desde la página de releases de GitHub."
+                        FontSize="11"
+                        Foreground="{StaticResource RonaTextoMutedBrush}"
+                        TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+
             <!-- Acerca de -->
             <Border
                 Background="#13101A"
@@ -237,7 +325,8 @@
                     <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
                         <TextBlock Text="RoNa para Windows" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource RonaTextoBrush}" />
                         <TextBlock
-                            Text="Cliente nativo WinUI 3 · versión 0.15.2 · mismo servidor y mismo progreso que el cliente de Linux."
+                            x:Name="AcercaDeTexto"
+                            Text="Cliente nativo WinUI 3 · mismo servidor y mismo progreso que el cliente de Linux."
                             FontSize="12"
                             Foreground="{StaticResource RonaTextoMutedBrush}"
                             TextWrapping="Wrap" />

@@ -149,6 +149,15 @@
                             <StackPanel Orientation="Horizontal" Spacing="12">
                                 <FontIcon Glyph="&#xE713;" FontSize="16" />
                                 <TextBlock x:Name="NavAjustesTexto" Text="Ajustes" />
+                                <Border
+                                    x:Name="PuntoActualizacion"
+                                    Width="8"
+                                    Height="8"
+                                    CornerRadius="4"
+                                    Background="{StaticResource RonaAcentoClaroBrush}"
+                                    VerticalAlignment="Center"
+                                    Visibility="Collapsed"
+                                    AutomationProperties.Name="Hay una actualización disponible" />
                             </StackPanel>
                         </ToggleButton>
                     </StackPanel>
