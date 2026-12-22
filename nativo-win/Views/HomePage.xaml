@@ -9,7 +9,7 @@
         <!-- Tarjeta de obra con portada de proveedor: Quiero ver, Novedades y Mis listas. -->
         <DataTemplate x:Key="PlantillaAnime">
             <StackPanel Width="170" Spacing="8" Margin="6,2,12,8" VerticalAlignment="Top">
-                <Border
+                <controls:TarjetaRona
                     Width="170"
                     Height="244"
                     CornerRadius="14"
@@ -18,7 +18,7 @@
                         ProviderId="{Binding Ref.ProviderId}"
                         Referencia="{Binding Ref.Value}"
                         Titulo="{Binding Title}" />
-                </Border>
+                </controls:TarjetaRona>
                 <StackPanel Spacing="2">
                     <!-- Todas las tarjetas miden lo mismo: el título ocupa siempre cuatro líneas
                          (las que no se usan quedan en blanco) y el pie queda alineado abajo.
@@ -47,7 +47,7 @@
         <DataTemplate x:Key="PlantillaDescubrir">
             <StackPanel Width="170" Spacing="8" Margin="6,2,12,8" VerticalAlignment="Top">
                 <Grid Width="170" Height="244">
-                    <Border CornerRadius="14" Background="{StaticResource RonaSuperficieBrush}">
+                    <controls:TarjetaRona CornerRadius="14" Background="{StaticResource RonaSuperficieBrush}">
                         <Grid>
                             <TextBlock
                                 Text="{Binding Iniciales}"
@@ -59,7 +59,7 @@
                                 VerticalAlignment="Center" />
                             <Image Source="{Binding Portada}" Stretch="UniformToFill" />
                         </Grid>
-                    </Border>
+                    </controls:TarjetaRona>
                     <!-- Puesto en el Top 100 -->
                     <Border
                         HorizontalAlignment="Left"
@@ -156,6 +156,8 @@
                 </Grid>
                 <GridView
                     x:Name="ContinuarGrid"
+                    ItemContainerStyle="{StaticResource RonaTarjetaItem}"
+                    controls:TarjetaRona.Vigilar="True"
                     IsItemClickEnabled="True"
                     SelectionMode="None"
                     ItemClick="Continuar_ItemClick"
@@ -172,25 +174,26 @@
                     </GridView.ItemsPanel>
                     <GridView.ItemTemplate>
                         <DataTemplate>
-                            <Border
+                            <controls:TarjetaRona
                                 Width="356"
                                 Height="140"
                                 Margin="6,2,10,8"
                                 CornerRadius="16"
                                 Background="{StaticResource RonaSuperficieBrush}"
                                 BorderBrush="{StaticResource RonaBordeBrush}"
-                                BorderThickness="1">
+                                BorderThickness="1"
+                                MostrarPlay="True"
+                                MargenPlay="0,0,14,0">
                                 <Grid ColumnSpacing="0">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="96" />
                                         <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <controls:CoverImage
                                         ProviderId="{Binding Ref.ProviderId}"
                                         Referencia="{Binding Ref.Value}"
                                         Titulo="{Binding Title}" />
-                                    <StackPanel Grid.Column="1" Margin="14,12,6,12" VerticalAlignment="Center" Spacing="6">
+                                    <StackPanel Grid.Column="1" Margin="14,12,56,12" VerticalAlignment="Center" Spacing="6">
                                         <TextBlock
                                             Text="{Binding Title}"
                                             FontSize="15"
@@ -215,20 +218,10 @@
                                         <TextBlock
                                             Text="{Binding RestanteTexto}"
                                             FontSize="11"
-                                            Foreground="{StaticResource RonaTextoMutedBrush}" />
+                                            Foreground="{StaticResource RonaTextoDimBrush}" />
                                     </StackPanel>
-                                    <Border
-                                        Grid.Column="2"
-                                        Width="36"
-                                        Height="36"
-                                        CornerRadius="18"
-                                        Background="{StaticResource RonaAcentoGradient}"
-                                        VerticalAlignment="Center"
-                                        Margin="0,0,14,0">
-                                        <FontIcon Glyph="&#xE768;" FontSize="13" Foreground="#200E07" />
-                                    </Border>
                                 </Grid>
-                            </Border>
+                            </controls:TarjetaRona>
                         </DataTemplate>
                     </GridView.ItemTemplate>
                 </GridView>
@@ -257,6 +250,8 @@
                 <GridView
                     x:Name="QuieroVerGrid"
                     ItemTemplate="{StaticResource PlantillaAnime}"
+                    ItemContainerStyle="{StaticResource RonaTarjetaItem}"
+                    controls:TarjetaRona.Vigilar="True"
                     IsItemClickEnabled="True"
                     SelectionMode="None"
                     ItemClick="Anime_ItemClick"
@@ -362,6 +357,8 @@
                                 <GridView
                                     ItemsSource="{Binding Items}"
                                     ItemTemplate="{StaticResource PlantillaAnime}"
+                                    ItemContainerStyle="{StaticResource RonaTarjetaItem}"
+                                    controls:TarjetaRona.Vigilar="True"
                                     IsItemClickEnabled="True"
                                     SelectionMode="None"
                                     ItemClick="Anime_ItemClick"
@@ -443,6 +440,8 @@
                 <GridView
                     x:Name="NovedadesGrid"
                     ItemTemplate="{StaticResource PlantillaAnime}"
+                    ItemContainerStyle="{StaticResource RonaTarjetaItem}"
+                    controls:TarjetaRona.Vigilar="True"
                     IsItemClickEnabled="True"
                     SelectionMode="None"
                     ItemClick="Anime_ItemClick"
@@ -482,6 +481,8 @@
                 <GridView
                     x:Name="TopGrid"
                     ItemTemplate="{StaticResource PlantillaDescubrir}"
+                    ItemContainerStyle="{StaticResource RonaTarjetaItem}"
+                    controls:TarjetaRona.Vigilar="True"
                     IsItemClickEnabled="True"
                     SelectionMode="None"
                     ItemClick="Descubrir_ItemClick"
@@ -521,6 +522,8 @@
                 <GridView
                     x:Name="PopularGrid"
                     ItemTemplate="{StaticResource PlantillaDescubrir}"
+                    ItemContainerStyle="{StaticResource RonaTarjetaItem}"
+                    controls:TarjetaRona.Vigilar="True"
                     IsItemClickEnabled="True"
                     SelectionMode="None"
                     ItemClick="Descubrir_ItemClick"
@@ -560,6 +563,8 @@
                 <GridView
                     x:Name="PeliculasGrid"
                     ItemTemplate="{StaticResource PlantillaDescubrir}"
+                    ItemContainerStyle="{StaticResource RonaTarjetaItem}"
+                    controls:TarjetaRona.Vigilar="True"
                     IsItemClickEnabled="True"
                     SelectionMode="None"
                     ItemClick="Descubrir_ItemClick"

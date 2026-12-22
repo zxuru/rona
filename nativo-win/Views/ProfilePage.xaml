@@ -9,7 +9,7 @@
         <!-- Tarjeta de obra (favoritos, quiero ver y vistos). -->
         <DataTemplate x:Key="PlantillaAnime">
             <StackPanel Width="170" Spacing="8" Margin="6,2,12,8">
-                <Border
+                <controls:TarjetaRona
                     Width="170"
                     Height="244"
                     CornerRadius="14"
@@ -18,7 +18,7 @@
                         ProviderId="{Binding Ref.ProviderId}"
                         Referencia="{Binding Ref.Value}"
                         Titulo="{Binding Title}" />
-                </Border>
+                </controls:TarjetaRona>
                 <StackPanel Spacing="2">
                     <TextBlock
                         Text="{Binding Title}"
@@ -41,25 +41,26 @@
 
         <!-- Tarjeta de una reproducción reciente. -->
         <DataTemplate x:Key="PlantillaHistorial">
-            <Border
+            <controls:TarjetaRona
                 Width="356"
                 Height="140"
                 Margin="6,2,10,8"
                 CornerRadius="16"
                 Background="{StaticResource RonaSuperficieBrush}"
                 BorderBrush="{StaticResource RonaBordeBrush}"
-                BorderThickness="1">
+                BorderThickness="1"
+                MostrarPlay="True"
+                MargenPlay="0,0,14,0">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="96" />
                         <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <controls:CoverImage
                         ProviderId="{Binding Ref.ProviderId}"
                         Referencia="{Binding Ref.Value}"
                         Titulo="{Binding Title}" />
-                    <StackPanel Grid.Column="1" Margin="14,12,6,12" VerticalAlignment="Center" Spacing="5">
+                    <StackPanel Grid.Column="1" Margin="14,12,56,12" VerticalAlignment="Center" Spacing="5">
                         <TextBlock
                             Text="{Binding Title}"
                             FontSize="15"
@@ -86,22 +87,12 @@
                         <TextBlock
                             Text="{Binding EstadoYFechaTexto}"
                             FontSize="11"
-                            Foreground="{StaticResource RonaTextoMutedBrush}"
+                            Foreground="{StaticResource RonaTextoDimBrush}"
                             TextTrimming="CharacterEllipsis"
                             MaxLines="1" />
                     </StackPanel>
-                    <Border
-                        Grid.Column="2"
-                        Width="36"
-                        Height="36"
-                        CornerRadius="18"
-                        Background="{StaticResource RonaAcentoGradient}"
-                        VerticalAlignment="Center"
-                        Margin="0,0,14,0">
-                        <FontIcon Glyph="&#xE768;" FontSize="13" Foreground="#200E07" />
-                    </Border>
                 </Grid>
-            </Border>
+            </controls:TarjetaRona>
         </DataTemplate>
     </Page.Resources>
 
@@ -206,6 +197,8 @@
                         <GridView
                             x:Name="FavoritosGrid"
                             ItemTemplate="{StaticResource PlantillaAnime}"
+                            ItemContainerStyle="{StaticResource RonaTarjetaItem}"
+                            controls:TarjetaRona.Vigilar="True"
                             IsItemClickEnabled="True"
                             SelectionMode="None"
                             ItemClick="Anime_ItemClick"
@@ -234,6 +227,8 @@
                         <GridView
                             x:Name="QuieroGrid"
                             ItemTemplate="{StaticResource PlantillaAnime}"
+                            ItemContainerStyle="{StaticResource RonaTarjetaItem}"
+                            controls:TarjetaRona.Vigilar="True"
                             IsItemClickEnabled="True"
                             SelectionMode="None"
                             ItemClick="Anime_ItemClick"
@@ -262,6 +257,8 @@
                         <GridView
                             x:Name="VistosGrid"
                             ItemTemplate="{StaticResource PlantillaAnime}"
+                            ItemContainerStyle="{StaticResource RonaTarjetaItem}"
+                            controls:TarjetaRona.Vigilar="True"
                             IsItemClickEnabled="True"
                             SelectionMode="None"
                             ItemClick="Anime_ItemClick"
@@ -304,6 +301,8 @@
                         <GridView
                             x:Name="HistorialGrid"
                             ItemTemplate="{StaticResource PlantillaHistorial}"
+                            ItemContainerStyle="{StaticResource RonaTarjetaItem}"
+                            controls:TarjetaRona.Vigilar="True"
                             IsItemClickEnabled="True"
                             SelectionMode="None"
                             ItemClick="Historial_ItemClick"

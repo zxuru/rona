@@ -30,6 +30,8 @@
             <SolidColorBrush x:Key="RonaElevadaBrush" Color="#201827" />
             <SolidColorBrush x:Key="RonaHoverBrush" Color="#261C31" />
             <SolidColorBrush x:Key="RonaBordeBrush" Color="#2C2236" />
+            <SolidColorBrush x:Key="RonaBordeHoverBrush" Color="#5A4468" />
+            <SolidColorBrush x:Key="RonaSuperficiePulsadaBrush" Color="#2E223B" />
             <SolidColorBrush x:Key="RonaBordeSuaveBrush" Color="#1E1628" />
             <SolidColorBrush x:Key="RonaTextoBrush" Color="#FDF3E7" />
             <SolidColorBrush x:Key="RonaTextoDimBrush" Color="#B5A7BD" />
@@ -95,6 +97,241 @@
                 <Setter Property="BorderThickness" Value="1" />
                 <Setter Property="CornerRadius" Value="14" />
                 <Setter Property="Padding" Value="10,5,10,5" />
+            </Style>
+
+            <!-- Tarjeta interactiva (Continuar viendo, portadas, episodios...).
+                 El fondo y el borde cambian en hover y al pulsar; el botón de play
+                 crece con un halo naranja. El estado lo decide Controls/TarjetaRona.cs. -->
+            <Style TargetType="controls:TarjetaRona">
+                <Setter Property="Background" Value="{StaticResource RonaSuperficieBrush}" />
+                <Setter Property="BorderBrush" Value="{StaticResource RonaBordeBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="14" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="IsTabStop" Value="False" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="VerticalContentAlignment" Value="Stretch" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="controls:TarjetaRona">
+                            <Grid x:Name="Raiz" Background="Transparent">
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="EstadosTarjeta">
+                                        <VisualState x:Name="Normal" />
+                                        <VisualState x:Name="Hover">
+                                            <VisualState.Setters>
+                                                <Setter Target="Fondo.Background" Value="{StaticResource RonaElevadaBrush}" />
+                                                <Setter Target="Borde.BorderBrush" Value="{StaticResource RonaBordeHoverBrush}" />
+                                            </VisualState.Setters>
+                                            <VisualState.Storyboard>
+                                                <Storyboard>
+                                                    <DoubleAnimation
+                                                        Storyboard.TargetName="CirculoPlay"
+                                                        Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)"
+                                                        To="1.111"
+                                                        Duration="0:0:0.15" />
+                                                    <DoubleAnimation
+                                                        Storyboard.TargetName="CirculoPlay"
+                                                        Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)"
+                                                        To="1.111"
+                                                        Duration="0:0:0.15" />
+                                                    <DoubleAnimation
+                                                        Storyboard.TargetName="IconoPlay"
+                                                        Storyboard.TargetProperty="FontSize"
+                                                        To="14"
+                                                        Duration="0:0:0.15" />
+                                                    <DoubleAnimation
+                                                        Storyboard.TargetName="HaloPlay"
+                                                        Storyboard.TargetProperty="Opacity"
+                                                        To="1"
+                                                        Duration="0:0:0.15" />
+                                                    <DoubleAnimation
+                                                        Storyboard.TargetName="HaloPlay"
+                                                        Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)"
+                                                        From="0.8"
+                                                        To="1"
+                                                        Duration="0:0:0.18" />
+                                                    <DoubleAnimation
+                                                        Storyboard.TargetName="HaloPlay"
+                                                        Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)"
+                                                        From="0.8"
+                                                        To="1"
+                                                        Duration="0:0:0.18" />
+                                                </Storyboard>
+                                            </VisualState.Storyboard>
+                                        </VisualState>
+                                        <VisualState x:Name="Pulsado">
+                                            <VisualState.Setters>
+                                                <Setter Target="Fondo.Background" Value="{StaticResource RonaSuperficiePulsadaBrush}" />
+                                                <Setter Target="Borde.BorderBrush" Value="{StaticResource RonaBordeHoverBrush}" />
+                                            </VisualState.Setters>
+                                            <VisualState.Storyboard>
+                                                <Storyboard>
+                                                    <DoubleAnimation
+                                                        Storyboard.TargetName="CirculoPlay"
+                                                        Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)"
+                                                        To="0.96"
+                                                        Duration="0:0:0.08" />
+                                                    <DoubleAnimation
+                                                        Storyboard.TargetName="CirculoPlay"
+                                                        Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)"
+                                                        To="0.96"
+                                                        Duration="0:0:0.08" />
+                                                    <DoubleAnimation
+                                                        Storyboard.TargetName="HaloPlay"
+                                                        Storyboard.TargetProperty="Opacity"
+                                                        To="1"
+                                                        Duration="0:0:0.08" />
+                                                </Storyboard>
+                                            </VisualState.Storyboard>
+                                        </VisualState>
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                                <Border
+                                    x:Name="Fondo"
+                                    Background="{TemplateBinding Background}"
+                                    CornerRadius="{TemplateBinding CornerRadius}"
+                                    Padding="{TemplateBinding Padding}">
+                                    <Grid>
+                                        <ContentPresenter
+                                            Content="{TemplateBinding Content}"
+                                            ContentTemplate="{TemplateBinding ContentTemplate}"
+                                            ContentTransitions="{TemplateBinding ContentTransitions}"
+                                            HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                            VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                                        <!-- El borde va encima del contenido para que la portada mida
+                                             exactamente lo mismo que antes y no se encoja 1 px por lado. -->
+                                        <Border
+                                            x:Name="Borde"
+                                            BorderBrush="{TemplateBinding BorderBrush}"
+                                            BorderThickness="{TemplateBinding BorderThickness}"
+                                            CornerRadius="{TemplateBinding CornerRadius}"
+                                            IsHitTestVisible="False" />
+                                        <!-- Botón de play dibujado por la tarjeta (solo si MostrarPlay). -->
+                                        <Grid
+                                            x:Name="PlayHost"
+                                            Width="48"
+                                            Height="48"
+                                            HorizontalAlignment="Right"
+                                            VerticalAlignment="Center"
+                                            Margin="{TemplateBinding MargenPlay}"
+                                            Visibility="Collapsed"
+                                            IsHitTestVisible="False">
+                                            <Border
+                                                x:Name="HaloPlay"
+                                                Width="48"
+                                                Height="48"
+                                                CornerRadius="24"
+                                                Background="#59FF6A3D"
+                                                Opacity="0"
+                                                RenderTransformOrigin="0.5,0.5">
+                                                <Border.RenderTransform>
+                                                    <ScaleTransform ScaleX="0.8" ScaleY="0.8" />
+                                                </Border.RenderTransform>
+                                            </Border>
+                                            <Border
+                                                x:Name="CirculoPlay"
+                                                Width="36"
+                                                Height="36"
+                                                CornerRadius="18"
+                                                Background="{StaticResource RonaAcentoGradient}"
+                                                HorizontalAlignment="Center"
+                                                VerticalAlignment="Center"
+                                                RenderTransformOrigin="0.5,0.5">
+                                                <Border.RenderTransform>
+                                                    <ScaleTransform ScaleX="1" ScaleY="1" />
+                                                </Border.RenderTransform>
+                                                <FontIcon x:Name="IconoPlay" Glyph="&#xE768;" FontSize="13" Foreground="#200E07" />
+                                            </Border>
+                                        </Grid>
+                                    </Grid>
+                                </Border>
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- Contenedor de las tarjetas: igual que el GridViewItem de WinUI, pero sin
+                 la placa gris que se pintaba detrás al pasar el ratón. Conserva el
+                 recuadro de foco del sistema; el aspecto del hover lo pone TarjetaRona. -->
+            <Style x:Key="RonaTarjetaItem" TargetType="GridViewItem">
+                <Setter Property="FontFamily" Value="{ThemeResource ContentControlThemeFontFamily}" />
+                <Setter Property="FontSize" Value="{ThemeResource ControlContentThemeFontSize}" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="TabNavigation" Value="Local" />
+                <Setter Property="IsHoldingEnabled" Value="True" />
+                <Setter Property="HorizontalContentAlignment" Value="Center" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+                <Setter Property="Margin" Value="0,0,4,4" />
+                <Setter Property="MinWidth" Value="{ThemeResource GridViewItemMinWidth}" />
+                <Setter Property="MinHeight" Value="{ThemeResource GridViewItemMinHeight}" />
+                <Setter Property="AllowDrop" Value="True" />
+                <Setter Property="UseSystemFocusVisuals" Value="True" />
+                <Setter Property="FocusVisualMargin" Value="-3" />
+                <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource GridViewItemFocusVisualPrimaryBrush}" />
+                <Setter Property="FocusVisualPrimaryThickness" Value="2" />
+                <Setter Property="FocusVisualSecondaryBrush" Value="{ThemeResource GridViewItemFocusVisualSecondaryBrush}" />
+                <Setter Property="FocusVisualSecondaryThickness" Value="1" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="GridViewItem">
+                            <ListViewItemPresenter
+                                x:Name="Root"
+                                ContentTransitions="{TemplateBinding ContentTransitions}"
+                                Control.IsTemplateFocusTarget="True"
+                                FocusVisualMargin="{TemplateBinding FocusVisualMargin}"
+                                FocusVisualPrimaryBrush="{TemplateBinding FocusVisualPrimaryBrush}"
+                                FocusVisualPrimaryThickness="{TemplateBinding FocusVisualPrimaryThickness}"
+                                FocusVisualSecondaryBrush="{TemplateBinding FocusVisualSecondaryBrush}"
+                                FocusVisualSecondaryThickness="{TemplateBinding FocusVisualSecondaryThickness}"
+                                SelectionCheckMarkVisualEnabled="False"
+                                CheckBrush="{ThemeResource GridViewItemCheckBrush}"
+                                CheckBoxBrush="{ThemeResource GridViewItemCheckBoxBrush}"
+                                DragBackground="{ThemeResource GridViewItemDragBackground}"
+                                DragForeground="{ThemeResource GridViewItemDragForeground}"
+                                FocusBorderBrush="{ThemeResource GridViewItemFocusBorderBrush}"
+                                PlaceholderBackground="{ThemeResource GridViewItemPlaceholderBackground}"
+                                PointerOverBackground="Transparent"
+                                PointerOverForeground="{ThemeResource GridViewItemForegroundPointerOver}"
+                                SelectedBackground="Transparent"
+                                SelectedForeground="{ThemeResource GridViewItemForegroundSelected}"
+                                SelectedPointerOverBackground="Transparent"
+                                PressedBackground="Transparent"
+                                SelectedPressedBackground="Transparent"
+                                SelectedDisabledBackground="Transparent"
+                                DisabledOpacity="{ThemeResource ListViewItemDisabledThemeOpacity}"
+                                DragOpacity="{ThemeResource ListViewItemDragThemeOpacity}"
+                                ReorderHintOffset="{ThemeResource GridViewItemReorderHintThemeOffset}"
+                                HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                                ContentMargin="{TemplateBinding Padding}"
+                                CheckMode="{ThemeResource GridViewItemCheckMode}"
+                                SelectedBorderThickness="{ThemeResource GridViewItemSelectedBorderThickness}"
+                                SelectedPointerOverBorderBrush="Transparent"
+                                CornerRadius="{ThemeResource GridViewItemCornerRadius}"
+                                CheckBoxCornerRadius="{ThemeResource GridViewItemCheckBoxCornerRadius}"
+                                CheckPressedBrush="{ThemeResource GridViewItemCheckPressedBrush}"
+                                CheckDisabledBrush="{ThemeResource GridViewItemCheckDisabledBrush}"
+                                CheckBoxPointerOverBrush="{ThemeResource GridViewItemCheckBoxPointerOverBrush}"
+                                CheckBoxPressedBrush="{ThemeResource GridViewItemCheckBoxPressedBrush}"
+                                CheckBoxDisabledBrush="{ThemeResource GridViewItemCheckBoxDisabledBrush}"
+                                CheckBoxSelectedBrush="{ThemeResource GridViewItemCheckBoxSelectedBrush}"
+                                CheckBoxSelectedPointerOverBrush="{ThemeResource GridViewItemCheckBoxSelectedPointerOverBrush}"
+                                CheckBoxSelectedPressedBrush="{ThemeResource GridViewItemCheckBoxSelectedPressedBrush}"
+                                CheckBoxSelectedDisabledBrush="{ThemeResource GridViewItemCheckBoxSelectedDisabledBrush}"
+                                CheckBoxBorderBrush="{ThemeResource GridViewItemCheckBoxBorderBrush}"
+                                CheckBoxPointerOverBorderBrush="{ThemeResource GridViewItemCheckBoxPointerOverBorderBrush}"
+                                CheckBoxPressedBorderBrush="{ThemeResource GridViewItemCheckBoxPressedBorderBrush}"
+                                CheckBoxDisabledBorderBrush="{ThemeResource GridViewItemCheckBoxDisabledBorderBrush}"
+                                PointerOverBorderBrush="Transparent"
+                                SelectedBorderBrush="Transparent"
+                                SelectedPressedBorderBrush="Transparent"
+                                SelectedDisabledBorderBrush="Transparent"
+                                SelectedInnerBorderBrush="Transparent" />
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
             </Style>
 
             <!-- Botón principal: naranja del anillo, texto tinta. -->
