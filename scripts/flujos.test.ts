@@ -216,3 +216,60 @@ describe('flujos de GitHub', () => {
     expect(release).toContain('Iniciar RoNa.exe')
   })
 })
+
+describe('tarjetas de RoNa', () => {
+  test('todas las parrillas usan el contenedor sin placa y la tarjeta con hover propio', async () => {
+    const vistas = (await readdir(join(ROOT, 'nativo-win/Views'))).filter((nombre) =>
+      nombre.endsWith('.xaml'),
+    )
+    let total = 0
+    for (const archivo of vistas) {
+      const xaml = await readFile(join(ROOT, 'nativo-win/Views', archivo), 'utf8')
+      const parrillas = xaml.match(/<GridView\s/g)?.length ?? 0
+      if (parrillas === 0) continue
+      total += parrillas
+      expect(
+        xaml.match(/ItemContainerStyle="\{StaticResource RonaTarjetaItem\}"/g)?.length ?? 0,
+        archivo,
+      ).toBe(parrillas)
+      expect(xaml.match(/controls:TarjetaRona\.Vigilar="True"/g)?.length ?? 0, archivo).toBe(
+        parrillas,
+      )
+    }
+    expect(total).toBeGreaterThanOrEqual(15)
+
+    const app = await readFile(join(ROOT, 'nativo-win/App.xaml'), 'utf8')
+    expect(app).toContain('TargetType="controls:TarjetaRona"')
+    expect(app).toContain('x:Key="RonaTarjetaItem"')
+    expect(app).toContain('RonaBordeHoverBrush')
+    expect(app).toContain(
+      '<Setter Target="Fondo.Background" Value="{StaticResource RonaElevadaBrush}" />',
+    )
+    expect(app).toContain(
+      '<Setter Target="Fondo.Background" Value="{StaticResource RonaSuperficiePulsadaBrush}" />',
+    )
+    expect(app).toContain('PointerOverBackground="Transparent"')
+    expect(app).toContain('PressedBackground="Transparent"')
+    expect(app).toContain('x:Name="HaloPlay"')
+
+    const control = await readFile(join(ROOT, 'nativo-win/Controls/TarjetaRona.cs'), 'utf8')
+    expect(control).toContain('VisualStateManager.GoToState(this, estado, usarTransicion)')
+    expect(control).toContain('"Pulsado"')
+    expect(control).toContain('MostrarPlay')
+    expect(control).toContain('Grid_GotFocus')
+  })
+
+  test('«Continuar viendo» dibuja el play de la tarjeta y su tiempo restante tiene contraste suficiente', async () => {
+    const inicio = await readFile(join(ROOT, 'nativo-win/Views/HomePage.xaml'), 'utf8')
+    const continuar = inicio.slice(
+      inicio.indexOf('x:Name="ContinuarGrid"'),
+      inicio.indexOf('<!-- Quiero ver -->'),
+    )
+    expect(continuar).toContain('controls:TarjetaRona')
+    expect(continuar).toContain('MostrarPlay="True"')
+    expect(continuar).not.toContain('RonaTextoMutedBrush')
+    expect(continuar).toMatch(
+      /Text="\{Binding RestanteTexto\}"[\s\S]*?Foreground="\{StaticResource RonaTextoDimBrush\}"/,
+    )
+  })
+})

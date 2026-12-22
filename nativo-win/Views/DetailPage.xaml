@@ -293,6 +293,8 @@
 
                     <GridView
                         x:Name="EpisodiosGrid"
+                        ItemContainerStyle="{StaticResource RonaTarjetaItem}"
+                        controls:TarjetaRona.Vigilar="True"
                         IsItemClickEnabled="True"
                         SelectionMode="None"
                         ItemClick="Episodios_ItemClick"
@@ -304,7 +306,7 @@
                         </GridView.ItemsPanel>
                         <GridView.ItemTemplate>
                             <DataTemplate>
-                                <Border
+                                <controls:TarjetaRona
                                     Width="316"
                                     Height="92"
                                     CornerRadius="12"
@@ -392,7 +394,7 @@
                                                 Visibility="{Binding Descargada, Converter={StaticResource BoolAVisibilidad}}" />
                                         </Grid>
                                     </Grid>
-                                </Border>
+                                </controls:TarjetaRona>
                             </DataTemplate>
                         </GridView.ItemTemplate>
                     </GridView>

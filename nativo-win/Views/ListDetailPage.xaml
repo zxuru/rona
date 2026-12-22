@@ -108,6 +108,8 @@
         <Grid Grid.Row="2">
             <GridView
                 x:Name="ItemsGrid"
+                ItemContainerStyle="{StaticResource RonaTarjetaItem}"
+                controls:TarjetaRona.Vigilar="True"
                 IsItemClickEnabled="True"
                 SelectionMode="None"
                 ItemClick="Items_ItemClick"
@@ -124,12 +126,12 @@
                     <DataTemplate>
                         <StackPanel Width="178" Spacing="7" Margin="6,2,10,8">
                             <Grid Width="178" Height="256">
-                                <Border CornerRadius="14" Background="{StaticResource RonaSuperficieBrush}">
+                                <controls:TarjetaRona CornerRadius="14" Background="{StaticResource RonaSuperficieBrush}">
                                     <controls:CoverImage
                                         ProviderId="{Binding Ref.ProviderId}"
                                         Referencia="{Binding Ref.Value}"
                                         Titulo="{Binding Title}" />
-                                </Border>
+                                </controls:TarjetaRona>
                                 <Button
                                     Style="{StaticResource RonaBotonIcono}"
                                     Width="32"
