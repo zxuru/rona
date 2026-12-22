@@ -110,7 +110,7 @@ bun run nativo          # compila nativo/ y abre la ventana
 | `bun run nativo:build` / `bun run nativo` | Compila y abre el cliente Qt en Linux. |
 | `bun run nativo:test` | Compila y ejecuta las pruebas nativas en Linux contra el servidor real. |
 | `bun run nativo-win:build` / `bun run nativo-win` | Compila y abre el cliente WinUI 3 en Debug. |
-| `bun run nativo-win:empaquetar:windows` | Genera `dist/rona-<versión>-winui-windows-x64.zip` y `dist/rona-<versión>-winui-windows-x64-autoextraible.exe` (WinUI 3 autocontenido, servidor e icono dentro) con su SHA-256. El autoextraible se descomprime solo en `%LOCALAPPDATA%\Programs\RoNa\<versión>` y abre RoNa. |
+| `bun run nativo-win:empaquetar:windows` | Genera `dist/rona-<versión>-winui-windows-x64.zip` y `dist/rona-<versión>-winui-windows-x64-autoextraible.exe` (WinUI 3 autocontenido, servidor e icono dentro) con su SHA-256. El autoextraible se descomprime solo en `%LOCALAPPDATA%\Programs\RoNa\<versión>`, ofrece colocar un acceso directo en el escritorio y abre RoNa; ese acceso directo apunta al lanzador estable `Iniciar RoNa.exe` y sigue funcionando tras actualizar. |
 | `bun run nativo:build:windows` / `bun run nativo:windows` | Compila (MSVC) y abre el cliente Qt en Windows. |
 | `bun run nativo:test:windows` | Compila y ejecuta las pruebas nativas del cliente Qt en Windows. |
 | `bun run nativo:empaquetar:windows` | Genera `dist/rona-<versión>-windows-x64.zip` y su SHA-256. |
@@ -153,7 +153,10 @@ docs/              plan sin WebView, Docker, proveedores; historial/ archiva la 
   `SHA256SUMS-winui-windows.txt` y reinicia RoNa para instalarla con un solo botón. Al arrancar la
   versión nueva extraída por el autoextraible se borran las carpetas de versiones anteriores, los
   restos `.parcial` de más de un día y los autoextraibles viejos; nunca se tocan datos, listas ni
-  descargas. Pendientes: bandeja del sistema, subtítulos externos, selector de servidor remoto,
+  descargas. En el primer arranque del autoextraible, una ventana con el icono oficial permite
+  **colocar un icono en el escritorio** o abrir RoNa directamente; el acceso directo apunta al
+  lanzador estable `Iniciar RoNa.exe` y sigue funcionando después de cada actualización.
+  Pendientes: bandeja del sistema, subtítulos externos, selector de servidor remoto,
   pruebas automáticas del cliente, MSIX/instalador y firma. En equipos con Smart App Control, un
   ejecutable recién compilado y sin firmar puede bloquearse (también el que descarga el
   actualizador); la firma es lo que lo evita.

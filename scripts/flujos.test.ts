@@ -177,4 +177,42 @@ describe('flujos de GitHub', () => {
     const lateral = await readFile(join(ROOT, 'nativo-win/MainWindow.xaml'), 'utf8')
     expect(lateral).toContain('x:Name="PuntoActualizacion"')
   })
+
+  test('el autoextraible ofrece acceso directo en el escritorio que sigue funcionando al actualizar', async () => {
+    const autoextraible = await readFile(
+      join(ROOT, 'packaging/windows/autoextraible/RonaAutoextraible.cs'),
+      'utf8',
+    )
+    expect(autoextraible).toContain('Colocar icono en el escritorio')
+    expect(autoextraible).toContain('Icono colocado en el escritorio')
+    expect(autoextraible).toContain('Iniciar RoNa.exe')
+    expect(autoextraible).toContain('RoNa.lnk')
+    expect(autoextraible).toContain('IShellLinkW')
+    expect(autoextraible).toContain('"--abrir"')
+    expect(autoextraible).toContain('"--icono-escritorio"')
+    expect(autoextraible).toContain('RONA_ESCRITORIO_DIR')
+
+    const lanzador = await readFile(
+      join(ROOT, 'packaging/windows/autoextraible/RonaIniciar.cs'),
+      'utf8',
+    )
+    expect(lanzador).toContain('ElegirEjecutable')
+    expect(lanzador).toContain('Version.TryParse')
+
+    const empaquetar = await readFile(join(ROOT, 'packaging/windows/empaquetar-winui.ps1'), 'utf8')
+    expect(empaquetar).toContain('RonaIniciar.cs')
+    expect(empaquetar).toContain('IniciarRoNa.exe')
+    expect(empaquetar).toContain('/resource:$pngFuente,RonaIcono.png')
+
+    const actualizaciones = await readFile(
+      join(ROOT, 'nativo-win/Services/Actualizaciones.cs'),
+      'utf8',
+    )
+    expect(actualizaciones).toContain("-ArgumentList '--abrir'")
+
+    const release = await readFile(join(ROOT, '.github/workflows/release.yml'), 'utf8')
+    expect(release).toContain('--icono-escritorio')
+    expect(release).toContain('RONA_ESCRITORIO_DIR')
+    expect(release).toContain('Iniciar RoNa.exe')
+  })
 })

@@ -79,10 +79,20 @@ visualización, las marcas, las listas y los ajustes son los mismos en ambos.
       (`packaging/windows/empaquetar-winui.ps1`, comando `bun run nativo-win:empaquetar:windows`) y
       publicación en `release.yml` (trabajo `winui-windows`, archivos
       `rona-<versión>-winui-windows-x64.zip` y `rona-<versión>-winui-windows-x64-autoextraible.exe`).
-      El autoextraible lleva el ZIP incrustado, se extrae en `%LOCALAPPDATA%\Programs\RoNa\<versión>`
-      y abre `Rona.exe`; en arranques posteriores reutiliza esa carpeta. El empaquetador fija la
-      versión publicada en `Rona.exe` (`-p:Version` / `-p:InformationalVersion`), que es la que se
-      compara al buscar actualizaciones.
+      El autoextraible lleva el ZIP incrustado, el icono oficial y el lanzador
+      `packaging/windows/autoextraible/RonaIniciar.cs`, y se extrae en
+      `%LOCALAPPDATA%\Programs\RoNa\<versión>`. La primera vez muestra una ventana oscura con el
+      icono oficial, la barra de extracción y, al terminar, dos botones: **Colocar icono en el
+      escritorio** (crea `RoNa.lnk` en el escritorio) y **Abrir RoNa**. El acceso directo apunta a
+      `%LOCALAPPDATA%\Programs\RoNa\Iniciar RoNa.exe`, un lanzador estable que abre siempre la
+      versión más nueva instalada: sigue funcionando después de actualizar aunque la limpieza borre
+      la carpeta de la versión anterior. En arranques posteriores el autoextraible reutiliza la
+      carpeta y abre la app directamente; el actualizador lo llama con `--abrir` para saltarse la
+      ventana de bienvenida. `--icono-escritorio` (solo pruebas) crea el acceso directo sin
+      interfaz y `RONA_ESCRITORIO_DIR` / `RONA_AUTOEXTRAIBLE_DESTINO` redirigen escritorio y
+      carpeta de instalación en pruebas. El empaquetador fija la versión publicada en `Rona.exe`
+      (`-p:Version` / `-p:InformationalVersion`), que es la que se compara al buscar
+      actualizaciones.
 - [x] **Actualizaciones desde GitHub** (`Services/Actualizaciones.cs` y la tarjeta
       «Actualizaciones» de Ajustes): consulta `releases/latest` de `zxuru/rona` (como mucho una vez
       cada 10 minutos; el resultado se guarda en memoria), avisa con un punto en Ajustes si hay una
