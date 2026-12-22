@@ -7,6 +7,14 @@ está publicando —desde `## [X.Y.Z]` hasta el encabezado siguiente— y la peg
 se escriba aquí es lo que se lee en la página de descargas. La versión la sube `release-please` en los
 diez `package.json`; este archivo lo mantiene él cuando el PR de release se fusiona.
 
+## [0.21.0](https://github.com/zxuru/rona/compare/v0.20.0...v0.21.0) (2026-12-22)
+
+
+### Features
+
+* **windows:** hover propio en las tarjetas, sin la placa del GridView ([0c72025](https://github.com/zxuru/rona/commit/0c72025cd0e8ea02fe8c991a22322484709b2a23))
+* **windows:** hover propio en las tarjetas, sin la placa del GridView ([fe1ac1a](https://github.com/zxuru/rona/commit/fe1ac1a6336d18eefe128f363045ab5301c59726))
+
 ## [0.20.0](https://github.com/zxuru/rona/compare/v0.19.1...v0.20.0) (2026-12-22)
 
 
