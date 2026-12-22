@@ -7,6 +7,14 @@ está publicando —desde `## [X.Y.Z]` hasta el encabezado siguiente— y la peg
 se escriba aquí es lo que se lee en la página de descargas. La versión la sube `release-please` en los
 diez `package.json`; este archivo lo mantiene él cuando el PR de release se fusiona.
 
+## [0.19.0](https://github.com/zxuru/rona/compare/v0.18.0...v0.19.0) (2026-12-22)
+
+
+### Features
+
+* **windows:** actualizador de un solo boton desde GitHub en Ajustes ([30b1633](https://github.com/zxuru/rona/commit/30b1633b526155a58b820188e13959a6f84c565e))
+* **windows:** actualizador de un solo boton desde GitHub en Ajustes ([d993d29](https://github.com/zxuru/rona/commit/d993d294c6cccfbd49ec6a15ae2efa230a48b809))
+
 ## [0.18.0](https://github.com/zxuru/rona/compare/v0.17.0...v0.18.0) (2026-12-21)
 
 
