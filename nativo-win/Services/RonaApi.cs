@@ -501,6 +501,26 @@ public sealed class RonaApi
         catch { /* la posición se reintenta en el siguiente latido */ }
     }
 
+    /// <summary>
+    /// Intervalos saltables del episodio (opening, ending y resumen). La ruta del
+    /// servidor contesta 200 con lista vacía cuando no hay datos o AniSkip no
+    /// responde; cualquier otro fallo se traga y deja el reproductor sin botón.
+    /// </summary>
+    public async Task<List<SkipInterval>> GetSkipTimesAsync(int anilistId, int episodio, double duracionS,
+        CancellationToken ct = default)
+    {
+        if (anilistId <= 0 || episodio < 0 || !double.IsFinite(duracionS) || duracionS <= 0) return [];
+        var largo = (long)Math.Round(duracionS, MidpointRounding.AwayFromZero);
+        if (largo <= 0 || largo > 86400) return [];
+        try
+        {
+            return await ObtenerAsync<List<SkipInterval>>(
+                $"/api/skip-times/{anilistId}/{episodio}?length={largo}", ct).ConfigureAwait(false) ?? [];
+        }
+        catch (OperationCanceledException) { throw; }
+        catch { return []; }
+    }
+
     // --- Ajustes ---
 
     public Task<SettingsDto> GetSettingsAsync(CancellationToken ct = default) =>

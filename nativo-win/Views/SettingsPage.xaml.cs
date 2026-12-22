@@ -14,6 +14,7 @@ public sealed partial class SettingsPage : Page
     private bool _cargandoDatos;
     private bool _cargado;
     private bool _bloqueado;
+    private bool _cargandoReproductor;
     private readonly ObservableCollection<ProveedorAjuste> _proveedores = [];
     private readonly List<ProveedorAjuste> _activos = [];
     private readonly List<ProveedorAjuste> _rechazados = [];
@@ -42,6 +43,7 @@ public sealed partial class SettingsPage : Page
     {
         base.OnNavigatedTo(e);
         Aviso.IsOpen = false;
+        CargarPreferenciasReproductor();
         if (!_cargado)
         {
             CargandoPanel.Visibility = Visibility.Visible;
@@ -262,6 +264,63 @@ public sealed partial class SettingsPage : Page
         _prioridad = nueva;
         RefrescarLista();
         EstadoGuardado.Text = "Cambios sin guardar";
+    }
+
+    // --- Preferencias del reproductor (locales, se guardan al instante) ---
+
+    private void CargarPreferenciasReproductor()
+    {
+        _cargandoReproductor = true;
+        try
+        {
+            var prefs = PreferenciasReproductor.Leer();
+            AutoReproductorSwitch.IsOn = prefs.AutoReproduccion;
+            SaltarAutoSwitch.IsOn = prefs.SaltarAutomatico;
+            ConsultarAniSkipSwitch.IsOn = prefs.ConsultarAniSkip;
+            MargenSaltoCombo.SelectedIndex = SaltosReproductor.MargenValido(prefs.MargenSalto);
+            EstadoReproductor.Text = "Estas preferencias se guardan al instante en este equipo.";
+        }
+        finally
+        {
+            _cargandoReproductor = false;
+        }
+    }
+
+    private void AutoReproductor_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_cargandoReproductor) return;
+        PreferenciasReproductor.Guardar(a => a.AutoReproduccion = AutoReproductorSwitch.IsOn);
+        EstadoReproductor.Text = AutoReproductorSwitch.IsOn
+            ? "Siguiente episodio automático activado."
+            : "Siguiente episodio automático desactivado: al terminar se queda la tarjeta con «Reproducir ahora».";
+    }
+
+    private void SaltarAuto_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_cargandoReproductor) return;
+        PreferenciasReproductor.Guardar(a => a.SaltarAutomatico = SaltarAutoSwitch.IsOn);
+        EstadoReproductor.Text = SaltarAutoSwitch.IsOn
+            ? "Los openings, endings y resúmenes se saltarán solos una vez por intervalo."
+            : "El salto automático está apagado: el botón «Saltar opening» seguirá apareciendo cuando toque.";
+    }
+
+    private void ConsultarAniSkip_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_cargandoReproductor) return;
+        PreferenciasReproductor.Guardar(a => a.ConsultarAniSkip = ConsultarAniSkipSwitch.IsOn);
+        EstadoReproductor.Text = ConsultarAniSkipSwitch.IsOn
+            ? "Se consultará AniSkip al reproducir episodios numerados."
+            : "AniSkip desactivado: no se hará ninguna petición ni aparecerá el botón de saltar.";
+    }
+
+    private void MargenSalto_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_cargandoReproductor) return;
+        var margen = Math.Clamp(MargenSaltoCombo.SelectedIndex, 0, SaltosReproductor.MargenMaximoS);
+        PreferenciasReproductor.Guardar(a => a.MargenSalto = margen);
+        EstadoReproductor.Text = margen == 0
+            ? "El salto dejará la reproducción justo al terminar el intervalo."
+            : $"El salto dejará la reproducción {margen} s antes del final del intervalo.";
     }
 
     private async void BotonGuardar_Click(object sender, RoutedEventArgs e)

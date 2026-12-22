@@ -205,6 +205,124 @@
                     </StackPanel>
                 </Border>
 
+                <!-- Reproductor -->
+                <Border
+                    Background="{StaticResource RonaSuperficieBrush}"
+                    BorderBrush="{StaticResource RonaBordeBrush}"
+                    BorderThickness="1"
+                    CornerRadius="18"
+                    Padding="24,22,24,22">
+                    <StackPanel Spacing="18">
+                        <StackPanel Spacing="4">
+                            <TextBlock
+                                Text="Reproductor"
+                                FontFamily="Segoe UI Variable Display, Segoe UI"
+                                FontSize="18"
+                                FontWeight="SemiBold"
+                                Foreground="{StaticResource RonaTextoBrush}" />
+                            <TextBlock
+                                Text="Cómo se comporta la reproducción. Estas preferencias se guardan al instante en este equipo; no se envían al servidor."
+                                FontSize="13"
+                                Foreground="{StaticResource RonaTextoMutedBrush}"
+                                TextWrapping="Wrap" />
+                        </StackPanel>
+
+                        <Grid ColumnSpacing="20">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="260" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="3" VerticalAlignment="Center">
+                                <TextBlock Text="Siguiente episodio automático" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource RonaTextoBrush}" />
+                                <TextBlock Text="Al terminar un episodio aparece una cuenta atrás de 8 segundos y pasa al siguiente. También puedes activarlo o desactivarlo desde el propio reproductor." FontSize="12" Foreground="{StaticResource RonaTextoMutedBrush}" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <ToggleSwitch
+                                x:Name="AutoReproductorSwitch"
+                                Grid.Column="1"
+                                HorizontalAlignment="Left"
+                                VerticalAlignment="Center"
+                                OnContent="Activado"
+                                OffContent="Desactivado"
+                                Toggled="AutoReproductor_Toggled" />
+                        </Grid>
+
+                        <Border Height="1" Background="{StaticResource RonaBordeSuaveBrush}" />
+
+                        <Grid ColumnSpacing="20">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="260" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="3" VerticalAlignment="Center">
+                                <TextBlock Text="Saltar opening, ending y resumen" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource RonaTextoBrush}" />
+                                <TextBlock Text="Cuando el episodio tiene los datos, salta esos tramos sin preguntar. Ocurre una sola vez por intervalo; si apagas esto, el botón «Saltar opening» sigue apareciendo para que saltes tú." FontSize="12" Foreground="{StaticResource RonaTextoMutedBrush}" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <ToggleSwitch
+                                x:Name="SaltarAutoSwitch"
+                                Grid.Column="1"
+                                HorizontalAlignment="Left"
+                                VerticalAlignment="Center"
+                                OnContent="Activado"
+                                OffContent="Desactivado"
+                                Toggled="SaltarAuto_Toggled" />
+                        </Grid>
+
+                        <Border Height="1" Background="{StaticResource RonaBordeSuaveBrush}" />
+
+                        <Grid ColumnSpacing="20">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="260" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="3" VerticalAlignment="Center">
+                                <TextBlock Text="Margen antes del final del salto" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource RonaTextoBrush}" />
+                                <TextBlock Text="Cuántos segundos antes del final del opening o ending se deja la reproducción. Con 0 se salta justo al terminar el intervalo." FontSize="12" Foreground="{StaticResource RonaTextoMutedBrush}" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <ComboBox
+                                x:Name="MargenSaltoCombo"
+                                Grid.Column="1"
+                                HorizontalAlignment="Left"
+                                MinWidth="150"
+                                SelectionChanged="MargenSalto_SelectionChanged"
+                                AutomationProperties.Name="Margen antes del final del salto">
+                                <ComboBoxItem Content="0 s (al terminar)" />
+                                <ComboBoxItem Content="1 s" />
+                                <ComboBoxItem Content="2 s" />
+                                <ComboBoxItem Content="3 s" />
+                                <ComboBoxItem Content="4 s" />
+                                <ComboBoxItem Content="5 s" />
+                            </ComboBox>
+                        </Grid>
+
+                        <Border Height="1" Background="{StaticResource RonaBordeSuaveBrush}" />
+
+                        <Grid ColumnSpacing="20">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="260" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="3" VerticalAlignment="Center">
+                                <TextBlock Text="Consultar AniSkip" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource RonaTextoBrush}" />
+                                <TextBlock Text="AniSkip es un servicio de terceros (api.aniskip.com) que publica dónde empieza y acaba el opening o el ending. Si lo apagas no se hace ninguna petición y no aparece el botón de saltar." FontSize="12" Foreground="{StaticResource RonaTextoMutedBrush}" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <ToggleSwitch
+                                x:Name="ConsultarAniSkipSwitch"
+                                Grid.Column="1"
+                                HorizontalAlignment="Left"
+                                VerticalAlignment="Center"
+                                OnContent="Activado"
+                                OffContent="Desactivado"
+                                Toggled="ConsultarAniSkip_Toggled" />
+                        </Grid>
+
+                        <TextBlock
+                            x:Name="EstadoReproductor"
+                            Text="Estas preferencias se guardan al instante en este equipo."
+                            FontSize="12"
+                            Foreground="{StaticResource RonaTextoMutedBrush}" />
+                    </StackPanel>
+                </Border>
+
                 <!-- Guardar -->
                 <Grid>
                     <TextBlock
