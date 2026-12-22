@@ -161,6 +161,11 @@ describe('flujos de GitHub', () => {
     expect(actualizaciones).toContain('SHA256SUMS-winui-windows.txt')
     expect(actualizaciones).toContain('SHA256.HashDataAsync')
     expect(actualizaciones).toContain('releases/download/')
+    expect(actualizaciones).toContain('LimpiarInstalacionesAnteriores')
+    expect(actualizaciones).toContain('ReparsePoint')
+
+    const aplicacion = await readFile(join(ROOT, 'nativo-win/App.xaml.cs'), 'utf8')
+    expect(aplicacion).toContain('Actualizaciones.LimpiarInstalacionesAnteriores()')
 
     const empaquetar = await readFile(join(ROOT, 'packaging/windows/empaquetar-winui.ps1'), 'utf8')
     expect(empaquetar).toContain('"-p:Version=$version"')

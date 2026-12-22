@@ -92,6 +92,13 @@ visualización, las marcas, las listas y los ajustes son los mismos en ambos.
       autoextraible; los datos, listas y descargas del usuario no se tocan. La variable
       `RONA_ACTUALIZACIONES_DIR` solo existe para pruebas. Si Windows bloquea el ejecutable sin firma
       (Smart App Control), el aviso queda en la tarjeta y hay que bajar la release a mano.
+- [x] **Limpieza de versiones anteriores** (`Actualizaciones.LimpiarInstalacionesAnteriores`, en
+      segundo plano al arrancar): si RoNa corre desde `%LOCALAPPDATA%\Programs\RoNa\<versión>`, borra
+      las carpetas hermanas de versiones estrictamente anteriores, los restos `*.parcial` de más de
+      un día y los autoextraibles de versiones viejas de `Updates`. Conserva la versión actual, las
+      más nuevas, las carpetas ajenas y cualquier portable descomprimido a mano; no sigue accesos
+      directos ni uniones y nunca toca datos, listas ni descargas. `RONA_INSTALACIONES_DIR` es solo
+      para pruebas.
 - [ ] Pruebas automáticas del cliente, MSIX/instalador y firma.
 
 ## Por qué `?mf=1` en las playlists

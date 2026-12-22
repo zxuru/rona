@@ -66,6 +66,9 @@ public partial class App : Application
         {
             Shell = new MainWindow();
             Shell.Activate();
+            // Si venimos de una versión nueva extraída por el autoextraible, liberar en
+            // segundo plano las versiones anteriores sin retrasar la ventana.
+            _ = Task.Run(() => Actualizaciones.LimpiarInstalacionesAnteriores());
         }
         catch (Exception ex)
         {

@@ -150,10 +150,13 @@ docs/              plan sin WebView, Docker, proveedores; historial/ archiva la 
   Reproductor, Historial, Descargas, Mis listas, Perfil y Ajustes. Se publica en `release.yml` como
   ZIP portable y como autoextraible `.exe` de un solo archivo. **Ajustes → Actualizaciones** consulta
   la última release en GitHub, descarga el autoextraible oficial, comprueba su SHA-256 contra
-  `SHA256SUMS-winui-windows.txt` y reinicia RoNa para instalarla con un solo botón. Pendientes:
-  bandeja del sistema, subtítulos externos, selector de servidor remoto, pruebas automáticas del
-  cliente, MSIX/instalador y firma. En equipos con Smart App Control, un ejecutable recién compilado
-  y sin firmar puede bloquearse (también el que descarga el actualizador); la firma es lo que lo evita.
+  `SHA256SUMS-winui-windows.txt` y reinicia RoNa para instalarla con un solo botón. Al arrancar la
+  versión nueva extraída por el autoextraible se borran las carpetas de versiones anteriores, los
+  restos `.parcial` de más de un día y los autoextraibles viejos; nunca se tocan datos, listas ni
+  descargas. Pendientes: bandeja del sistema, subtítulos externos, selector de servidor remoto,
+  pruebas automáticas del cliente, MSIX/instalador y firma. En equipos con Smart App Control, un
+  ejecutable recién compilado y sin firmar puede bloquearse (también el que descarga el
+  actualizador); la firma es lo que lo evita.
 - **Windows (Qt portable)**: compila con MSVC, pasa sus pruebas y se empaqueta como ZIP sin
   WebView2. Pendientes: instalador MSI/NSIS, firma, registro de `rona://`, actualizador y prueba en
   una VM limpia.

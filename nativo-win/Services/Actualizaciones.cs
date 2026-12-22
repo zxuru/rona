@@ -50,6 +50,22 @@ public static class Actualizaciones
     /// <summary>Se dispara cuando termina una comprobación correcta (puede llegar desde un hilo de fondo).</summary>
     public static event Action? Cambio;
 
+    /// <summary>
+    /// Carpeta oficial donde el autoextraible instala cada versión (como hermana de
+    /// "Updates"). La variable de entorno es solo para pruebas.
+    /// </summary>
+    public static string CarpetaInstalacion
+    {
+        get
+        {
+            var prueba = Environment.GetEnvironmentVariable("RONA_INSTALACIONES_DIR");
+            if (!string.IsNullOrWhiteSpace(prueba)) return Path.GetFullPath(prueba);
+            return Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Programs", "RoNa");
+        }
+    }
+
     /// <summary>Carpeta donde se guarda el autoextraible descargado. La variable de entorno es solo para pruebas.</summary>
     public static string CarpetaDescargas
     {
@@ -57,9 +73,7 @@ public static class Actualizaciones
         {
             var prueba = Environment.GetEnvironmentVariable("RONA_ACTUALIZACIONES_DIR");
             if (!string.IsNullOrWhiteSpace(prueba)) return prueba;
-            return Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "Programs", "RoNa", "Updates");
+            return Path.Combine(CarpetaInstalacion, "Updates");
         }
     }
 
@@ -394,6 +408,135 @@ public static class Actualizaciones
         await using var flujo = new FileStream(ruta, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true);
         var hash = await SHA256.HashDataAsync(flujo, ct).ConfigureAwait(false);
         return Convert.ToHexString(hash).ToLowerInvariant();
+    }
+
+    private static bool MismaVersion(string? una, string? otra)
+    {
+        var partesUna = Partes(una);
+        var partesOtra = Partes(otra);
+        if (partesUna is null || partesOtra is null) return false;
+        for (var i = 0; i < 4; i++)
+        {
+            if (partesUna[i] != partesOtra[i]) return false;
+        }
+        return true;
+    }
+
+    private static bool BorrarCarpetaSegura(string ruta, string baseDir)
+    {
+        try
+        {
+            var completa = Path.GetFullPath(ruta).TrimEnd(Path.DirectorySeparatorChar);
+            var raiz = baseDir.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            if (!completa.StartsWith(raiz, StringComparison.OrdinalIgnoreCase)) return false;
+            // No se siguen accesos directos ni uniones: podrían apuntar fuera de la carpeta oficial.
+            if ((File.GetAttributes(completa) & FileAttributes.ReparsePoint) != 0) return false;
+            Directory.Delete(completa, true);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Libera lo que dejan las versiones anteriores cuando RoNa arranca desde una carpeta
+    /// extraída por el autoextraible: versiones viejas, restos ".parcial" de extracciones
+    /// interrumpidas hace más de un día y autoextraibles de versiones anteriores. Solo
+    /// actúa si la carpeta actual es una versión dentro de la carpeta oficial; nunca toca
+    /// datos del usuario ni carpetas ajenas (por ejemplo, un ZIP descomprimido a mano).
+    /// Devuelve cuántas entradas eliminó.
+    /// </summary>
+    public static int LimpiarInstalacionesAnteriores(
+        string? baseInstalacion = null,
+        string? carpetaActual = null,
+        string? versionActual = null)
+    {
+        var eliminados = 0;
+        try
+        {
+            var baseDir = Path.GetFullPath(baseInstalacion ?? CarpetaInstalacion)
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var actual = Path.GetFullPath(carpetaActual ?? AppContext.BaseDirectory)
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var version = NormalizarVersion(versionActual ?? VersionActual);
+            if (version is null) return 0;
+
+            // Solo limpia si la app corre desde "<carpeta oficial>\<versión>".
+            var padre = Path.GetDirectoryName(actual);
+            if (padre is null
+                || !string.Equals(Path.GetFullPath(padre).TrimEnd(Path.DirectorySeparatorChar), baseDir, StringComparison.OrdinalIgnoreCase))
+            {
+                return 0;
+            }
+
+            var nombreActual = Path.GetFileName(actual);
+            if (NormalizarVersion(nombreActual) is null || !MismaVersion(nombreActual, version)) return 0;
+
+            foreach (var dir in Directory.EnumerateDirectories(baseDir))
+            {
+                var nombre = Path.GetFileName(dir);
+                var ruta = Path.GetFullPath(dir).TrimEnd(Path.DirectorySeparatorChar);
+                if (string.Equals(ruta, actual, StringComparison.OrdinalIgnoreCase)) continue;
+
+                if (nombre.EndsWith(".parcial", StringComparison.OrdinalIgnoreCase))
+                {
+                    try
+                    {
+                        if (Directory.GetLastWriteTimeUtc(dir) > DateTime.UtcNow.AddHours(-24)) continue;
+                    }
+                    catch { continue; }
+                    if (BorrarCarpetaSegura(ruta, baseDir)) eliminados++;
+                    continue;
+                }
+
+                var versionCarpeta = NormalizarVersion(nombre);
+                if (versionCarpeta is null || !EsMasNueva(version, versionCarpeta)) continue;
+                if (BorrarCarpetaSegura(ruta, baseDir)) eliminados++;
+            }
+
+            var updates = CarpetaDescargas;
+            if (Directory.Exists(updates))
+            {
+                foreach (var archivo in Directory.EnumerateFiles(updates))
+                {
+                    var nombre = Path.GetFileName(archivo);
+                    if (nombre.EndsWith(".parcial", StringComparison.OrdinalIgnoreCase))
+                    {
+                        try
+                        {
+                            if (File.GetLastWriteTimeUtc(archivo) > DateTime.UtcNow.AddHours(-24)) continue;
+                            File.Delete(archivo);
+                            eliminados++;
+                        }
+                        catch { /* en uso: se deja para la próxima */ }
+                        continue;
+                    }
+
+                    if (!nombre.StartsWith("rona-", StringComparison.OrdinalIgnoreCase)
+                        || !nombre.Contains("-winui-windows-x64-autoextraible", StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+                    var resto = nombre.Substring("rona-".Length);
+                    var corte = resto.IndexOf("-winui-windows-x64-autoextraible", StringComparison.OrdinalIgnoreCase);
+                    var versionArchivo = corte > 0 ? NormalizarVersion(resto.Substring(0, corte)) : null;
+                    if (versionArchivo is null || !EsMasNueva(version, versionArchivo)) continue;
+                    try
+                    {
+                        File.Delete(archivo);
+                        eliminados++;
+                    }
+                    catch { /* en uso: se deja para la próxima */ }
+                }
+            }
+        }
+        catch
+        {
+            // La limpieza es opcional: nunca debe impedir que RoNa arranque.
+        }
+        return eliminados;
     }
 
     private static void LimpiarDescargasViejas(string carpeta, string destinoActual)
