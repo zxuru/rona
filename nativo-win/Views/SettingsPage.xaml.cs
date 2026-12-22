@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
 using RonaWin.Models;
+using RonaWin.Services;
 
 namespace RonaWin.Views;
 
@@ -24,11 +25,17 @@ public sealed partial class SettingsPage : Page
     private bool _ultimoAutomatico = true;
     private bool _automaticoMostrado = true;
 
+    private bool _comprobandoActualizacion;
+    private bool _descargandoActualizacion;
+    private ActualizacionDisponible? _actualizacion;
+
     public SettingsPage()
     {
         InitializeComponent();
         NavigationCacheMode = NavigationCacheMode.Required;
         ListaProveedores.ItemsSource = _proveedores;
+        VersionActualTexto.Text = $"RoNa para Windows · versión {Actualizaciones.VersionActual}";
+        AcercaDeTexto.Text = $"Cliente nativo WinUI 3 · versión {Actualizaciones.VersionActual} · mismo servidor y mismo progreso que el cliente de Linux.";
     }
 
     protected override async void OnNavigatedTo(NavigationEventArgs e)
@@ -41,6 +48,7 @@ public sealed partial class SettingsPage : Page
             Formulario.Visibility = Visibility.Collapsed;
         }
         await CargarAsync();
+        if (!_descargandoActualizacion) _ = ComprobarActualizacionAsync(forzar: false);
     }
 
     private async Task CargarAsync()
@@ -312,6 +320,118 @@ public sealed partial class SettingsPage : Page
         finally
         {
             BotonGuardar.IsEnabled = true;
+        }
+    }
+
+    /// <summary>
+    /// Mira la última release de GitHub y deja la tarjeta lista: si hay una versión
+    /// nueva, el mismo botón pasa a "Actualizar a X". Un fallo de red no rompe nada;
+    /// solo se explica y se ofrece Reintentar.
+    /// </summary>
+    private async Task ComprobarActualizacionAsync(bool forzar)
+    {
+        if (_comprobandoActualizacion || _descargandoActualizacion) return;
+        _comprobandoActualizacion = true;
+        _actualizacion = null;
+        ProgresoActualizacion.Visibility = Visibility.Collapsed;
+        DetalleActualizacion.Visibility = Visibility.Collapsed;
+        EstadoActualizacion.Text = "Comprobando si hay actualizaciones…";
+        BotonActualizar.Content = "Comprobando…";
+        BotonActualizar.IsEnabled = false;
+        try
+        {
+            var resultado = await Actualizaciones.ComprobarAsync(forzar);
+            if (resultado.Descarga is { } nueva)
+            {
+                _actualizacion = nueva;
+                EstadoActualizacion.Text = $"Hay una versión nueva: RoNa {nueva.Version}. Tienes instalada la {Actualizaciones.VersionActual}.";
+                BotonActualizar.Content = $"Actualizar a {nueva.Version}";
+                DetalleActualizacion.Text = "Al pulsar se descarga el autoextraible oficial desde GitHub, se comprueba su SHA-256 y RoNa se reinicia para instalar la versión nueva.";
+                DetalleActualizacion.Visibility = Visibility.Visible;
+                BotonActualizar.IsEnabled = true;
+            }
+            else if (resultado.Error is { } error)
+            {
+                EstadoActualizacion.Text = error;
+                BotonActualizar.Content = "Reintentar";
+                BotonActualizar.IsEnabled = true;
+            }
+            else
+            {
+                EstadoActualizacion.Text = $"Tienes la última versión ({Actualizaciones.VersionActual}).";
+                BotonActualizar.Content = "Buscar de nuevo";
+                BotonActualizar.IsEnabled = true;
+            }
+        }
+        catch (Exception ex)
+        {
+            EstadoActualizacion.Text = "No se pudo comprobar si hay actualizaciones.";
+            DetalleActualizacion.Text = ex.Message;
+            DetalleActualizacion.Visibility = Visibility.Visible;
+            BotonActualizar.Content = "Reintentar";
+            BotonActualizar.IsEnabled = true;
+        }
+        finally
+        {
+            _comprobandoActualizacion = false;
+        }
+    }
+
+    private async void BotonActualizar_Click(object sender, RoutedEventArgs e)
+    {
+        if (_descargandoActualizacion || _comprobandoActualizacion) return;
+        if (_actualizacion is null)
+        {
+            await ComprobarActualizacionAsync(forzar: true);
+            return;
+        }
+        if (EstadoGuardado.Text == "Cambios sin guardar")
+        {
+            EstadoActualizacion.Text = "Guarda primero los cambios de esta pantalla; después podrás actualizar sin perderlos.";
+            return;
+        }
+        await DescargarEInstalarAsync(_actualizacion);
+    }
+
+    private async Task DescargarEInstalarAsync(ActualizacionDisponible actualizacion)
+    {
+        _descargandoActualizacion = true;
+        BotonActualizar.IsEnabled = false;
+        ProgresoActualizacion.Value = 0;
+        ProgresoActualizacion.Visibility = Visibility.Visible;
+        DetalleActualizacion.Visibility = Visibility.Collapsed;
+        EstadoActualizacion.Text = "Conectando con GitHub…";
+        BotonActualizar.Content = "Descargando… 0 %";
+
+        void PintarProgreso(double fraccion)
+        {
+            ProgresoActualizacion.Value = fraccion;
+            BotonActualizar.Content = fraccion >= 1 ? "Comprobando el archivo…" : $"Descargando… {fraccion * 100:0} %";
+            EstadoActualizacion.Text = $"Descargando RoNa {actualizacion.Version} desde GitHub…";
+        }
+
+        var progreso = new Progress<double>(fraccion => DispatcherQueue.TryEnqueue(() => PintarProgreso(fraccion)));
+
+        try
+        {
+            var ruta = await Actualizaciones.DescargarYVerificarAsync(actualizacion, progreso);
+            ProgresoActualizacion.Value = 1;
+            EstadoActualizacion.Text = $"Descarga verificada. Reiniciando RoNa para instalar la {actualizacion.Version}…";
+            BotonActualizar.Content = "Reiniciando…";
+            await Task.Delay(700);
+            Actualizaciones.InstalarYReiniciar(ruta);
+            App.Shell?.Close();
+            Application.Current.Exit();
+        }
+        catch (Exception ex)
+        {
+            ProgresoActualizacion.Visibility = Visibility.Collapsed;
+            EstadoActualizacion.Text = "No se pudo actualizar. No se instaló nada.";
+            DetalleActualizacion.Text = ex.Message;
+            DetalleActualizacion.Visibility = Visibility.Visible;
+            BotonActualizar.Content = "Reintentar descarga";
+            BotonActualizar.IsEnabled = true;
+            _descargandoActualizacion = false;
         }
     }
 }

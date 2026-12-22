@@ -35,11 +35,31 @@ public sealed partial class MainWindow : Window
         // La lupa vive dentro de la plantilla del cuadro de búsqueda y ahí no se
         // pueden declarar eventos: se engancha cuando la plantilla ya existe.
         CajaBusquedaSuperior.Loaded += (_, _) => EngancharLupaBusqueda();
+        Actualizaciones.Cambio += Actualizaciones_Cambio;
         Closed += (_, _) =>
         {
+            Actualizaciones.Cambio -= Actualizaciones_Cambio;
             LiberarIconos();
             App.Server.Stop();
         };
+    }
+
+    // --- Aviso de actualización en el menú lateral ---
+
+    private void Actualizaciones_Cambio() => DispatcherQueue.TryEnqueue(ActualizarPuntoActualizacion);
+
+    private void ActualizarPuntoActualizacion()
+    {
+        var hay = Actualizaciones.HayActualizacion;
+        PuntoActualizacion.Visibility = hay ? Visibility.Visible : Visibility.Collapsed;
+        ToolTipService.SetToolTip(NavAjustes, hay ? "Ajustes · hay una actualización disponible" : "Ajustes");
+    }
+
+    private async Task ComprobarActualizacionAlIniciarAsync()
+    {
+        try { await Actualizaciones.ComprobarAsync(); }
+        catch { /* sin red o sin GitHub: se puede reintentar desde Ajustes */ }
+        ActualizarPuntoActualizacion();
     }
 
     private async void Raiz_Loaded(object sender, RoutedEventArgs e)
@@ -50,6 +70,7 @@ public sealed partial class MainWindow : Window
         // activa; se reafirma aquí además de en el constructor.
         AplicarIconoVentana();
         await IniciarServidorAsync();
+        _ = ComprobarActualizacionAlIniciarAsync();
     }
 
     // --- Icono de la ventana (barra de tareas, Alt+Tab y barra de título) ---

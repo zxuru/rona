@@ -52,6 +52,14 @@ New-Item -ItemType Directory -Path $appDir -Force | Out-Null
 
 Write-Host '==> Publicando el cliente WinUI 3 autocontenido (win-x64)'
 $r2r = if ($SinReadyToRun) { 'false' } else { 'true' }
+# La version publicada manda: el .exe y la pantalla de Ajustes deben decir la
+# version del ZIP (y no la que quedo escrita en el .csproj). La comprobacion de
+# actualizaciones compara esta version con la del tag de GitHub.
+$coincidenciaVersion = [regex]::Match($version, '^\d+(\.\d+){0,3}')
+if (-not $coincidenciaVersion.Success) { throw "Version no valida: $version" }
+$partesVersionAssembly = @($coincidenciaVersion.Value -split '\.')
+while ($partesVersionAssembly.Count -lt 4) { $partesVersionAssembly += '0' }
+$versionAssembly = ($partesVersionAssembly | Select-Object -First 4) -join '.'
 $argumentos = @(
     'publish', (Join-Path $raiz 'nativo-win\RonaWin.csproj'),
     '-c', 'Release',
@@ -59,6 +67,9 @@ $argumentos = @(
     '-r', 'win-x64',
     '--self-contained', 'true',
     '-p:WindowsAppSDKSelfContained=true',
+    "-p:Version=$version",
+    "-p:FileVersion=$versionAssembly",
+    "-p:InformationalVersion=$version",
     "-p:PublishReadyToRun=$r2r",
     '-o', $appDir,
     '--nologo'
