@@ -47,9 +47,7 @@ export interface CliOptions {
 }
 
 export type UsageErrorKey =
-  | 'cli.usage.unknownFlag'
-  | 'cli.usage.missingValue'
-  | 'cli.usage.invalidPort'
+  'cli.usage.unknownFlag' | 'cli.usage.missingValue' | 'cli.usage.invalidPort'
 
 export interface UsageError {
   /** Clave del catálogo i18n. El parser nunca devuelve texto para mostrar. */

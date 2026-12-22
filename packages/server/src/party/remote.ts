@@ -35,11 +35,7 @@ import type { Hono } from 'hono'
 export type PartyFetch = (input: string, init?: RequestInit) => Promise<Response>
 
 export type RemoteJoinFailure =
-  | 'invalid-base'
-  | 'not-found'
-  | 'full'
-  | 'rate-limited'
-  | 'unavailable'
+  'invalid-base' | 'not-found' | 'full' | 'rate-limited' | 'unavailable'
 
 export type RemoteJoinResult =
   | { readonly ok: true; readonly snapshot: PartyRemoteSnapshot }

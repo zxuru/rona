@@ -132,8 +132,7 @@ export interface AniListQuery<T> {
 }
 
 export type AniListOutcome<T> =
-  | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly error: AppError }
+  { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: AppError }
 
 export interface AniListClientOptions {
   /** Sin salida a la red: el interruptor del arnés. Ver `ANILIST_OFFLINE_ENV`. */
