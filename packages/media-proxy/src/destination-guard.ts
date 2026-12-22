@@ -43,8 +43,7 @@ export type DestinationRule =
   | 'dns'
 
 export type DestinationOutcome =
-  | { readonly ok: true; readonly url: URL }
-  | { readonly ok: false; readonly rule: DestinationRule }
+  { readonly ok: true; readonly url: URL } | { readonly ok: false; readonly rule: DestinationRule }
 
 /**
  * La variable que abre el loopback, y **sólo** el loopback.

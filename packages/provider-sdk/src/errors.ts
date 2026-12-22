@@ -16,13 +16,7 @@ import { ProviderError } from '@rona/core'
 import { PROVIDER_API_VERSION, type ProviderMethod } from './types'
 
 export type ProviderFailureKind =
-  | 'threw'
-  | 'aborted'
-  | 'timeout'
-  | 'invalid-shape'
-  | 'api-version'
-  | 'duplicate-id'
-  | 'unsupported'
+  'threw' | 'aborted' | 'timeout' | 'invalid-shape' | 'api-version' | 'duplicate-id' | 'unsupported'
 
 /** Nombre de la excepción, sin conversiones de tipo. */
 function causeName(cause: unknown): string {

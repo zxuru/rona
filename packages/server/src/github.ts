@@ -162,8 +162,7 @@ export interface DownloadedRepo {
 }
 
 export type DownloadOutcome =
-  | ({ readonly ok: true } & DownloadedRepo)
-  | { readonly ok: false; readonly error: AppError }
+  ({ readonly ok: true } & DownloadedRepo) | { readonly ok: false; readonly error: AppError }
 
 /** Un fallo de esta función, con el contexto que hace falta para contarlo. */
 function failure(
