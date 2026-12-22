@@ -579,7 +579,9 @@ public static class Actualizaciones
         }
 
         var rutaSegura = rutaCompleta.Replace("'", "''", StringComparison.Ordinal);
-        var comando = $"Wait-Process -Id {Environment.ProcessId} -Timeout 60 -ErrorAction SilentlyContinue; Start-Process -FilePath '{rutaSegura}'";
+        // "--abrir" extrae la version nueva y la abre directamente, sin la ventana de bienvenida
+        // del autoextraible (esa solo sale en la primera instalacion manual).
+        var comando = $"Wait-Process -Id {Environment.ProcessId} -Timeout 60 -ErrorAction SilentlyContinue; Start-Process -FilePath '{rutaSegura}' -ArgumentList '--abrir'";
         var inicio = new ProcessStartInfo
         {
             FileName = "powershell.exe",

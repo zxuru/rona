@@ -151,6 +151,12 @@ $hashPaquete = Get-RonaSha256 -Ruta $icoPaquete
 if ($hashFuente -ne $hashPaquete) {
     throw "El icono del paquete ($hashPaquete) no coincide con nativo-win\Assets\AppIcon.ico ($hashFuente)."
 }
+$pngFuente = Join-Path $raiz 'nativo-win\Assets\AppIcon.png'
+$hashPngFuente = Get-RonaSha256 -Ruta $pngFuente
+$hashPngPaquete = Get-RonaSha256 -Ruta (Join-Path $appDir 'Assets\AppIcon.png')
+if ($hashPngFuente -ne $hashPngPaquete) {
+    throw "El icono PNG del paquete ($hashPngPaquete) no coincide con nativo-win\Assets\AppIcon.png ($hashPngFuente)."
+}
 
 Add-Type -AssemblyName System.Drawing
 $iconoExe = [System.Drawing.Icon]::ExtractAssociatedIcon((Join-Path $appDir 'Rona.exe'))
@@ -210,6 +216,8 @@ foreach ($assembly in @('mscorlib.dll', 'System.dll', 'System.Core.dll', 'System
 }
 $fuenteStub = Join-Path $raiz 'packaging\windows\autoextraible\RonaAutoextraible.cs'
 if (-not (Test-Path -LiteralPath $fuenteStub)) { throw "No encuentro $fuenteStub." }
+$fuenteLanzador = Join-Path $raiz 'packaging\windows\autoextraible\RonaIniciar.cs'
+if (-not (Test-Path -LiteralPath $fuenteLanzador)) { throw "No encuentro $fuenteLanzador." }
 
 $coincidencia = [regex]::Match($version, '^\d+(\.\d+){0,3}')
 if (-not $coincidencia.Success) { throw "Version no valida para el autoextraible: $version" }
@@ -226,6 +234,24 @@ namespace RonaAutoextraible { internal static class RonaGenerado { public const 
 "@
 [System.IO.File]::WriteAllText($fuenteVersion, $codigoVersion, (New-Object System.Text.UTF8Encoding($false)))
 
+# Lanzador estable: los accesos directos apuntan a el, no a una version concreta, para que
+# sigan funcionando cuando la limpieza borre la carpeta de la version anterior.
+$lanzadorExe = Join-Path $obra 'Iniciar RoNa.exe'
+$argumentosLanzador = @(
+    '/nologo', '/noconfig', '/target:winexe', '/platform:x64', '/optimize+',
+    "/win32icon:$icoFuente",
+    "/r:$(Join-Path $fw 'mscorlib.dll')",
+    "/r:$(Join-Path $fw 'System.dll')",
+    "/r:$(Join-Path $fw 'System.Windows.Forms.dll')",
+    "/out:$lanzadorExe",
+    $fuenteLanzador,
+    $fuenteVersion
+)
+& $csc @argumentosLanzador
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $lanzadorExe)) {
+    throw "No se pudo generar el lanzador de RoNa ($LASTEXITCODE)."
+}
+
 $nombreExe = "rona-$version-winui-windows-x64-autoextraible.exe"
 $autoextraible = Join-Path $Salida $nombreExe
 if (Test-Path -LiteralPath $autoextraible) { Remove-Item -LiteralPath $autoextraible -Force }
@@ -233,6 +259,8 @@ $argumentosCsc = @(
     '/nologo', '/noconfig', '/target:winexe', '/platform:x64', '/optimize+',
     "/win32icon:$icoFuente",
     "/resource:$zip,RonaPayload.zip",
+    "/resource:$lanzadorExe,IniciarRoNa.exe",
+    "/resource:$pngFuente,RonaIcono.png",
     "/r:$(Join-Path $fw 'mscorlib.dll')",
     "/r:$(Join-Path $fw 'System.dll')",
     "/r:$(Join-Path $fw 'System.Core.dll')",

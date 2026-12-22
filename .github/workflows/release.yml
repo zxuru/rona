@@ -411,7 +411,7 @@ jobs:
           $env:RONA_CACHE_DIR = "$base\cache"
           $env:RONA_ANILIST_OFFLINE = '1'
           $env:RONA_ANISKIP_OFFLINE = '1'
-          $lanzador = Start-Process -FilePath $exe -PassThru
+          $lanzador = Start-Process -FilePath $exe -ArgumentList '--abrir' -PassThru
           $app = $null
           $hijo = $null
           try {
@@ -420,6 +420,9 @@ jobs:
             foreach ($rel in @('Rona.exe', 'rona-servidor.exe', 'Assets\AppIcon.ico', 'Assets\AppIcon.png', 'LEEME.txt', 'vcruntime140.dll', 'msvcp140.dll', 'Microsoft.WindowsAppRuntime.dll', 'Microsoft.ui.xaml.dll')) {
               if (-not (Test-Path -LiteralPath (Join-Path $destino $rel))) { throw "El autoextraible no extrajo $rel." }
             }
+            $lanzadorEstable = Join-Path (Split-Path $destino -Parent) 'Iniciar RoNa.exe'
+            if (-not (Test-Path -LiteralPath $lanzadorEstable)) { throw 'El autoextraible no coloco el lanzador estable Iniciar RoNa.exe.' }
+            if ($null -eq [System.Drawing.Icon]::ExtractAssociatedIcon($lanzadorEstable)) { throw 'El lanzador Iniciar RoNa.exe no lleva el icono incrustado.' }
             $hashIco = (Get-FileHash (Join-Path $destino 'Assets\AppIcon.ico') -Algorithm SHA256).Hash.ToLowerInvariant()
             $hashFuente = (Get-FileHash 'nativo-win/Assets/AppIcon.ico' -Algorithm SHA256).Hash.ToLowerInvariant()
             if ($hashIco -ne $hashFuente) { throw 'El icono extraido no coincide con nativo-win/Assets/AppIcon.ico.' }
@@ -455,6 +458,91 @@ jobs:
               Where-Object { $_.Path -and $_.Path.StartsWith($destino, [System.StringComparison]::OrdinalIgnoreCase) } |
               Stop-Process -Force -ErrorAction SilentlyContinue
             if ($lanzador -and -not $lanzador.HasExited) { $lanzador.Kill() }
+          }
+
+      - name: Acceso directo en el escritorio y lanzador estable
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $exe = (Resolve-Path "dist/rona-$version-winui-windows-x64-autoextraible.exe").Path
+          $base = Join-Path $env:RUNNER_TEMP "rona-acceso-directo-humo"
+          if (Test-Path $base) { Remove-Item $base -Recurse -Force }
+          New-Item -ItemType Directory -Path "$base\config\providers", "$base\data", "$base\cache", "$base\escritorio" -Force | Out-Null
+          $instalacion = Join-Path $base "RoNa"
+          $destino = Join-Path $instalacion $version
+          $env:RONA_AUTOEXTRAIBLE_DESTINO = $destino
+          $env:RONA_ESCRITORIO_DIR = "$base\escritorio"
+          $env:RONA_CONFIG_DIR = "$base\config"
+          $env:RONA_DATA_DIR = "$base\data"
+          $env:RONA_CACHE_DIR = "$base\cache"
+          $env:RONA_ANILIST_OFFLINE = '1'
+          $env:RONA_ANISKIP_OFFLINE = '1'
+          $p = Start-Process -FilePath $exe -ArgumentList '--abrir', '--icono-escritorio' -PassThru
+          if (-not $p.WaitForExit(60000)) { throw 'El autoextraible no termino de preparar la app con el acceso directo en 60 s.' }
+          if ($p.ExitCode -ne 0) { throw "El autoextraible salio con codigo $($p.ExitCode) al crear el acceso directo." }
+          # "--abrir" tambien lanza la app: se espera a que muestre la ventana y se cierra antes de
+          # probar el lanzador del acceso directo (la app es de instancia unica).
+          $inicial = $null
+          $limite = (Get-Date).AddSeconds(60)
+          while ((Get-Date) -lt $limite) {
+            Start-Sleep -Milliseconds 500
+            if (-not $inicial) {
+              $inicial = Get-Process -Name 'Rona' -ErrorAction SilentlyContinue |
+                Where-Object { $_.Path -and $_.Path.StartsWith($destino, [System.StringComparison]::OrdinalIgnoreCase) } |
+                Select-Object -First 1
+            }
+            if ($inicial) {
+              $inicial.Refresh()
+              if ($inicial.MainWindowHandle -ne 0) { break }
+            }
+          }
+          if (-not $inicial) { throw 'El autoextraible no abrio la app al crear el acceso directo.' }
+          $null = $inicial.CloseMainWindow()
+          if (-not $inicial.WaitForExit(15000)) { $inicial.Kill() }
+          Get-Process -Name 'rona-servidor' -ErrorAction SilentlyContinue |
+            Where-Object { $_.Path -and $_.Path.StartsWith($destino, [System.StringComparison]::OrdinalIgnoreCase) } |
+            Stop-Process -Force -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 2
+          $lnk = Join-Path $base "escritorio\RoNa.lnk"
+          if (-not (Test-Path -LiteralPath $lnk)) { throw 'El autoextraible no creo RoNa.lnk en el escritorio.' }
+          $acceso = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
+          $lanzadorEstable = Join-Path $instalacion "Iniciar RoNa.exe"
+          if ($acceso.TargetPath -ne $lanzadorEstable) { throw "El acceso directo apunta a $($acceso.TargetPath) y no al lanzador estable $lanzadorEstable." }
+          if (-not (Test-Path -LiteralPath $acceso.TargetPath)) { throw 'El destino del acceso directo no existe.' }
+          $env:RONA_INSTALACIONES_DIR = $instalacion
+          # El lanzador debe abrir la version mas nueva aunque exista una carpeta de version antigua.
+          New-Item -ItemType Directory -Path (Join-Path $instalacion "0.0.1") -Force | Out-Null
+          $app = $null
+          try {
+            $p2 = Start-Process -FilePath $acceso.TargetPath -PassThru
+            if (-not $p2.WaitForExit(30000)) { throw 'El lanzador del acceso directo no termino en 30 s.' }
+            if ($p2.ExitCode -ne 0) { throw "El lanzador del acceso directo salio con codigo $($p2.ExitCode)." }
+            $limite = (Get-Date).AddSeconds(60)
+            $ventana = $false
+            while ((Get-Date) -lt $limite) {
+              Start-Sleep -Seconds 1
+              if (-not $app) {
+                $app = Get-Process -Name 'Rona' -ErrorAction SilentlyContinue |
+                  Where-Object { $_.Path -and $_.Path.StartsWith($destino, [System.StringComparison]::OrdinalIgnoreCase) } |
+                  Select-Object -First 1
+              }
+              if ($app) {
+                $app.Refresh()
+                if ($app.MainWindowHandle -ne 0 -and $app.MainWindowTitle -eq 'RoNa') { $ventana = $true; break }
+              }
+            }
+            if (-not $ventana) { throw 'El lanzador Iniciar RoNa.exe no abrio la ventana de RoNa.' }
+            Write-Host "Acceso directo correcto: RoNa.lnk -> $($acceso.TargetPath); el lanzador abrio la version $version (PID $($app.Id))."
+          } finally {
+            if ($app -and -not $app.HasExited) {
+              $null = $app.CloseMainWindow()
+              if (-not $app.WaitForExit(15000)) { $app.Kill() }
+            }
+            Get-Process -Name 'rona-servidor' -ErrorAction SilentlyContinue |
+              Where-Object { $_.Path -and $_.Path.StartsWith($destino, [System.StringComparison]::OrdinalIgnoreCase) } |
+              Stop-Process -Force -ErrorAction SilentlyContinue
           }
 
       - name: Subir el portable WinUI de Windows
