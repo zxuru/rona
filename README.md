@@ -28,7 +28,10 @@ entre clientes.
 - **Reproductor**: HLS y archivos progresivos con selector de servidor; si una fuente falla o tarda
   más de 12 s se prueba sola la siguiente; pantalla completa con F11/Esc, barra superior que se
   oculta al reproducir, salto automático de tramos atascados y guardado del avance cada 5 s y al
-  salir.
+  salir. Botón para **saltar opening, ending o resumen** (también con la tecla S), con salto
+  automático opcional, margen configurable y aviso de AniSkip; al terminar un episodio, tarjeta con
+  **cuenta atrás de 8 s para pasar al siguiente** (con «Reproducir ahora» y «Cancelar», y la opción
+  de desactivar el paso automático). Ambas preferencias se ajustan en Ajustes → Reproductor.
 - **Historial**: todo lo reproducido, paginado, con quitar del historial y retomar donde ibas.
 - **Descargas**: progreso, pausar, reanudar, reproducir lo descargado, convertir a MP4, quitar,
   limpiar completadas, abrir o cambiar la carpeta de descargas y ver el espacio libre.

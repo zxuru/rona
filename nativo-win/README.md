@@ -52,6 +52,19 @@ visualización, las marcas, las listas y los ajustes son los mismos en ambos.
       oculta a los 2 s de reproducir y vuelve al mover el mouse o entrar en ella. Si la posición no
       avanza en 7 s aunque el reproductor diga que reproduce (o se quede en «cargando»), recarga la
       fuente saltando al siguiente tramo de 10,5 s; «Pausado» es decisión del usuario y se respeta.
+- [x] **Reproductor: saltos y siguiente episodio**: con la duración conocida se piden a
+      `/api/anime/:proveedor/:ref/enrichment` y `/api/skip-times/:anilistId/:episodio?length=` los
+      intervalos de opening, ending y resumen. Mientras la posición cae dentro de uno aparece
+      «Saltar opening/ending/resumen» (también con la tecla S), aunque la barra superior esté
+      oculta; el salto deja la reproducción al final del intervalo menos el margen configurado
+      (0–5 s), sin pasarse de la duración real. Si el salto automático está encendido salta una
+      sola vez por intervalo y episodio; el botón vuelve a ofrecerse al salir y volver a entrar.
+      Al terminar, la tarjeta de fin muestra el siguiente episodio real de la lista con cuenta
+      atrás de 8 s, «Reproducir ahora» y «Cancelar»; con el paso automático apagado no avanza sola.
+      El siguiente se reproduce en la misma página (se conserva la pantalla completa y «Volver»
+      sigue yendo a la ficha), mantiene el modo y usa la descarga local si existe. Las preferencias
+      (paso automático, salto automático, margen y consulta a AniSkip) se guardan en
+      `%LOCALAPPDATA%\RoNa\reproductor.json` y se editan en Ajustes → Reproductor.
 - [x] **Salida segura**: el reproductor se suelta y se destruye fuera de `OnNavigatedFrom`; volver
       mientras reproduce, mientras carga o con una fuente colgada no tumba la app.
 - [x] **Descargas**: página propia con la lista de episodios guardados, tamaño, modo, estado y
@@ -68,7 +81,9 @@ visualización, las marcas, las listas y los ajustes son los mismos en ambos.
       listas se guardan en el servidor.
 - [x] **Perfil**: favoritos, Quiero ver, vistos y últimas reproducciones, leídos de
       `GET /api/profile`; abre fichas y el historial.
-- [x] **Ajustes**: tema, idioma y **proveedores** contra `/api/settings`. Cada proveedor instalado
+- [x] **Ajustes**: tema, idioma, **reproductor** (siguiente episodio automático, saltar opening y
+      ending automáticamente, margen del salto y consulta a AniSkip; se guardan al instante en este
+      equipo) y **proveedores** contra `/api/settings`. Cada proveedor instalado
       tiene su interruptor (Activo/Apagado → `disabledProviders`): al apagar Cuevana3, por ejemplo,
       deja de salir en Buscar y en Inicio sin desinstalarlo. Con la prioridad automática apagada
       aparecen los botones Subir/Bajar para el orden manual (`providerPriority`). Los proveedores

@@ -81,6 +81,17 @@
                         AutomationProperties.Name="Servidor de vídeo"
                         ToolTipService.ToolTip="Servidor de vídeo. Si una fuente falla o va lenta, prueba otra." />
                     <Button
+                        x:Name="BotonAuto"
+                        Style="{StaticResource RonaBotonFantasma}"
+                        Padding="10,8,12,8"
+                        Click="BotonAuto_Click"
+                        AutomationProperties.Name="Reproducción automática">
+                        <StackPanel Orientation="Horizontal" Spacing="7">
+                            <FontIcon x:Name="IconoAuto" Glyph="&#xE73E;" FontSize="13" />
+                            <TextBlock x:Name="TextoAuto" Text="Siguiente auto: sí" FontSize="13" />
+                        </StackPanel>
+                    </Button>
+                    <Button
                         x:Name="BotonPantallaCompleta"
                         Style="{StaticResource RonaBotonFantasma}"
                         Padding="10,8,12,8"
@@ -157,5 +168,81 @@
                 </StackPanel>
             </Border>
         </Grid>
+
+        <!-- Saltar opening / ending / resumen: visible mientras toca, aunque la barra superior se oculte -->
+        <Button
+            x:Name="BotonSaltar"
+            Style="{StaticResource RonaBotonPrimario}"
+            HorizontalAlignment="Right"
+            VerticalAlignment="Bottom"
+            Margin="0,0,28,104"
+            Canvas.ZIndex="30"
+            Visibility="Collapsed"
+            Click="BotonSaltar_Click"
+            AutomationProperties.Name="Saltar opening"
+            AutomationProperties.HelpText="Salta al final de esta parte. También puedes pulsar la tecla S.">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <FontIcon Glyph="&#xE893;" FontSize="14" />
+                <TextBlock x:Name="TextoBotonSaltar" Text="Saltar opening" FontSize="14" FontWeight="SemiBold" />
+            </StackPanel>
+        </Button>
+
+        <!-- Tarjeta de fin de episodio: siguiente episodio con cuenta atrás -->
+        <Border
+            x:Name="TarjetaFin"
+            HorizontalAlignment="Right"
+            VerticalAlignment="Bottom"
+            Margin="0,0,24,96"
+            Width="360"
+            Canvas.ZIndex="30"
+            Background="#F20D0D12"
+            BorderBrush="#38FFFFFF"
+            BorderThickness="1"
+            CornerRadius="16"
+            Padding="18,16,18,16"
+            Visibility="Collapsed">
+            <StackPanel Spacing="10">
+                <TextBlock
+                    x:Name="FinEtiqueta"
+                    Text="Episodio terminado"
+                    FontSize="12"
+                    FontWeight="SemiBold"
+                    Foreground="{StaticResource RonaAcentoClaroBrush}"
+                    TextWrapping="Wrap" />
+                <TextBlock
+                    x:Name="FinNombre"
+                    FontSize="15"
+                    FontWeight="SemiBold"
+                    Foreground="{StaticResource RonaTextoBrush}"
+                    TextWrapping="Wrap"
+                    Visibility="Collapsed" />
+                <TextBlock
+                    x:Name="FinDetalle"
+                    FontSize="12.5"
+                    Foreground="{StaticResource RonaTextoDimBrush}"
+                    TextWrapping="Wrap"
+                    Visibility="Collapsed" />
+                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,2,0,0">
+                    <Button
+                        x:Name="BotonReproducirAhora"
+                        Content="Reproducir ahora"
+                        Style="{StaticResource RonaBotonPrimario}"
+                        Click="BotonReproducirAhora_Click"
+                        Visibility="Collapsed" />
+                    <Button
+                        x:Name="BotonCancelarCuenta"
+                        Content="Cancelar"
+                        Style="{StaticResource RonaBotonSecundario}"
+                        Click="BotonCancelarCuenta_Click"
+                        Visibility="Collapsed" />
+                    <Button
+                        x:Name="BotonVolverFin"
+                        Content="Volver"
+                        Style="{StaticResource RonaBotonSecundario}"
+                        Click="BotonVolverFin_Click"
+                        Visibility="Collapsed" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
     </Grid>
 </Page>

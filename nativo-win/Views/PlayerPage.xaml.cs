@@ -1,6 +1,9 @@
 ﻿using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using RonaWin.Models;
 using RonaWin.Services;
@@ -17,11 +20,14 @@ public sealed partial class PlayerPage : Page
     private readonly DispatcherTimer _espera = new() { Interval = TimeSpan.FromSeconds(15) };
     private readonly DispatcherTimer _ocultarBarra = new() { Interval = TimeSpan.FromSeconds(2) };
     private readonly DispatcherTimer _vigilancia = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly DispatcherTimer _cuentaAtras = new() { Interval = TimeSpan.FromSeconds(1) };
 
     /// <summary>Segundos sin avanzar mientras el reproductor dice que reproduce.</summary>
     private const int SegundosParaSaltar = 7;
     /// <summary>Duración de un segmento HLS; se salta al siguiente tramo.</summary>
     private const double SaltoDeTramo = 10.5;
+    /// <summary>Lo que se espera antes de pasar solo al episodio siguiente.</summary>
+    private const int SegundosDelSiguiente = 8;
 
     private PlayerArgs? _args;
     private List<StreamSource> _fuentes = [];
@@ -47,6 +53,30 @@ public sealed partial class PlayerPage : Page
     private int _segundosAvanzando;
     private int _saltosSeguidos;
     private bool _saltando;
+
+    // --- Saltos de opening/ending/resumen ---
+    private List<SkipInterval> _intervalos = [];
+    private readonly HashSet<string> _saltados = new(StringComparer.Ordinal);
+    private SkipInterval? _intervaloVisible;
+    private string? _claveIntervaloVisible;
+    private string? _saltadoClave;
+    private bool _saltosPedidos;
+    private int _generacionSaltos;
+    private bool _saltarAuto;
+    private int _margenSalto;
+    private bool _consultarAniSkip = true;
+
+    // --- Fin de episodio y paso al siguiente ---
+    private bool _autoplay = true;
+    private Episode? _siguienteEpisodio;
+    private bool _siguienteListo;
+    private bool _falloSiguiente;
+    private int _generacionSiguiente;
+    private bool _finDeEpisodio;
+    private bool _avanzando;
+    private bool _cuentaEnCurso;
+    private bool _cuentaCancelada;
+    private int _segundosCuentaAtras;
 
     public PlayerPage()
     {
@@ -74,6 +104,17 @@ public sealed partial class PlayerPage : Page
         };
         Escena.PointerMoved += Escena_PointerMoved;
         _vigilancia.Tick += (_, _) => VigilarReproduccion();
+        _cuentaAtras.Tick += (_, _) => CuentaAtras_Tick();
+
+        // Atajo S: el mismo salto que el botón naranja de opening/ending/resumen.
+        var atajoS = new KeyboardAccelerator { Key = Windows.System.VirtualKey.S };
+        atajoS.Invoked += (_, e) =>
+        {
+            if (BotonSaltar.Visibility != Visibility.Visible) return;
+            SaltarIntervaloVisible(automatico: false);
+            e.Handled = true;
+        };
+        KeyboardAccelerators.Add(atajoS);
 
         // Atajos de teclado del reproductor: F11 alterna y Esc sale de pantalla completa.
         var atajoF11 = new Microsoft.UI.Xaml.Input.KeyboardAccelerator { Key = Windows.System.VirtualKey.F11 };
@@ -157,6 +198,20 @@ public sealed partial class PlayerPage : Page
         _args = args;
         _inicioPendiente = args.StartAtS;
 
+        var preferencias = PreferenciasReproductor.Leer();
+        _autoplay = preferencias.AutoReproduccion;
+        _saltarAuto = preferencias.SaltarAutomatico;
+        _margenSalto = preferencias.MargenSalto;
+        _consultarAniSkip = preferencias.ConsultarAniSkip;
+
+        ActualizarCabecera(args);
+        ActualizarBotonAuto();
+        ActualizarBotonPantallaCompleta();
+        _ = IniciarAsync();
+    }
+
+    private void ActualizarCabecera(PlayerArgs args)
+    {
         TituloTexto.Text = args.Titulo;
         if (args.DescargaId > 0)
         {
@@ -169,8 +224,6 @@ public sealed partial class PlayerPage : Page
             var temporada = args.Temporada is > 0 ? $"T{args.Temporada} · " : "";
             SubtituloTexto.Text = $"{temporada}Episodio {numero}  ·  {Proveedores.Nombre(args.EpisodeRef.ProviderId)}";
         }
-        ActualizarBotonPantallaCompleta();
-        _ = IniciarAsync();
     }
 
     // --- Resolución de fuentes ---
@@ -187,8 +240,14 @@ public sealed partial class PlayerPage : Page
 
     private void OcultarCargando() => CargandoPanel.Visibility = Visibility.Collapsed;
 
-    private async Task IniciarAsync()
+    private async Task IniciarAsync(PlayerArgs? argsNuevo = null)
     {
+        if (argsNuevo is not null)
+        {
+            _args = argsNuevo;
+            _inicioPendiente = argsNuevo.StartAtS;
+            ActualizarCabecera(argsNuevo);
+        }
         var api = App.Api;
         var args = _args;
         if (api is null || args is null) return;
@@ -198,6 +257,30 @@ public sealed partial class PlayerPage : Page
         var cts = new CancellationTokenSource();
         _cts = cts;
         var ct = cts.Token;
+
+        // Cada episodio empieza de cero: sin tarjeta de fin, sin cuenta atrás,
+        // sin intervalos del capítulo anterior y sin marcas de salto heredadas.
+        _espera.Stop();
+        _latido.Stop();
+        _vigilancia.Stop();
+        _cuentaAtras.Stop();
+        _cuentaEnCurso = false;
+        _cuentaCancelada = false;
+        _segundosCuentaAtras = 0;
+        _finDeEpisodio = false;
+        _siguienteEpisodio = null;
+        _siguienteListo = false;
+        _falloSiguiente = false;
+        _generacionSiguiente++;
+        _intervalos = [];
+        _saltados.Clear();
+        _intervaloVisible = null;
+        _claveIntervaloVisible = null;
+        _saltadoClave = null;
+        _saltosPedidos = false;
+        _generacionSaltos++;
+        TarjetaFin.Visibility = Visibility.Collapsed;
+        BotonSaltar.Visibility = Visibility.Collapsed;
 
         // «Continuar viendo», el historial y la ficha no saben si el episodio
         // está descargado. Antes de pedir una fuente al proveedor se busca una
@@ -235,8 +318,11 @@ public sealed partial class PlayerPage : Page
             MostrarCargando("Buscando fuentes del episodio…", $"Preguntando a {Proveedores.Nombre(args.EpisodeRef.ProviderId)} y preparando el vídeo.");
         Registro.Escribe($"IniciarAsync {args.EpisodeRef.ProviderId}/{args.EpisodeRef.Value} modo={args.Modo} inicio={args.StartAtS} descarga={descargaId}");
 
-        // El registro de visionado y la resolución van en paralelo.
+        // El registro de visionado, la lista de episodios (para saber cuál sigue)
+        // y la resolución van en paralelo. La lista es opcional: si falla, el
+        // episodio se ve igual y la tarjeta de fin solo ofrece volver.
         var watchTask = api.IniciarWatchAsync(args.AnimeRef, args.EpisodeRef, args.Modo, args.StartAtS, ct);
+        _ = CargarSiguienteAsync(args, ct);
         try
         {
             if (descargaId > 0)
@@ -413,10 +499,11 @@ public sealed partial class PlayerPage : Page
     {
         if (_saliendo) return;
         _abierto = true;
+        var duracion = 0.0;
         try
         {
             var sesion = sender.PlaybackSession;
-            var duracion = sesion.NaturalDuration.TotalSeconds;
+            duracion = sesion.NaturalDuration.TotalSeconds;
             Registro.Escribe($"MediaOpened dur={duracion:0.0}s");
             if (!_inicioAplicado && _inicioPendiente > 0.5 && duracion > 0)
             {
@@ -446,6 +533,7 @@ public sealed partial class PlayerPage : Page
             _ticksSinAvance = 0;
             _segundosAvanzando = 0;
             _vigilancia.Start();
+            _ = PedirSaltosAsync(duracion);
         });
     }
 
@@ -464,11 +552,24 @@ public sealed partial class PlayerPage : Page
     private void Mp_MediaEnded(MediaPlayer sender, object args)
     {
         if (_saliendo) return;
-        DispatcherQueue.TryEnqueue(() =>
-        {
-            _vigilancia.Stop();
-            _ = GuardarProgresoAsync();
-        });
+        DispatcherQueue.TryEnqueue(AlTerminarEpisodio);
+    }
+
+    private void AlTerminarEpisodio()
+    {
+        if (_saliendo || _avanzando || !_abierto || _finDeEpisodio) return;
+
+        var (_, duracion) = LeerPosicion();
+        _abierto = false;
+        _finDeEpisodio = true;
+        _vigilancia.Stop();
+        _latido.Stop();
+        _espera.Stop();
+        _ocultarBarra.Stop();
+        BarraSuperior.Visibility = Visibility.Visible;
+        OcultarBotonSalto();
+        _ = GuardarProgresoFinalAsync(duracion);
+        ConfigurarTarjetaFin();
     }
 
     private void Sesion_PlaybackStateChanged(MediaPlaybackSession sender, object args)
@@ -613,6 +714,11 @@ public sealed partial class PlayerPage : Page
         if (_saliendo || !_abierto || _saltando) return;
 
         var sesion = _mp.PlaybackSession;
+        var pos = sesion.Position.TotalSeconds;
+        var duracion = sesion.NaturalDuration.TotalSeconds;
+        // El botón de saltar también se ofrece en pausa y tras mover la barra.
+        RevisarSalto(pos, duracion);
+
         // «Pausado» es decisión del usuario y se respeta. Pero un atasco no
         // siempre deja el estado en «reproduciendo»: Media Foundation también
         // se queda en «cargando» (Buffering/Opening) sin avanzar cuando un
@@ -626,11 +732,10 @@ public sealed partial class PlayerPage : Page
         {
             _ticksSinAvance = 0;
             _segundosAvanzando = 0;
-            _ultimaPosVigilada = sesion.Position.TotalSeconds;
+            _ultimaPosVigilada = pos;
             return;
         }
 
-        var pos = sesion.Position.TotalSeconds;
         if (pos > _ultimaPosVigilada + 0.25 || pos < _ultimaPosVigilada - 0.5)
         {
             _ultimaPosVigilada = pos;
@@ -648,7 +753,7 @@ public sealed partial class PlayerPage : Page
         _ticksSinAvance++;
         if (_ticksSinAvance < SegundosParaSaltar) return;
         _ticksSinAvance = 0;
-        _ = SaltarTramoAtascadoAsync(pos, sesion.NaturalDuration.TotalSeconds);
+        _ = SaltarTramoAtascadoAsync(pos, duracion);
     }
 
     private async Task SaltarTramoAtascadoAsync(double pos, double duracion)
@@ -683,6 +788,341 @@ public sealed partial class PlayerPage : Page
         }
     }
 
+    // --- Saltos de opening, ending y resumen ---
+
+    private string ClaveEpisodioActual()
+    {
+        var r = _args?.EpisodeRef;
+        return r is null ? "" : $"{r.ProviderId}:{r.Value}";
+    }
+
+    /// <summary>
+    /// Pide los intervalos una sola vez por episodio, cuando ya se conoce la
+    /// duración real. Primero el id de AniList (enriquecimiento de la obra) y
+    /// después los saltos. Nunca bloquea la reproducción ni muestra errores: sin
+    /// datos simplemente no hay botón.
+    /// </summary>
+    private async Task PedirSaltosAsync(double duracion)
+    {
+        if (_saliendo || _saltosPedidos) return;
+        var args = _args;
+        var api = App.Api;
+        var ct = _cts?.Token ?? CancellationToken.None;
+        if (args is null || api is null) return;
+
+        if (!_consultarAniSkip || !SaltosReproductor.SePuedenPedir(args.EpisodioNumero, duracion))
+        {
+            _saltosPedidos = true;
+            return;
+        }
+
+        _saltosPedidos = true;
+        var generacion = _generacionSaltos;
+        var numero = (int)Math.Round(args.EpisodioNumero);
+        try
+        {
+            var enriquecimiento = await api.GetEnrichmentAsync(args.AnimeRef.ProviderId, args.AnimeRef.Value, ct);
+            if (ct.IsCancellationRequested || generacion != _generacionSaltos || _saliendo) return;
+            var anilistId = enriquecimiento?.AnilistId ?? 0;
+            if (anilistId <= 0) return;
+
+            var intervalos = await api.GetSkipTimesAsync(anilistId, numero, duracion, ct);
+            if (ct.IsCancellationRequested || generacion != _generacionSaltos || _saliendo) return;
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (_saliendo || generacion != _generacionSaltos) return;
+                _intervalos = intervalos ?? [];
+                if (_intervalos.Count == 0) return;
+                var (pos, dur) = LeerPosicion();
+                RevisarSalto(pos, dur > 0 ? dur : duracion);
+            });
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            Registro.Escribe("Saltos EX " + ex.GetType().Name + ": " + ex.Message);
+        }
+    }
+
+    private void OcultarBotonSalto()
+    {
+        BotonSaltar.Visibility = Visibility.Collapsed;
+        _intervaloVisible = null;
+        _claveIntervaloVisible = null;
+    }
+
+    /// <summary>
+    /// Decide si toca enseñar el botón de saltar (o saltar solo, si el ajuste
+    /// está encendido) según la posición actual. Se llama cada segundo y al
+    /// recibir los intervalos.
+    /// </summary>
+    private void RevisarSalto(double pos, double duracion)
+    {
+        if (_saliendo || _finDeEpisodio || _avanzando || _saltando)
+        {
+            BotonSaltar.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var activo = SaltosReproductor.IntervaloActivo(_intervalos, pos);
+        if (activo is null)
+        {
+            // Fuera de todo intervalo: al volver a entrar se ofrece otra vez.
+            _saltadoClave = null;
+            _claveIntervaloVisible = null;
+            _intervaloVisible = null;
+            BotonSaltar.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var clave = SaltosReproductor.ClaveDeIntervalo(ClaveEpisodioActual(), activo);
+        if (clave == _saltadoClave)
+        {
+            BotonSaltar.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        if (_claveIntervaloVisible == clave) return;
+        _claveIntervaloVisible = clave;
+        _intervaloVisible = activo;
+        var etiqueta = SaltosReproductor.EtiquetaDeSalto(activo.Type);
+        TextoBotonSaltar.Text = etiqueta;
+        AutomationProperties.SetName(BotonSaltar, etiqueta);
+        BotonSaltar.Visibility = Visibility.Visible;
+
+        // El salto automático ocurre una sola vez por intervalo y episodio; si
+        // se vuelve a entrar, el botón se ofrece pero ya no se mueve solo.
+        if (_saltarAuto && !_saltados.Contains(clave))
+            AplicarSalto(activo, clave, duracion, automatico: true);
+    }
+
+    private void BotonSaltar_Click(object sender, RoutedEventArgs e) => SaltarIntervaloVisible(automatico: false);
+
+    private void SaltarIntervaloVisible(bool automatico)
+    {
+        if (_intervaloVisible is null || _claveIntervaloVisible is null) return;
+        var (_, duracion) = LeerPosicion();
+        AplicarSalto(_intervaloVisible, _claveIntervaloVisible, duracion, automatico);
+    }
+
+    private void AplicarSalto(SkipInterval intervalo, string clave, double duracion, bool automatico)
+    {
+        if (_saliendo) return;
+        _saltados.Add(clave);
+        _saltadoClave = clave;
+        var destino = SaltosReproductor.DestinoDeSalto(intervalo, _margenSalto, duracion);
+        try
+        {
+            var sesion = _mp.PlaybackSession;
+            sesion.Position = TimeSpan.FromSeconds(destino);
+            Registro.Escribe($"Salto {(automatico ? "automático" : "manual")} {intervalo.Type}: {intervalo.Start:0.0}-{intervalo.End:0.0}s → {destino:0.0}s");
+        }
+        catch (Exception ex)
+        {
+            Registro.Escribe("Salto EX " + ex.Message);
+        }
+        BotonSaltar.Visibility = Visibility.Collapsed;
+        _ = GuardarProgresoAsync();
+    }
+
+    // --- Fin de episodio y paso al siguiente ---
+
+    private async Task CargarSiguienteAsync(PlayerArgs args, CancellationToken ct)
+    {
+        var api = App.Api;
+        var generacion = _generacionSiguiente;
+        if (api is null) return;
+        try
+        {
+            var episodios = await api.GetEpisodesAsync(args.AnimeRef.ProviderId, args.AnimeRef.Value, ct);
+            var siguiente = SiguienteEpisodio.DespuesDe(episodios, args.EpisodeRef.ProviderId, args.EpisodeRef.Value, args.Modo);
+            DispatcherQueue.TryEnqueue(() => AplicarSiguiente(generacion, siguiente, fallo: false));
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            Registro.Escribe($"Siguiente episodio EX {ex.GetType().Name}: {ex.Message}");
+            DispatcherQueue.TryEnqueue(() => AplicarSiguiente(generacion, null, fallo: true));
+        }
+    }
+
+    private void AplicarSiguiente(int generacion, Episode? siguiente, bool fallo)
+    {
+        if (_saliendo || generacion != _generacionSiguiente) return;
+        _siguienteEpisodio = siguiente;
+        _falloSiguiente = fallo;
+        _siguienteListo = true;
+        if (_finDeEpisodio) ConfigurarTarjetaFin();
+    }
+
+    /// <summary>
+    /// Pinta la tarjeta de fin según lo que se sepa: cargando la lista, sin
+    /// siguiente, o con el siguiente episodio y su cuenta atrás de 8 segundos.
+    /// Con la reproducción automática apagada (o tras «Cancelar») la tarjeta
+    /// sigue ofreciendo «Reproducir ahora», pero no avanza sola.
+    /// </summary>
+    private void ConfigurarTarjetaFin()
+    {
+        if (!_finDeEpisodio || _saliendo) return;
+        _cuentaAtras.Stop();
+
+        if (!_siguienteListo)
+        {
+            _cuentaEnCurso = false;
+            FinEtiqueta.Text = "Episodio terminado";
+            FinNombre.Visibility = Visibility.Collapsed;
+            FinDetalle.Text = "Buscando si hay un episodio siguiente…";
+            FinDetalle.Visibility = Visibility.Visible;
+            BotonReproducirAhora.Visibility = Visibility.Collapsed;
+            BotonCancelarCuenta.Visibility = Visibility.Collapsed;
+            BotonVolverFin.Visibility = Visibility.Visible;
+            TarjetaFin.Visibility = Visibility.Visible;
+            return;
+        }
+
+        if (_siguienteEpisodio is null)
+        {
+            _cuentaEnCurso = false;
+            FinEtiqueta.Text = "Fin del episodio";
+            FinNombre.Visibility = Visibility.Collapsed;
+            FinDetalle.Text = _falloSiguiente
+                ? "No se pudo consultar la lista de episodios para saber cuál sigue."
+                : "No hay más episodios después de este.";
+            FinDetalle.Visibility = Visibility.Visible;
+            BotonReproducirAhora.Visibility = Visibility.Collapsed;
+            BotonCancelarCuenta.Visibility = Visibility.Collapsed;
+            BotonVolverFin.Visibility = Visibility.Visible;
+            TarjetaFin.Visibility = Visibility.Visible;
+            return;
+        }
+
+        FinNombre.Text = SiguienteEpisodio.NombreVisible(_siguienteEpisodio);
+        FinNombre.Visibility = Visibility.Visible;
+        FinDetalle.Visibility = Visibility.Collapsed;
+        BotonReproducirAhora.Visibility = Visibility.Visible;
+        BotonVolverFin.Visibility = Visibility.Collapsed;
+
+        if (_autoplay && !_cuentaCancelada)
+        {
+            if (!_cuentaEnCurso)
+            {
+                _segundosCuentaAtras = SegundosDelSiguiente;
+                _cuentaEnCurso = true;
+                _cuentaAtras.Start();
+            }
+            FinEtiqueta.Text = $"Siguiente episodio en {Math.Max(0, _segundosCuentaAtras)} s";
+            BotonCancelarCuenta.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            _cuentaEnCurso = false;
+            FinEtiqueta.Text = "Episodio terminado";
+            BotonCancelarCuenta.Visibility = Visibility.Collapsed;
+        }
+        TarjetaFin.Visibility = Visibility.Visible;
+    }
+
+    private void CuentaAtras_Tick()
+    {
+        if (!_finDeEpisodio || _saliendo || _avanzando || !_cuentaEnCurso)
+        {
+            _cuentaAtras.Stop();
+            return;
+        }
+        _segundosCuentaAtras--;
+        if (_segundosCuentaAtras <= 0)
+        {
+            _cuentaAtras.Stop();
+            _cuentaEnCurso = false;
+            _ = AvanzarAlSiguienteAsync();
+            return;
+        }
+        FinEtiqueta.Text = $"Siguiente episodio en {_segundosCuentaAtras} s";
+    }
+
+    private void BotonCancelarCuenta_Click(object sender, RoutedEventArgs e)
+    {
+        _cuentaCancelada = true;
+        _cuentaEnCurso = false;
+        _cuentaAtras.Stop();
+        ConfigurarTarjetaFin();
+    }
+
+    private void BotonReproducirAhora_Click(object sender, RoutedEventArgs e) => _ = AvanzarAlSiguienteAsync();
+
+    private void BotonVolverFin_Click(object sender, RoutedEventArgs e) => App.Shell?.Volver();
+
+    private void BotonAuto_Click(object sender, RoutedEventArgs e)
+    {
+        _autoplay = !_autoplay;
+        PreferenciasReproductor.Guardar(a => a.AutoReproduccion = _autoplay);
+        if (_autoplay)
+        {
+            _cuentaCancelada = false;
+            _cuentaEnCurso = false;
+        }
+        ActualizarBotonAuto();
+        if (_finDeEpisodio) ConfigurarTarjetaFin();
+    }
+
+    private void ActualizarBotonAuto()
+    {
+        IconoAuto.Glyph = _autoplay ? "\uE73E" : "\uE711";
+        TextoAuto.Text = _autoplay ? "Siguiente auto: sí" : "Siguiente auto: no";
+        IconoAuto.Foreground = Application.Current.Resources[_autoplay ? "RonaAcentoClaroBrush" : "RonaTextoDimBrush"] as Brush;
+        AutomationProperties.SetName(BotonAuto, _autoplay ? "Reproducción automática: activada" : "Reproducción automática: desactivada");
+        ToolTipService.SetToolTip(BotonAuto, _autoplay
+            ? "Al terminar un episodio pasa solo al siguiente. Pulsa para desactivarlo."
+            : "Al terminar un episodio se queda en la tarjeta de fin. Pulsa para activar el paso automático.");
+    }
+
+    /// <summary>
+    /// Pasa al episodio siguiente sin salir del reproductor: así se conserva la
+    /// pantalla completa y «Volver» sigue llevando a la ficha, no al episodio
+    /// anterior. El modo se mantiene y se usa la descarga local si existe.
+    /// </summary>
+    private async Task AvanzarAlSiguienteAsync()
+    {
+        if (_saliendo || _avanzando || _siguienteEpisodio is null || _args is null) return;
+        var actual = _args;
+        var siguiente = _siguienteEpisodio;
+        _avanzando = true;
+        _cuentaAtras.Stop();
+        _cuentaEnCurso = false;
+        try
+        {
+            _latido.Stop();
+            _vigilancia.Stop();
+            _espera.Stop();
+            _abierto = false;
+            _finDeEpisodio = false;
+            TarjetaFin.Visibility = Visibility.Collapsed;
+            BotonSaltar.Visibility = Visibility.Collapsed;
+            try
+            {
+                _mp.Pause();
+                _mp.Source = null;
+            }
+            catch { }
+
+            var modo = string.IsNullOrWhiteSpace(siguiente.Mode) ? actual.Modo : siguiente.Mode;
+            var nuevo = new PlayerArgs(
+                actual.AnimeRef,
+                siguiente.Ref,
+                modo,
+                actual.Titulo,
+                siguiente.Number,
+                0,
+                siguiente.Season ?? actual.Temporada);
+            Registro.Escribe($"Siguiente episodio: {siguiente.Ref.ProviderId}/{siguiente.Ref.Value} ({siguiente.NumeroTexto})");
+            await IniciarAsync(nuevo);
+        }
+        finally
+        {
+            _avanzando = false;
+        }
+    }
+
     // --- Progreso compartido ---
 
     private (double pos, double dur) LeerPosicion()
@@ -700,7 +1140,7 @@ public sealed partial class PlayerPage : Page
 
     private async Task GuardarProgresoAsync()
     {
-        if (_guardando || _saliendo || !_abierto || _watchId <= 0) return;
+        if (_guardando || _saliendo || _finDeEpisodio || !_abierto || _watchId <= 0) return;
         var api = App.Api;
         if (api is null) return;
         var (pos, dur) = LeerPosicion();
@@ -709,6 +1149,19 @@ public sealed partial class PlayerPage : Page
         _guardando = true;
         try { await api.ActualizarWatchAsync(_watchId, pos, dur); }
         finally { _guardando = false; }
+    }
+
+    /// <summary>
+    /// Al terminar de verdad el episodio se apunta como visto con la duración
+    /// completa, aunque el último latido haya quedado unos segundos atrás.
+    /// </summary>
+    private async Task GuardarProgresoFinalAsync(double duracion)
+    {
+        var id = _watchId;
+        var api = App.Api;
+        if (id <= 0 || api is null || duracion <= 0) return;
+        Registro.Escribe($"Episodio terminado: guardando fin pos={duracion:0.0} dur={duracion:0.0} id={id}");
+        await api.ActualizarWatchAsync(id, duracion, duracion);
     }
 
     private void GuardarProgresoAlSalir()
@@ -739,7 +1192,10 @@ public sealed partial class PlayerPage : Page
         // todo con calma; el Dispose va después, ya fuera de la navegación.
         _saliendo = true;
         _generacion++;
+        _generacionSiguiente++;
+        _generacionSaltos++;
         _cts?.Cancel();
+        _cuentaAtras.Stop();
         _latido.Stop();
         _espera.Stop();
         _vigilancia.Stop();
