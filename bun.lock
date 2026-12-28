@@ -19,7 +19,7 @@
     },
     "packages/catalog-store": {
       "name": "@rona/catalog-store",
-      "version": "0.15.3",
+      "version": "0.22.0",
       "dependencies": {
         "@rona/core": "workspace:*",
         "zod": "^4",
@@ -27,7 +27,7 @@
     },
     "packages/cli": {
       "name": "@rona/cli",
-      "version": "0.15.3",
+      "version": "0.22.0",
       "bin": {
         "rona": "./bin/rona",
       },
@@ -41,14 +41,14 @@
     },
     "packages/core": {
       "name": "@rona/core",
-      "version": "0.15.3",
+      "version": "0.22.0",
       "dependencies": {
         "zod": "^4",
       },
     },
     "packages/media-proxy": {
       "name": "@rona/media-proxy",
-      "version": "0.15.3",
+      "version": "0.22.0",
       "dependencies": {
         "@rona/core": "workspace:*",
         "mux.js": "^6.3.0",
@@ -56,7 +56,7 @@
     },
     "packages/provider-sdk": {
       "name": "@rona/provider-sdk",
-      "version": "0.15.3",
+      "version": "0.22.0",
       "dependencies": {
         "@rona/core": "workspace:*",
         "zod": "^4",
@@ -64,7 +64,7 @@
     },
     "packages/providers-fixture": {
       "name": "@rona/providers-fixture",
-      "version": "0.15.3",
+      "version": "0.22.0",
       "dependencies": {
         "@rona/core": "workspace:*",
         "@rona/provider-sdk": "workspace:*",
@@ -73,14 +73,14 @@
     },
     "packages/recsys": {
       "name": "@rona/recsys",
-      "version": "0.15.3",
+      "version": "0.22.0",
       "dependencies": {
         "@rona/core": "workspace:*",
       },
     },
     "packages/server": {
       "name": "@rona/server",
-      "version": "0.15.3",
+      "version": "0.22.0",
       "dependencies": {
         "@rona/catalog-store": "workspace:*",
         "@rona/core": "workspace:*",
@@ -191,7 +191,7 @@
 
     "global": ["global@4.4.0", "", { "dependencies": { "min-document": "^2.19.0", "process": "^0.11.10" } }, "sha512-wv/LAoHdRE3BeTGz53FAamhGlPLhlssK45usmGFThIi4XqnBmjKQ16u+RNbP7WvigRZDxUsM0J3gcQ5yicaL0w=="],
 
-    "hono": ["hono@5.0.3", "", {}, "sha512-2xMH6gh8+aX9cAOtx+IflNZIwEHP5tvs7ENACWW07kyAIAdSqKl3XkfcTvZLfIgmAuPvhOSVcCW6toMOMpHANw=="],
+    "hono": ["hono@5.0.5", "", {}, "sha512-mvf36xYOsOlniL5LK7y1wyFKoF3YjoMDn82/IXNgTsYy9XXkpgr3/sfasrgo+ezNMwFjdS9uTOIjiHvtSztumw=="],
 
     "min-document": ["min-document@2.19.2", "", { "dependencies": { "dom-walk": "^0.1.0" } }, "sha512-8S5I8db/uZN8r9HSLFVWPdJCvYOejMcEC82VIzNUc6Zkklf/d1gg2psfE79/vyhWOj4+J8MtwmoOz3TmvaGu5A=="],
 
