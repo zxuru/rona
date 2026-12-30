@@ -89,12 +89,22 @@ qt_add_resources(rona-nativa "qml"
     qml/componentes/Esqueleto.qml
     qml/componentes/Pieza.qml
     qml/componentes/Fila.qml
+    qml/componentes/TarjetaAnime.qml
+    qml/componentes/TarjetaContinuar.qml
+    qml/componentes/TarjetaHistorial.qml
+    qml/componentes/CarruselAnime.qml
+    qml/componentes/CarruselContinuar.qml
+    qml/componentes/ItemNavegacion.qml
     qml/paginas/Inicio.qml
     qml/paginas/Buscar.qml
     qml/paginas/Ficha.qml
     qml/paginas/Reproductor.qml
     qml/paginas/Ajustes.qml
     qml/paginas/Descargas.qml
+    qml/paginas/Historial.qml
+    qml/paginas/Listas.qml
+    qml/paginas/ListaDetalle.qml
+    qml/paginas/Perfil.qml
 )
 
 set(RONA_ICONOS

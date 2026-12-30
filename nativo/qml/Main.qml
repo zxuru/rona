@@ -8,8 +8,8 @@ ApplicationWindow {
     id: ventana
     width: 1260
     height: 820
-    minimumWidth: 940
-    minimumHeight: 620
+    minimumWidth: 960
+    minimumHeight: 640
     visible: true
     title: "RoNa"
     color: Tema.fondo
@@ -25,9 +25,14 @@ ApplicationWindow {
     property bool reproIniciada: false
     property string temaPreferido: "system"
     property bool adultosActivo: false
+    property bool barraExpandida: true
+    property string busquedaSuperior: ""
+    property int listaActualId: 0
+    property string listaActualNombre: ""
 
     readonly property string temaResuelto: resolverTema(temaPreferido)
     readonly property bool enReproductor: seccion === "reproductor"
+    readonly property int anchoLateral: enReproductor ? 0 : (barraExpandida ? 232 : 72)
 
     function salirPantallaCompleta() {
         if (visibility === Window.FullScreen) showNormal()
@@ -61,8 +66,10 @@ ApplicationWindow {
     function irA(nombre) {
         if (seccion === nombre) return
         api.cancelarReproduccion()
-        if (seccion !== "ficha" && seccion !== "reproductor") {
+        if (seccion !== "ficha" && seccion !== "reproductor" && seccion !== "listaDetalle") {
             seccionAnterior = seccion
+        } else if (seccion === "listaDetalle" && nombre !== "ficha" && nombre !== "reproductor") {
+            seccionAnterior = "listas"
         }
         // Salir del reproductor por el menú también cierra su sesión: al
         // ocultarse la pantalla, Reproductor detiene el MediaPlayer y guarda.
@@ -89,6 +96,40 @@ ApplicationWindow {
         api.cargarFicha(proveedor, referencia)
     }
 
+    function abrirLista(id, nombre) {
+        if (!id || id <= 0) return
+        api.cancelarReproduccion()
+        if (seccion !== "listaDetalle" && seccion !== "ficha" && seccion !== "reproductor") {
+            seccionAnterior = seccion
+        }
+        listaActualId = id
+        listaActualNombre = nombre || ""
+        seccion = "listaDetalle"
+    }
+
+    function buscarDesdeTexto(texto) {
+        var limpio = texto ? String(texto) : ""
+        busquedaSuperior = limpio
+        if (seccion === "reproductor") {
+            fuentesActuales = []
+            salirPantallaCompleta()
+        }
+        if (seccion !== "buscar") {
+            if (seccion !== "ficha") seccionAnterior = seccion
+            seccion = "buscar"
+        }
+        buscarPagina.buscarDesdeEnlace(limpio)
+    }
+
+    function buscarDesdeSuperior() {
+        var limpio = busquedaSuperior.trim()
+        if (limpio.length === 0) {
+            campoBusquedaSuperior.forceActiveFocus()
+            return
+        }
+        buscarDesdeTexto(limpio)
+    }
+
     // Punto único de limpieza al terminar la aplicación: lo llama main.cpp
     // antes de parar el servidor y salir (bandeja, cierre de ventana, señales).
     function prepararSalida() {
@@ -102,13 +143,7 @@ ApplicationWindow {
         api.cancelarReproduccion()
         var consulta = enlace.query ? String(enlace.query) : ""
         if (consulta.length > 0) {
-            if (seccion === "reproductor") {
-                fuentesActuales = []
-                seccionAnterior = "inicio"
-                salirPantallaCompleta()
-            }
-            seccion = "buscar"
-            buscarPagina.buscarDesdeEnlace(consulta)
+            buscarDesdeTexto(consulta)
             return
         }
         if (enlace.provider && enlace.ref) {
@@ -147,116 +182,367 @@ ApplicationWindow {
     onTemaResueltoChanged: Tema.aplicar(temaResuelto)
     Component.onCompleted: Tema.aplicar(temaResuelto)
 
+    // Fondo con el degradado ciruela de la app WinUI.
+    Rectangle {
+        anchors.fill: parent
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: Tema.gradiente0 }
+            GradientStop { position: 0.5; color: Tema.gradiente1 }
+            GradientStop { position: 1.0; color: Tema.gradiente2 }
+        }
+    }
+
     Row {
         anchors.fill: parent
 
+        // Barra lateral agrupada, colapsable a iconos de 44×44.
         Rectangle {
+            id: barraLateral
             visible: !ventana.enReproductor
-            width: ventana.enReproductor ? 0 : 208
+            width: ventana.anchoLateral
             height: parent.height
-            color: Tema.superficie
+            color: Tema.sidebarFondo
             border.color: Tema.sidebarBorde
-            border.width: 1
+            border.width: visible ? 1 : 0
+            clip: true
 
-            Column {
-                anchors.top: parent.top
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.margins: 18
+            Behavior on width { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+
+            Row {
+                id: cabeceraLateral
+                x: 14
+                y: 12
+                height: 40
                 spacing: 8
 
-                Text {
-                    text: "RoNa"
-                    color: Tema.texto
-                    font.family: Tema.fuente
-                    font.pixelSize: 30
-                    font.bold: true
-                }
-                Text {
-                    text: Textos.t("app.clienteNativo")
-                    color: Tema.acento
-                    font.family: Tema.mono
-                    font.pixelSize: 10
-                    bottomPadding: 18
+                Comp.Boton {
+                    objectName: "botonMenuLateral"
+                    variante: "icono"
+                    icono: "menu"
+                    iconoTamano: 18
+                    texto: Textos.t("app.menuMostrar")
+                    onPulsado: ventana.barraExpandida = !ventana.barraExpandida
                 }
 
-                Repeater {
-                    model: [
-                        { clave: "inicio", etiqueta: Textos.t("nav.inicio"), icono: "inicio" },
-                        { clave: "buscar", etiqueta: Textos.t("nav.buscar"), icono: "buscar" },
-                        { clave: "descargas", etiqueta: Textos.t("nav.descargas"), icono: "descargas" },
-                        { clave: "ajustes", etiqueta: Textos.t("nav.ajustes"), icono: "ajustes" }
-                    ]
-                    delegate: Rectangle {
-                        id: elementoNav
-                        objectName: "nav_" + modelData.clave
-                        readonly property bool activo: ventana.seccion === modelData.clave
+                Row {
+                    visible: ventana.barraExpandida
+                    spacing: 10
+                    anchors.verticalCenter: parent.verticalCenter
+                    Image {
+                        width: 30
+                        height: 30
+                        source: Qt.resolvedUrl("iconos/marca.png")
+                        sourceSize.width: 60
+                        sourceSize.height: 60
+                        smooth: true
+                        fillMode: Image.PreserveAspectFit
+                    }
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "RoNa"
+                        color: Tema.texto
+                        font.family: Tema.fuente
+                        font.pixelSize: 20
+                        font.bold: true
+                    }
+                }
+            }
+
+            ScrollView {
+                id: scrollNavegacion
+                anchors.top: cabeceraLateral.bottom
+                anchors.topMargin: 14
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: ventana.barraExpandida ? tarjetaLateral.top : textoVersion.top
+                anchors.bottomMargin: 8
+                clip: true
+                contentWidth: availableWidth
+
+                Column {
+                    width: scrollNavegacion.availableWidth
+                    spacing: 6
+
+                    Text {
+                        visible: ventana.barraExpandida
                         width: parent.width
-                        height: 42
-                        radius: 6
-                        color: activo ? Tema.elevada
-                            : (navRaton.containsMouse ? Tema.presionado : "transparent")
-                        border.color: activo ? Tema.acento : "transparent"
-                        border.width: 1
-                        Accessible.role: Accessible.Button
-                        Accessible.name: modelData.etiqueta
+                        leftPadding: 12
+                        topPadding: 2
+                        bottomPadding: 2
+                        text: Textos.t("nav.explorar")
+                        color: Tema.textoMuted
+                        font.family: Tema.fuente
+                        font.pixelSize: 11
+                        font.bold: true
+                        font.letterSpacing: 0.9
+                    }
+                    Comp.ItemNavegacion {
+                        objectName: "nav_inicio"
+                        clave: "inicio"
+                        etiqueta: Textos.t("nav.inicio")
+                        icono: "inicio"
+                        activo: ventana.seccion === "inicio"
+                        expandido: ventana.barraExpandida
+                        onPulsado: ventana.irA("inicio")
+                    }
 
-                        Comp.Icono {
-                            anchors.verticalCenter: parent.verticalCenter
-                            anchors.left: parent.left
-                            anchors.leftMargin: 12
-                            nombre: modelData.icono
-                            tamano: 18
-                            color: elementoNav.activo ? Tema.acento : Tema.textoDim
-                        }
+                    Text {
+                        visible: ventana.barraExpandida
+                        width: parent.width
+                        leftPadding: 12
+                        topPadding: 10
+                        bottomPadding: 2
+                        text: Textos.t("nav.biblioteca")
+                        color: Tema.textoMuted
+                        font.family: Tema.fuente
+                        font.pixelSize: 11
+                        font.bold: true
+                        font.letterSpacing: 0.9
+                    }
+                    Comp.ItemNavegacion {
+                        objectName: "nav_historial"
+                        clave: "historial"
+                        etiqueta: Textos.t("nav.historial")
+                        icono: "reloj"
+                        activo: ventana.seccion === "historial"
+                        expandido: ventana.barraExpandida
+                        onPulsado: ventana.irA("historial")
+                    }
+                    Comp.ItemNavegacion {
+                        objectName: "nav_descargas"
+                        clave: "descargas"
+                        etiqueta: Textos.t("nav.descargas")
+                        icono: "descargas"
+                        activo: ventana.seccion === "descargas"
+                        expandido: ventana.barraExpandida
+                        onPulsado: ventana.irA("descargas")
+                    }
+                    Comp.ItemNavegacion {
+                        objectName: "nav_listas"
+                        clave: "listas"
+                        etiqueta: Textos.t("nav.listas")
+                        icono: "lista"
+                        activo: ventana.seccion === "listas" || ventana.seccion === "listaDetalle"
+                        expandido: ventana.barraExpandida
+                        onPulsado: ventana.irA("listas")
+                    }
+                    Comp.ItemNavegacion {
+                        objectName: "nav_perfil"
+                        clave: "perfil"
+                        etiqueta: Textos.t("nav.perfil")
+                        icono: "perfil"
+                        activo: ventana.seccion === "perfil"
+                        expandido: ventana.barraExpandida
+                        onPulsado: ventana.irA("perfil")
+                    }
 
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            anchors.left: parent.left
-                            anchors.leftMargin: 42
-                            text: modelData.etiqueta
-                            color: elementoNav.activo ? Tema.texto : Tema.textoDim
-                            font.family: Tema.fuente
-                            font.pixelSize: 14
-                            font.bold: elementoNav.activo
-                        }
+                    Text {
+                        visible: ventana.barraExpandida
+                        width: parent.width
+                        leftPadding: 12
+                        topPadding: 10
+                        bottomPadding: 2
+                        text: Textos.t("nav.sistema")
+                        color: Tema.textoMuted
+                        font.family: Tema.fuente
+                        font.pixelSize: 11
+                        font.bold: true
+                        font.letterSpacing: 0.9
+                    }
+                    Comp.ItemNavegacion {
+                        objectName: "nav_ajustes"
+                        clave: "ajustes"
+                        etiqueta: Textos.t("nav.ajustes")
+                        icono: "ajustes"
+                        activo: ventana.seccion === "ajustes"
+                        expandido: ventana.barraExpandida
+                        onPulsado: ventana.irA("ajustes")
+                    }
+                }
+            }
 
-                        MouseArea {
-                            id: navRaton
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: ventana.irA(modelData.clave)
-                        }
+            Rectangle {
+                id: tarjetaLateral
+                visible: ventana.barraExpandida
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: textoVersion.top
+                anchors.leftMargin: 14
+                anchors.rightMargin: 14
+                anchors.bottomMargin: 8
+                height: 116
+                radius: 14
+                color: Tema.tarjetaLateralFondo
+                border.color: Tema.sidebarBorde
+                border.width: 1
+
+                Column {
+                    anchors.fill: parent
+                    anchors.margins: 14
+                    spacing: 6
+                    Comp.Icono {
+                        nombre: "reloj"
+                        tamano: 16
+                        color: Tema.acentoClaro
+                    }
+                    Text {
+                        width: parent.width
+                        text: Textos.t("app.progresoTitulo")
+                        color: Tema.texto
+                        font.family: Tema.fuente
+                        font.pixelSize: 13
+                        font.bold: true
+                        wrapMode: Text.WordWrap
+                    }
+                    Text {
+                        width: parent.width
+                        text: Textos.t("app.progresoTexto")
+                        color: Tema.textoMuted
+                        font.family: Tema.fuente
+                        font.pixelSize: 12
+                        wrapMode: Text.WordWrap
+                        lineHeight: 1.25
                     }
                 }
             }
 
             Text {
-                anchors.bottom: parent.bottom
+                id: textoVersion
                 anchors.left: parent.left
                 anchors.right: parent.right
-                anchors.margins: 18
-                text: "v" + versionAplicacion + "  ·  Qt 6"
-                color: Tema.textoDim
+                anchors.bottom: parent.bottom
+                anchors.margins: 16
+                horizontalAlignment: ventana.barraExpandida ? Text.AlignLeft : Text.AlignHCenter
+                text: ventana.barraExpandida ? ("v" + versionAplicacion + "  ·  Qt 6") : ("v" + versionAplicacion)
+                color: Tema.textoMuted
                 font.family: Tema.mono
                 font.pixelSize: 10
             }
         }
 
         Item {
-            width: ventana.enReproductor ? parent.width : parent.width - 208
+            width: parent.width - ventana.anchoLateral
             height: parent.height
+
+            // Barra superior con el buscador, como la TitleBar de WinUI.
+            Rectangle {
+                id: barraSuperior
+                visible: !ventana.enReproductor
+                width: parent.width
+                height: visible ? 54 : 0
+                color: "transparent"
+                z: 5
+
+                Rectangle {
+                    id: cajaBusquedaSuperior
+                    x: 40
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Math.min(460, Math.max(220, barraSuperior.width - 80))
+                    height: 38
+                    radius: 12
+                    color: Tema.superficie
+                    border.color: campoBusquedaSuperior.activeFocus ? Tema.acento : Tema.regla
+                    border.width: 1
+
+                    Rectangle {
+                        id: lupaSuperior
+                        anchors.left: parent.left
+                        anchors.leftMargin: 4
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 30
+                        height: 30
+                        radius: 8
+                        color: ratonLupa.containsMouse ? Tema.hover : "transparent"
+                        Comp.Icono {
+                            anchors.centerIn: parent
+                            nombre: "buscar"
+                            tamano: 14
+                            color: ratonLupa.containsMouse ? Tema.acentoClaro : Tema.textoMuted
+                        }
+                        MouseArea {
+                            id: ratonLupa
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: ventana.buscarDesdeSuperior()
+                        }
+                    }
+
+                    TextField {
+                        id: campoBusquedaSuperior
+                        objectName: "campoBusquedaSuperior"
+                        anchors.left: lupaSuperior.right
+                        anchors.leftMargin: 2
+                        anchors.right: limpiarSuperior.left
+                        anchors.rightMargin: 2
+                        anchors.top: parent.top
+                        anchors.bottom: parent.bottom
+                        verticalAlignment: TextInput.AlignVCenter
+                        leftPadding: 2
+                        rightPadding: 2
+                        topPadding: 0
+                        bottomPadding: 0
+                        text: ventana.busquedaSuperior
+                        placeholderText: Textos.t("buscar.placeholderSuperior")
+                        color: Tema.texto
+                        placeholderTextColor: Tema.textoMuted
+                        selectionColor: Tema.acento
+                        selectedTextColor: Tema.textoSobreAcento
+                        font.family: Tema.fuente
+                        font.pixelSize: 13
+                        selectByMouse: true
+                        background: Item {}
+                        onTextEdited: ventana.busquedaSuperior = text
+                        onAccepted: ventana.buscarDesdeSuperior()
+                    }
+
+                    Rectangle {
+                        id: limpiarSuperior
+                        visible: campoBusquedaSuperior.text.length > 0
+                        anchors.right: parent.right
+                        anchors.rightMargin: 7
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 24
+                        height: 24
+                        radius: 12
+                        color: ratonLimpiar.containsMouse ? Tema.hover : "transparent"
+                        Comp.Icono {
+                            anchors.centerIn: parent
+                            nombre: "cerrar"
+                            tamano: 11
+                            color: Tema.textoMuted
+                        }
+                        MouseArea {
+                            id: ratonLimpiar
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                ventana.busquedaSuperior = ""
+                                buscarPagina.borrarBusqueda()
+                                campoBusquedaSuperior.forceActiveFocus()
+                            }
+                        }
+                    }
+                }
+            }
 
             StackLayout {
                 id: pila
-                anchors.fill: parent
+                anchors.top: barraSuperior.visible ? barraSuperior.bottom : parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
                 currentIndex: ventana.seccion === "inicio" ? 0
                     : ventana.seccion === "buscar" ? 1
                     : ventana.seccion === "ficha" ? 2
                     : ventana.seccion === "ajustes" ? 3
                     : ventana.seccion === "reproductor" ? 4
-                    : 5
+                    : ventana.seccion === "descargas" ? 5
+                    : ventana.seccion === "historial" ? 6
+                    : ventana.seccion === "listas" ? 7
+                    : ventana.seccion === "listaDetalle" ? 8
+                    : 9
 
                 Paginas.Inicio {
                     id: inicioPagina
@@ -264,8 +550,13 @@ ApplicationWindow {
                         ventana.abrirFicha(proveedor, referencia)
                     }
                     onBuscarTexto: function(texto) {
-                        ventana.irA("buscar")
-                        buscarPagina.buscarDesdeEnlace(texto)
+                        ventana.buscarDesdeTexto(texto)
+                    }
+                    onNavegar: function(destino) {
+                        ventana.irA(destino)
+                    }
+                    onAbrirLista: function(id, nombre) {
+                        ventana.abrirLista(id, nombre)
                     }
                 }
 
@@ -275,6 +566,9 @@ ApplicationWindow {
                         ventana.abrirFicha(proveedor, referencia)
                     }
                     onAjustesSolicitados: ventana.irA("ajustes")
+                    onConsultaCambiada: function(texto) {
+                        ventana.busquedaSuperior = texto
+                    }
                 }
 
                 Paginas.Ficha {
@@ -330,84 +624,150 @@ ApplicationWindow {
                 Paginas.Descargas {
                     id: descargasPagina
                 }
-            }
 
-            Rectangle {
-                visible: !ventana.servidorListo || servidor.estado === "error"
-                anchors.fill: parent
-                color: Tema.fondo
-                z: 10
-
-                ColumnLayout {
-                    anchors.centerIn: parent
-                    width: Math.min(540, parent.width - 80)
-                    spacing: 14
-
-                    BusyIndicator {
-                        running: servidor.estado === "iniciando"
-                        visible: servidor.estado !== "error"
-                        Layout.alignment: Qt.AlignHCenter
+                Paginas.Historial {
+                    id: historialPagina
+                    onAbierto: function(proveedor, referencia) {
+                        ventana.abrirFicha(proveedor, referencia)
                     }
+                    onIrInicio: ventana.irA("inicio")
+                }
 
-                    Text {
-                        text: servidor.estado === "error" ? Textos.t("app.noServidor") : Textos.t("app.abriendo")
-                        color: Tema.texto
-                        font.family: Tema.fuente
-                        font.pixelSize: 22
-                        font.bold: true
-                        Layout.alignment: Qt.AlignHCenter
+                Paginas.Listas {
+                    id: listasPagina
+                    onAbierto: function(proveedor, referencia) {
+                        ventana.abrirFicha(proveedor, referencia)
                     }
+                    onAbrirLista: function(id, nombre) {
+                        ventana.abrirLista(id, nombre)
+                    }
+                    onIrInicio: ventana.irA("inicio")
+                }
 
-                    Text {
-                        visible: servidor.estado === "error"
-                        text: servidor.error
-                        color: Tema.peligro
-                        font.family: Tema.fuente
-                        font.pixelSize: 14
-                        wrapMode: Text.WordWrap
-                        horizontalAlignment: Text.AlignHCenter
-                        Layout.fillWidth: true
+                Paginas.ListaDetalle {
+                    id: listaDetallePagina
+                    listaId: ventana.listaActualId
+                    listaNombre: ventana.listaActualNombre
+                    onVolver: ventana.irA("listas")
+                    onAbierto: function(proveedor, referencia) {
+                        ventana.abrirFicha(proveedor, referencia)
                     }
+                    onIrInicio: ventana.irA("inicio")
+                    onEliminada: ventana.irA("listas")
+                }
 
-                    Comp.Boton {
-                        visible: servidor.estado === "error"
-                        texto: Textos.t("app.reintentar")
-                        destacado: true
-                        Layout.alignment: Qt.AlignHCenter
-                        onPulsado: servidor.iniciar("")
+                Paginas.Perfil {
+                    id: perfilPagina
+                    onAbierto: function(proveedor, referencia) {
+                        ventana.abrirFicha(proveedor, referencia)
                     }
+                    onIrInicio: ventana.irA("inicio")
+                    onAbrirHistorial: ventana.irA("historial")
                 }
             }
+        }
+    }
 
-            Rectangle {
-                visible: ventana.aviso !== ""
-                anchors.horizontalCenter: parent.horizontalCenter
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: 22
-                width: Math.min(640, parent.width - 60)
-                height: avisoTexto.implicitHeight + 24
-                radius: 8
-                color: Tema.avisoFondo
-                border.color: Tema.acento
-                border.width: 1
-                z: 20
+    // Aviso flotante de errores o confirmaciones.
+    Rectangle {
+        visible: ventana.aviso !== ""
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 22
+        width: Math.min(640, parent.width - 60)
+        height: avisoTexto.implicitHeight + 24
+        radius: 10
+        color: Tema.avisoFondo
+        border.color: Tema.acento
+        border.width: 1
+        z: 20
+        Text {
+            id: avisoTexto
+            anchors.centerIn: parent
+            width: parent.width - 28
+            text: ventana.aviso
+            color: Tema.texto
+            font.family: Tema.fuente
+            font.pixelSize: 13
+            wrapMode: Text.WordWrap
+            horizontalAlignment: Text.AlignHCenter
+        }
+        MouseArea {
+            anchors.fill: parent
+            onClicked: ventana.aviso = ""
+        }
+    }
 
-                Text {
-                    id: avisoTexto
-                    anchors.centerIn: parent
-                    width: parent.width - 28
-                    text: ventana.aviso
-                    color: Tema.texto
-                    font.family: Tema.fuente
-                    font.pixelSize: 13
-                    wrapMode: Text.WordWrap
-                    horizontalAlignment: Text.AlignHCenter
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: ventana.aviso = ""
-                }
+    // Arranque del servidor: misma composición centrada que la app WinUI.
+    Rectangle {
+        visible: !ventana.servidorListo || servidor.estado === "error"
+        anchors.fill: parent
+        color: "transparent"
+        z: 30
+        Rectangle {
+            anchors.fill: parent
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: Tema.gradiente0 }
+                GradientStop { position: 0.5; color: Tema.gradiente1 }
+                GradientStop { position: 1.0; color: Tema.gradiente2 }
+            }
+        }
+        ColumnLayout {
+            anchors.centerIn: parent
+            width: Math.min(460, parent.width - 80)
+            spacing: 12
+            Image {
+                Layout.alignment: Qt.AlignHCenter
+                width: 92
+                height: 92
+                source: Qt.resolvedUrl("iconos/marca.png")
+                sourceSize.width: 184
+                sourceSize.height: 184
+                smooth: true
+                fillMode: Image.PreserveAspectFit
+            }
+            Text {
+                Layout.alignment: Qt.AlignHCenter
+                text: "RoNa"
+                color: Tema.texto
+                font.family: Tema.fuente
+                font.pixelSize: 34
+                font.bold: true
+            }
+            Text {
+                Layout.alignment: Qt.AlignHCenter
+                text: servidor.estado === "error"
+                    ? Textos.t("app.noServidor") : Textos.t("app.cargandoTitulo")
+                color: Tema.texto
+                font.family: Tema.fuente
+                font.pixelSize: 15
+                font.bold: true
+                horizontalAlignment: Text.AlignHCenter
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+            }
+            BusyIndicator {
+                running: servidor.estado === "iniciando"
+                visible: servidor.estado !== "error"
+                Layout.alignment: Qt.AlignHCenter
+                Layout.preferredWidth: 30
+                Layout.preferredHeight: 30
+            }
+            Text {
+                Layout.fillWidth: true
+                text: servidor.estado === "error" ? servidor.error : Textos.t("app.cargandoDetalle")
+                color: servidor.estado === "error" ? Tema.peligro : Tema.textoMuted
+                font.family: Tema.fuente
+                font.pixelSize: 13
+                wrapMode: Text.WordWrap
+                horizontalAlignment: Text.AlignHCenter
+            }
+            Comp.Boton {
+                visible: servidor.estado === "error"
+                texto: Textos.t("app.reintentar")
+                destacado: true
+                Layout.alignment: Qt.AlignHCenter
+                onPulsado: servidor.iniciar("")
             }
         }
     }
@@ -430,11 +790,15 @@ ApplicationWindow {
             // antes de que el usuario entre en Ajustes.
             api.cargarAjustes()
 
-            // Recorridos de desarrollo: RONA_GUION=ficha|buscar|ajustes|descargas|reproducir
+            // Recorridos de desarrollo: RONA_GUION=ficha|buscar|ajustes|descargas|
+            // historial|listas|perfil|reproducir
             if (guion === "ficha" || guion === "reproducir") ventana.abrirFicha("fixture", "aurora-nocturna")
-            else if (guion === "buscar") ventana.irA("buscar")
+            else if (guion === "buscar") ventana.buscarDesdeTexto("aurora")
             else if (guion === "ajustes") ventana.irA("ajustes")
             else if (guion === "descargas") ventana.irA("descargas")
+            else if (guion === "historial") ventana.irA("historial")
+            else if (guion === "listas") ventana.irA("listas")
+            else if (guion === "perfil") ventana.irA("perfil")
 
             if (enlaceArranque && (enlaceArranque.query
                     || (enlaceArranque.provider && enlaceArranque.ref))) {

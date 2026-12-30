@@ -79,6 +79,91 @@ private slots:
                     return;
                 }
 
+                if (ruta == QLatin1String("/api/discover/top100")) {
+                    responder(socket, 200, QByteArrayLiteral("application/json"),
+                              QByteArrayLiteral("{\"items\":[{\"anilistId\":1,\"title\":\"Top Uno\","
+                                                "\"cover\":\"/api/anilist/image/cover/1\",\"score\":88}]}"));
+                    return;
+                }
+                if (ruta == QLatin1String("/api/discover/trending")) {
+                    responder(socket, 200, QByteArrayLiteral("application/json"),
+                              QByteArrayLiteral("{\"items\":[{\"anilistId\":2,\"title\":\"Popular Dos\","
+                                                "\"cover\":\"/api/anilist/image/cover/2\"}]}"));
+                    return;
+                }
+                if (ruta == QLatin1String("/api/discover/movies")) {
+                    responder(socket, 200, QByteArrayLiteral("application/json"),
+                              QByteArrayLiteral("{\"items\":[{\"anilistId\":3,\"title\":\"Película Tres\","
+                                                "\"cover\":\"/api/anilist/image/cover/3\"}]}"));
+                    return;
+                }
+                if (ruta == QLatin1String("/api/watch/history")) {
+                    const int numero = consulta.queryItemValue(QStringLiteral("page")).toInt();
+                    QJsonObject item;
+                    item.insert(QStringLiteral("id"), 11);
+                    item.insert(QStringLiteral("title"), QStringLiteral("Aurora Nocturna"));
+                    item.insert(QStringLiteral("episodeNumber"), 3);
+                    item.insert(QStringLiteral("ratio"), 0.25);
+                    item.insert(QStringLiteral("finished"), false);
+                    QJsonArray items;
+                    items.append(item);
+                    QJsonObject cuerpo;
+                    cuerpo.insert(QStringLiteral("items"), items);
+                    cuerpo.insert(QStringLiteral("page"), numero <= 0 ? 1 : numero);
+                    cuerpo.insert(QStringLiteral("hasMore"), numero <= 1);
+                    responder(socket, 200, QByteArrayLiteral("application/json"),
+                              QJsonDocument(cuerpo).toJson(QJsonDocument::Compact));
+                    return;
+                }
+                if (ruta == QLatin1String("/api/profile")) {
+                    responder(socket, 200, QByteArrayLiteral("application/json"),
+                              QByteArrayLiteral("{\"favorites\":[{\"title\":\"Favorita\"}],"
+                                                "\"watched\":[],\"planToWatch\":[{\"title\":\"Pendiente\"}],"
+                                                "\"history\":{\"items\":[{\"title\":\"Última\"}],"
+                                                "\"page\":1,\"hasMore\":false}}"));
+                    return;
+                }
+                if (ruta == QLatin1String("/api/lists") && metodo == QLatin1String("GET")) {
+                    const QString providerId = consulta.queryItemValue(QStringLiteral("providerId"));
+                    QJsonObject lista;
+                    lista.insert(QStringLiteral("id"), 7);
+                    lista.insert(QStringLiteral("name"), QStringLiteral("Finde"));
+                    lista.insert(QStringLiteral("itemCount"), 2);
+                    if (!providerId.isEmpty()) lista.insert(QStringLiteral("contains"), true);
+                    QJsonArray listas;
+                    listas.append(lista);
+                    QJsonObject cuerpo;
+                    cuerpo.insert(QStringLiteral("lists"), listas);
+                    responder(socket, 200, QByteArrayLiteral("application/json"),
+                              QJsonDocument(cuerpo).toJson(QJsonDocument::Compact));
+                    return;
+                }
+                if (ruta == QLatin1String("/api/lists") && metodo == QLatin1String("POST")) {
+                    responder(socket, 201, QByteArrayLiteral("application/json"),
+                              QByteArrayLiteral("{\"id\":8,\"name\":\"Nueva\",\"itemCount\":0}"));
+                    return;
+                }
+                if (ruta == QLatin1String("/api/lists/7") && metodo == QLatin1String("GET")) {
+                    responder(socket, 200, QByteArrayLiteral("application/json"),
+                              QByteArrayLiteral("{\"id\":7,\"name\":\"Finde\",\"items\":[{\"title\":\"Aurora\","
+                                                "\"ref\":{\"providerId\":\"p\",\"value\":\"r\"}}]}"));
+                    return;
+                }
+                if (ruta == QLatin1String("/api/lists/7") && metodo == QLatin1String("PATCH")) {
+                    responder(socket, 200, QByteArrayLiteral("application/json"),
+                              QByteArrayLiteral("{\"id\":7,\"name\":\"Renombrada\",\"itemCount\":2}"));
+                    return;
+                }
+                if (ruta == QLatin1String("/api/lists/7") && metodo == QLatin1String("DELETE")) {
+                    responder(socket, 204, QByteArrayLiteral("application/json"), QByteArray());
+                    return;
+                }
+                if (ruta == QLatin1String("/api/lists/7/items")
+                    && (metodo == QLatin1String("POST") || metodo == QLatin1String("DELETE"))) {
+                    responder(socket, 204, QByteArrayLiteral("application/json"), QByteArray());
+                    return;
+                }
+
                 if (ruta == QLatin1String("/api/search")) {
                     const QString q = consulta.queryItemValue(QStringLiteral("q"));
                     if (q == QLatin1String("error-http")) {
@@ -387,6 +472,97 @@ private slots:
             QStringLiteral("/api/anime/paginado/serie/episodes?page=2")));
         QVERIFY(m_servidor.rutas.contains(
             QStringLiteral("/api/anime/paginado/serie/episodes?page=3")));
+    }
+
+    void descubrimientoHistorialPerfilYListasLleganPorLaApi() {
+        m_servidor.limpiarRutas();
+
+        QSignalSpy top(&m_api, &Api::descubrimientoTopListo);
+        QSignalSpy popular(&m_api, &Api::descubrimientoPopularListo);
+        QSignalSpy peliculas(&m_api, &Api::descubrimientoPeliculasListo);
+        QSignalSpy falloDescubrimiento(&m_api, &Api::descubrimientoFallido);
+        m_api.cargarDescubrimiento();
+        QTRY_VERIFY_WITH_TIMEOUT(top.count() == 1 && popular.count() == 1
+                                     && peliculas.count() == 1, 5000);
+        QVERIFY(falloDescubrimiento.isEmpty());
+        QCOMPARE(top.takeFirst().at(0).toList().first().toMap().value(QStringLiteral("title")).toString(),
+                 QStringLiteral("Top Uno"));
+        QCOMPARE(popular.takeFirst().at(0).toList().first().toMap().value(QStringLiteral("title")).toString(),
+                 QStringLiteral("Popular Dos"));
+        QCOMPARE(peliculas.takeFirst().at(0).toList().first().toMap().value(QStringLiteral("title")).toString(),
+                 QStringLiteral("Película Tres"));
+        QVERIFY(m_servidor.rutas.contains(QStringLiteral("/api/discover/top100")));
+        QVERIFY(m_servidor.rutas.contains(QStringLiteral("/api/discover/trending")));
+        QVERIFY(m_servidor.rutas.contains(QStringLiteral("/api/discover/movies?limit=30")));
+
+        QSignalSpy historial(&m_api, &Api::historialCargado);
+        QSignalSpy falloHistorial(&m_api, &Api::historialCargaFallida);
+        m_api.cargarHistorial(1);
+        QTRY_COMPARE_WITH_TIMEOUT(historial.count(), 1, 5000);
+        QVERIFY(falloHistorial.isEmpty());
+        const QList<QVariant> carga = historial.takeFirst();
+        QCOMPARE(carga.at(0).toList().size(), 1);
+        QCOMPARE(carga.at(0).toList().first().toMap().value(QStringLiteral("title")).toString(),
+                 QStringLiteral("Aurora Nocturna"));
+        QCOMPARE(carga.at(1).toInt(), 1);
+        QCOMPARE(carga.at(2).toBool(), true);
+        QVERIFY(m_servidor.rutas.contains(QStringLiteral("/api/watch/history?page=1")));
+
+        QSignalSpy perfil(&m_api, &Api::perfilListo);
+        QSignalSpy falloPerfil(&m_api, &Api::perfilFallido);
+        m_api.cargarPerfil();
+        QTRY_COMPARE_WITH_TIMEOUT(perfil.count(), 1, 5000);
+        QVERIFY(falloPerfil.isEmpty());
+        const QVariantMap datos = perfil.takeFirst().at(0).toMap();
+        QCOMPARE(datos.value(QStringLiteral("favorites")).toList().size(), 1);
+        QCOMPARE(datos.value(QStringLiteral("history")).toMap()
+                     .value(QStringLiteral("items")).toList().size(), 1);
+
+        QSignalSpy listas(&m_api, &Api::listasCargadas);
+        QSignalSpy detalle(&m_api, &Api::listaDetalleListo);
+        QSignalSpy creada(&m_api, &Api::listaCreada);
+        QSignalSpy renombrada(&m_api, &Api::listaRenombrada);
+        QSignalSpy eliminada(&m_api, &Api::listaEliminada);
+        QSignalSpy cambios(&m_api, &Api::listasCambiadas);
+        QSignalSpy falloLista(&m_api, &Api::listaFallida);
+
+        m_api.cargarListas(QStringLiteral("p"), QStringLiteral("r"));
+        QTRY_COMPARE_WITH_TIMEOUT(listas.count(), 1, 5000);
+        const QList<QVariant> consultaLista = listas.takeFirst();
+        QCOMPARE(consultaLista.at(0).toList().first().toMap()
+                     .value(QStringLiteral("contains")).toBool(), true);
+        QCOMPARE(consultaLista.at(1).toString(), QStringLiteral("p"));
+        QCOMPARE(consultaLista.at(2).toString(), QStringLiteral("r"));
+        QVERIFY(m_servidor.rutas.contains(QStringLiteral("/api/lists?providerId=p&ref=r")));
+
+        m_api.cargarLista(7);
+        QTRY_COMPARE_WITH_TIMEOUT(detalle.count(), 1, 5000);
+        QCOMPARE(detalle.takeFirst().at(0).toMap().value(QStringLiteral("name")).toString(),
+                 QStringLiteral("Finde"));
+
+        m_api.crearLista(QStringLiteral("  Nueva  "));
+        QTRY_COMPARE_WITH_TIMEOUT(creada.count(), 1, 5000);
+        QCOMPARE(creada.takeFirst().at(0).toMap().value(QStringLiteral("id")).toLongLong(), 8LL);
+
+        m_api.renombrarLista(7, QStringLiteral("Renombrada"));
+        QTRY_COMPARE_WITH_TIMEOUT(renombrada.count(), 1, 5000);
+        QCOMPARE(renombrada.takeFirst().at(0).toMap().value(QStringLiteral("name")).toString(),
+                 QStringLiteral("Renombrada"));
+
+        QVariantMap ref{{QStringLiteral("providerId"), QStringLiteral("p")},
+                        {QStringLiteral("value"), QStringLiteral("r")}};
+        m_api.agregarALista(7, ref);
+        QTRY_VERIFY_WITH_TIMEOUT(cambios.count() >= 3, 5000);
+        m_api.quitarDeLista(7, QStringLiteral("p"), QStringLiteral("r"));
+        QTRY_VERIFY_WITH_TIMEOUT(cambios.count() >= 4, 5000);
+        QVERIFY(m_servidor.rutas.contains(
+            QStringLiteral("/api/lists/7/items?providerId=p&ref=r")));
+
+        m_api.eliminarLista(7);
+        QTRY_COMPARE_WITH_TIMEOUT(eliminada.count(), 1, 5000);
+        QCOMPARE(eliminada.takeFirst().at(0).toLongLong(), 7LL);
+        QTRY_VERIFY_WITH_TIMEOUT(cambios.count() >= 5, 5000);
+        QVERIFY(falloLista.isEmpty());
     }
 
 private:

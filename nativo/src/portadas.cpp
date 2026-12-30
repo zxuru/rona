@@ -35,6 +35,72 @@ QString Portadas::idPara(const QString &proveedor, const QString &referencia) co
         QCryptographicHash::hash(datos, QCryptographicHash::Sha1).toHex());
 }
 
+QString Portadas::idParaRuta(const QString &ruta) const {
+    QByteArray datos(1, '\0');
+    datos.append(ruta.toUtf8());
+    return QString::fromLatin1(
+        QCryptographicHash::hash(datos, QCryptographicHash::Sha1).toHex());
+}
+
+void Portadas::solicitarRuta(const QString &ruta) {
+    if (m_baseUrl.isEmpty() || !ruta.startsWith(QStringLiteral("/api/anilist/image/"))) return;
+
+    const QString clave = idParaRuta(ruta);
+    {
+        QMutexLocker bloqueo(&m_mutex);
+        auto it = m_entradas.find(clave);
+        if (it != m_entradas.end() && it->estado != Estado::SinSolicitar) return;
+        Entrada entrada;
+        entrada.referencia = ruta;
+        entrada.estado = Estado::Solicitada;
+        m_entradas.insert(clave, entrada);
+    }
+
+    const int generacion = m_generacion;
+    QNetworkRequest peticion(QUrl(m_baseUrl + ruta));
+    peticion.setRawHeader("Cookie", m_cookie.toUtf8());
+    peticion.setRawHeader("Accept", "image/*");
+    peticion.setTransferTimeout(20000);
+
+    QNetworkReply *respuesta = m_red.get(peticion);
+    connect(respuesta, &QNetworkReply::finished, this,
+            [this, respuesta, clave, generacion, ruta]() {
+                const QByteArray cuerpo = respuesta->readAll();
+                const int status =
+                    respuesta->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+                respuesta->deleteLater();
+                if (generacion != m_generacion) return;
+
+                QImage imagen;
+                if (status == 200) imagen.loadFromData(cuerpo);
+                if (!imagen.isNull()
+                    && (imagen.width() > 640 || imagen.height() > 960)) {
+                    imagen = imagen.scaled(640, 960, Qt::KeepAspectRatio,
+                                           Qt::SmoothTransformation);
+                }
+
+                if (imagen.isNull()) {
+                    QMutexLocker bloqueo(&m_mutex);
+                    auto it = m_entradas.find(clave);
+                    if (it != m_entradas.end()) it->estado = Estado::Fallida;
+                    bloqueo.unlock();
+                    emit portadaFallida(QString(), ruta);
+                    return;
+                }
+
+                {
+                    QMutexLocker bloqueo(&m_mutex);
+                    auto it = m_entradas.find(clave);
+                    if (it == m_entradas.end()) return;
+                    it->imagen = imagen;
+                    it->estado = Estado::Lista;
+                }
+                ++m_revision;
+                emit portadaLista(QString(), ruta);
+                emit revisionCambiada();
+            });
+}
+
 bool Portadas::cargada(const QString &id) const {
     QMutexLocker bloqueo(&m_mutex);
     const auto it = m_entradas.constFind(id);

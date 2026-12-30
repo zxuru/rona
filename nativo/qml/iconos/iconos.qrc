@@ -1,20 +1,27 @@
 <!DOCTYPE RCC>
 <RCC version="1.0">
   <qresource prefix="/qml/iconos">
+    <file>actualizar.svg</file>
     <file>ajustes.svg</file>
     <file>atras.svg</file>
     <file>avanzar10.svg</file>
     <file>basura.svg</file>
     <file>buscar.svg</file>
     <file>carpeta.svg</file>
+    <file>cerrar.svg</file>
     <file>corazon.svg</file>
     <file>descargar.svg</file>
     <file>descargas.svg</file>
+    <file>editar.svg</file>
     <file>fuente.svg</file>
     <file>inicio.svg</file>
+    <file>lista.svg</file>
+    <file>marca.png</file>
     <file>mas.svg</file>
+    <file>menu.svg</file>
     <file>pantallaCompleta.svg</file>
     <file>pausa.svg</file>
+    <file>perfil.svg</file>
     <file>play.svg</file>
     <file>reintentar.svg</file>
     <file>reloj.svg</file>

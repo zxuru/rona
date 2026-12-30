@@ -27,6 +27,10 @@ public:
     Q_INVOKABLE void configurar(const QString &baseUrl, const QString &cookie);
     Q_INVOKABLE QString idPara(const QString &proveedor, const QString &referencia) const;
     Q_INVOKABLE void solicitar(const QString &proveedor, const QString &referencia);
+    // Imágenes locales de AniList (`/api/anilist/image/...`): también necesitan
+    // la cookie de sesión, así que pasan por la misma caché nativa.
+    Q_INVOKABLE QString idParaRuta(const QString &ruta) const;
+    Q_INVOKABLE void solicitarRuta(const QString &ruta);
     Q_INVOKABLE bool cargada(const QString &id) const;
 
     int revision() const { return m_revision; }

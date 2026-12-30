@@ -105,27 +105,48 @@ offscreen.
 
 ## Qué hace hoy
 
-- **Interfaz**: iconos SVG monocromos propios en `qml/iconos/` (23 archivos, trazo 1,75 sobre
-  lienzo de 24) teñidos con `Tema.texto`/`Tema.textoDim`/`Tema.acento` mediante el proveedor
-  `image://icono` (`src/iconos.*`). `Boton.qml` tiene variantes primaria, secundaria, icono y
-  activo (tinte coral para filtros o marcas ya seleccionadas; mínimo 36×36, radio 9 y transición
-  de color), hover, pressed, disabled, anillo de foco de teclado de 2 px y tooltip con el atajo
-  cuando existe. La opción `sobreVideo` da a los botones que van encima del vídeo fondo de cristal
-  oscuro y texto claro en ambos temas. La barra lateral
-  (Inicio, Buscar, Descargas, Ajustes), la barra superior del reproductor y las acciones
-  principales llevan icono; el resto son botones de texto.
-- **Inicio**: Continuar viendo con barra de progreso de 4 px, «Ep. N · X min restantes» y
-  «Quitar del historial» como icono sobre la portada (visible al pasar el ratón o enfocar, sin
-  mover la tarjeta); «Recomendado para ti» con `GET /api/recommendations?limit=10`; banda de
-  géneros derivada de las etiquetas reales de esas recomendaciones; Novedades, Tendencias,
-  Favoritos y Quiero ver. Bajo cada portada va «año · tipo · n.º de episodios» sólo si el dato
-  real existe (nunca el identificador del proveedor). Mientras carga muestra 2 filas de 5
-  tarjetas de esqueleto de 158×204; si falla, mensaje y «Reintentar».
-- **Buscar**: búsqueda incremental por SSE contra todos los proveedores activos. Mientras busca
-  pinta 8 tarjetas de esqueleto; estados de vacío inicial («¿Qué quieres ver?» + ayuda), cero
-  resultados («Nada para “consulta”» + «Borrar búsqueda») y error con «Reintentar». Con
-  `adultContent` activo enseña bajo el contador el chip «Filtro +18 activo · Cambiar en Ajustes»
-  (el servidor no informa de cuántos títulos ocultó y no se inventa la cifra).
+- **Interfaz alineada con WinUI (30/12/2026)**: la paleta, los radios y la composición vienen de
+  `nativo/qml/tema.js` y siguen a `nativo-win/` (tinta ciruela con degradado, superficies
+  violáceas, crema y naranja `#FF6A3D`). La barra lateral agrupada («Explorar», «Tu biblioteca»,
+  «Sistema») mide 232 px, se colapsa a iconos de 72 px y lleva la marca, la tarjeta «Tu progreso se
+  guarda solo» y la versión. La barra superior contiene el buscador con lupa, borrado y Enter. La
+  ventana mide 1260×820 y no baja de 960×640. Los iconos SVG propios (`qml/iconos/`, 29 SVG
+  más el PNG de marca y su `iconos.qrc`) se tiñen con el color pedido mediante `image://icono`. `Boton.qml` tiene
+  variantes primaria (degradado naranja), secundaria, fantasma, icono, activo y `sobreVideo`, con
+  hover, pulsado, deshabilitado, anillo de foco de 2 px y tooltip. La barra lateral y la superior
+  desaparecen en el reproductor para dejar todo el ancho al vídeo.
+- **Inicio**: Continuar viendo con tarjetas anchas de 356×140 px (portada de 96 px, episodio, barra
+  de 4 px, minutos restantes, botón de reproducción con halo y X para quitar del historial);
+  Quiero ver siempre visible con una pista cuando está vacío; Mis listas con hasta tres listas y
+  sus primeras portadas; Novedades; Top 100 de AniList con puesto y nota; Popular ahora; Películas
+  más vistas; y debajo «Recomendado para ti» (`GET /api/recommendations?limit=10`), la banda de
+  géneros derivada de sus etiquetas y las filas Tendencias y Favoritos. Cada bloque de AniList se
+  pide por su cuenta: si falla, se muestra un aviso y el resto de Inicio sigue. Mientras carga
+  muestra 2 filas de 5 tarjetas de esqueleto de 158×204; si falla la carga base, mensaje y
+  «Reintentar».
+- **Buscar**: búsqueda incremental por SSE contra todos los proveedores activos, con campo propio
+  de 48 px y el buscador superior sincronizado. Mientras busca pinta 8 tarjetas de esqueleto;
+  estados de vacío inicial («¿Qué quieres ver?» + ayuda + sugerencias), cero resultados («Nada para
+  “consulta”» + «Borrar búsqueda») y error con «Reintentar». Con `adultContent` activo enseña bajo
+  el contador el chip «Filtro +18 activo · Cambiar en Ajustes» (el servidor no informa de cuántos
+  títulos ocultó y no se inventa la cifra). Las tarjetas usan `TarjetaAnime` (170×244, título de
+  cuatro líneas y pie).
+- **Historial**: página propia con `GET /api/watch/history?page=N` (50 episodios por página),
+  tarjetas anchas con portada, episodio, progreso, estado y fecha, «Cargar más» y la X para quitar
+  un episodio del historial (`DELETE /api/watch/episode`). Incluye estados de carga, error, vacío
+  y «Actualizar».
+- **Mis listas**: `GET/POST/PATCH/DELETE /api/lists` y las rutas de sus títulos. La página lista
+  cada lista con su contador y acciones Abrir/Renombrar; el diálogo sirve para crear o renombrar.
+  El detalle (`ListaDetalle.qml`) muestra sus obras en tarjetas, quita un título con la X y
+  permite renombrar o eliminar la lista con confirmación. En la ficha, «Añadir a lista» abre un
+  diálogo con las listas del usuario (marca/desmarca) y permite crear una nueva y añadir el título
+  en un solo paso.
+- **Perfil**: una sola lectura de `GET /api/profile` pinta cuatro contadores (Favoritos, Quiero
+  ver, Vistos y En el historial), las filas de portadas de Favoritos, Quiero ver y Vistos, y las
+  últimas reproducciones con acceso al Historial completo.
+- **Portadas**: se piden a `/api/cover/:proveedor/:ref` o, para AniList, a la ruta local
+  `/api/anilist/image/...` (sólo esa familia) con la cookie de sesión, y se guardan en una caché en
+  memoria; las tarjetas muestran sus iniciales mientras tanto o si la portada falla.
 - **Ficha**: columna centrada de hasta 1160 px, portada real de 200×300 y cabecera con chips
   legibles para formato, año, estado («En emisión», «Finalizado», «Próximamente») y número de
   episodios; nunca se pinta el valor crudo de la API. Debajo van título original, géneros,
@@ -133,8 +154,10 @@ offscreen.
   «Continuar Ep. N» si hay un episodio a medias, «Ver Ep. N» para el primer capítulo pendiente,
   «Volver a ver» si ya está todo visto o «Ver película»/«Continuar película» para películas.
   Favoritos, «Quiero ver» y «Marcar como visto» siguen alternándose con sus listas reales, pero
-  cuando están activos usan la variante `activo` (tinte y borde coral) en vez de competir como
-  botones primarios. La lista de episodios es una única superficie con separadores finos, no una
+  cuando están activos usan la variante `activo` (tinte y borde naranja) en vez de competir como
+  botones primarios. «Añadir a lista» abre un diálogo con las listas del usuario para marcar o
+  desmarcar el título y crear una nueva allí mismo. La lista de episodios es una única superficie
+  con separadores finos, no una
   tarjeta por fila: número en insignia, título, duración y modalidad, porcentaje y minutos
   restantes junto al título, barra de progreso de 3 px y chip «Visto»; sólo el episodio sugerido
   lleva el «Ver» primario, el resto secundario, y «Descargar» queda visible con opacidad reducida
@@ -146,9 +169,6 @@ offscreen.
   para marcar un episodio suelto como visto: el visto por episodio sale del progreso de
   reproducción guardado por el servidor; «Marcar como visto» es la marca del título
   (`POST /api/watched-titles`).
-- **Portadas**: se piden a `/api/cover/:proveedor/:ref` con la cookie de sesión y se
-  guardan en una caché en memoria; las tarjetas muestran sus iniciales mientras
-  tanto o si la portada falla.
 - **Descargas**: página propia que lista `GET /api/downloads`, crea con
   `POST /api/downloads` desde la ficha, pausa y reanuda con
   `POST /api/downloads/:id/pause|resume`, quita con `DELETE /api/downloads/:id` y
@@ -300,7 +320,7 @@ también despierta la GPU al consultarla, así que conviene mirar `runtime_statu
 | `RONA_NATIVA_URL` o `--url <url-de-arranque>` | Conectarse a un servidor ya arrancado (el token de arranque se canjea una sola vez). |
 | `RONA_SOCKET` | Ruta del socket de instancia única en Linux; en Windows se convierte en un nombre de named pipe estable (útil para pruebas o perfiles aislados). |
 | `RONA_SIN_BANDEJA=1` o `--sin-bandeja` | No crea el icono de bandeja aunque el escritorio lo soporte. |
-| `RONA_GUION=ficha\|buscar\|ajustes\|descargas\|reproducir` | Recorrido automático para desarrollo y capturas. Usa el título `fixture/aurora-nocturna`. |
+| `RONA_GUION=inicio\|ficha\|buscar\|ajustes\|descargas\|historial\|listas\|perfil\|reproducir` | Recorrido automático para desarrollo y capturas. `ficha` y `reproducir` usan `fixture/aurora-nocturna`. |
 | `RONA_CAPTURA=/ruta.png` y `RONA_CAPTURA_MS=6000` | Guarda una captura de la ventana para revisar el render. |
 | `RONA_CIERRE_MS=N` | Desarrollo/pruebas: pide cerrar la ventana a los N ms (para comprobar el cierre real). |
 | `RONA_SALIR_MS=N` | Desarrollo/pruebas: pulsa «Salir» de la bandeja a los N ms (mismo cierre ordenado que el menú). |
@@ -327,9 +347,11 @@ nativo/
   src/iconos.*             proveedor `image://icono/...` que tiñe y rasteriza los SVG propios
   src/subtitulos.*         análisis de WebVTT a señales de tiempo
   qml/Main.qml             ventana, navegación, cierre a bandeja y enlaces
-  qml/paginas/             Inicio, Buscar, Ficha, Reproductor, Descargas, Ajustes
-  qml/componentes/         Pieza, Fila, Boton, Icono, Esqueleto
-  qml/iconos/              SVG monocromos propios y su iconos.qrc
+  qml/paginas/             Inicio, Buscar, Ficha, Reproductor, Descargas, Ajustes, Historial,
+                           Listas, ListaDetalle, Perfil
+  qml/componentes/         TarjetaAnime, TarjetaContinuar, TarjetaHistorial, CarruselAnime,
+                           CarruselContinuar, ItemNavegacion, Pieza, Fila, Boton, Icono, Esqueleto
+  qml/iconos/              SVG monocromos propios, PNG de marca y su iconos.qrc
   qml/qmldir               singletons Tema y Textos
   qml/tema.js              tokens claros/oscuros reactivos y utilidades visuales
   qml/textos.js            textos de la interfaz en español e inglés
@@ -359,11 +381,15 @@ por su protección SSRF, así que el cuerpo de las pistas se comprueba contra un
   la fila acaba en `failed` con «destino no permitido: loopback». Por eso no se pudo
   verificar en local una pausa a mitad de bajada ni una descarga completada con
   bytes reales; queda pendiente probarlo con una fuente pública alcanzable.
-- Paridad con la antigua web acotada a la API viva: Inicio con «Recomendado para ti» y banda de
-  géneros, Ficha con relacionados de saga y reproductor con «Siguiente episodio». Quedan fuera
-  watch party y cast, la parrilla de emisión, las filas de gusto y la presencia de Discord, además
-  del alta/instalación de plugins o repositorios y el actualizador nativo. El detalle completo y
-  las fases para Windows y Android están en `docs/plan-sin-webview.md`.
+- Paridad de interfaz con WinUI (30/12/2026): la barra lateral agrupada y colapsable, el buscador
+  superior, los tokens visuales, Inicio con descubrimiento y listas, Historial, Mis listas (crear,
+  renombrar, eliminar, añadir y quitar títulos), Perfil y «Añadir a lista» en la ficha ya están en
+  el cliente Qt. Siguen fuera de paridad el salto automático de opening/ending y la cuenta atrás
+  del siguiente episodio (el reproductor Qt mantiene el botón manual de saltar y «Siguiente
+  episodio» sin autoavance), las acciones avanzadas de Descargas (descargar serie, convertir a
+  MP4, limpiar completadas, cambiar carpeta y reproducir desde la descarga local), el actualizador
+  nativo, la bandeja en Windows y watch party/cast. El detalle completo y las fases para Windows y
+  Android están en `docs/plan-sin-webview.md`.
 - El aviso único de «RoNa sigue en segundo plano» al ocultar la ventana a la bandeja se pide con
   `QSystemTrayIcon::showMessage`; si el escritorio no admite mensajes del icono, no se pinta, pero
   el estado «ya avisado» sí queda marcado. Los clics del menú de bandeja siguen sin automatizarse.

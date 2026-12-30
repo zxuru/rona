@@ -103,6 +103,16 @@ public:
 
     Q_INVOKABLE void configurar(const QString &, const QString &) {}
     Q_INVOKABLE void cargarInicio() { inicios++; }
+    Q_INVOKABLE void cargarDescubrimiento() {}
+    Q_INVOKABLE void cargarHistorial(int = 1) {}
+    Q_INVOKABLE void cargarPerfil() {}
+    Q_INVOKABLE void cargarListas(const QString & = QString(), const QString & = QString()) {}
+    Q_INVOKABLE void cargarLista(qint64) {}
+    Q_INVOKABLE void crearLista(const QString &) {}
+    Q_INVOKABLE void renombrarLista(qint64, const QString &) {}
+    Q_INVOKABLE void eliminarLista(qint64) {}
+    Q_INVOKABLE void agregarALista(qint64, const QVariantMap &) {}
+    Q_INVOKABLE void quitarDeLista(qint64, const QString &, const QString &) {}
     Q_INVOKABLE void cargarAjustes() { ajustes++; }
     Q_INVOKABLE void actualizarAjustes(const QVariantMap &) {}
     Q_INVOKABLE void cargarBiblioteca() {}
@@ -131,6 +141,22 @@ public:
 
 signals:
     void feedListo(const QVariantList &items);
+    void descubrimientoTopListo(const QVariantList &items);
+    void descubrimientoPopularListo(const QVariantList &items);
+    void descubrimientoPeliculasListo(const QVariantList &items);
+    void descubrimientoFallido(const QString &mensaje);
+    void historialCargado(const QVariantList &items, int pagina, bool hayMas);
+    void historialCargaFallida(const QString &mensaje);
+    void perfilListo(const QVariantMap &perfil);
+    void perfilFallido(const QString &mensaje);
+    void listasCargadas(const QVariantList &listas, const QString &proveedor,
+                        const QString &referencia);
+    void listaDetalleListo(const QVariantMap &lista);
+    void listaCreada(const QVariantMap &lista);
+    void listaRenombrada(const QVariantMap &lista);
+    void listaEliminada(qint64 id);
+    void listasCambiadas();
+    void listaFallida(const QString &mensaje);
     void recomendacionesListas(const QVariantList &items, bool coldStart);
     void recomendacionesFallidas(const QString &mensaje);
     void tendenciasListas(const QVariantList &items);
@@ -374,15 +400,7 @@ private slots:
         QCOMPARE(api.inicios, 3);
 
         // Quitar del historial sigue funcionando y no recarga Inicio entero.
-        QList<QObject *> todos;
-        recorrer(raiz.data(), &todos);
-        QObject *fila = nullptr;
-        for (QObject *objeto : todos) {
-            if (objeto->property("permitirQuitar").toBool()) {
-                fila = objeto;
-                break;
-            }
-        }
+        QObject *fila = hijo(raiz.data(), QStringLiteral("filaContinuar"));
         QVERIFY2(fila, "no se encontró la fila de Continuar viendo");
         QVERIFY(QMetaObject::invokeMethod(fila, "quitar", Q_ARG(QVariant, QVariant(continuar))));
         QCoreApplication::processEvents();
@@ -574,6 +592,79 @@ private slots:
         QCoreApplication::processEvents();
         QCOMPARE(espia.count(), 1);
         QCOMPARE(espia.first().first().toString(), QStringLiteral("Acción"));
+    }
+
+    void inicioPintaDescubrimientoYListas() {
+        QQmlEngine motor;
+        motor.addImageProvider(QStringLiteral("icono"),
+            new IconoProvider(QDir(m_temporal.path()).filePath(QStringLiteral("iconos"))));
+        ApiInicio api;
+        PortadasInicio portadas;
+        VentanaInicio ventana;
+        motor.rootContext()->setContextProperty(QStringLiteral("api"), &api);
+        motor.rootContext()->setContextProperty(QStringLiteral("portadas"), &portadas);
+        motor.rootContext()->setContextProperty(QStringLiteral("ventana"), &ventana);
+        motor.rootContext()->setContextProperty(QStringLiteral("guion"), QString());
+
+        QQmlComponent componente(
+            &motor, QUrl::fromLocalFile(m_temporal.filePath(QStringLiteral("paginas/Inicio.qml"))));
+        QVERIFY2(!componente.isError(), qPrintable(componente.errorString()));
+        QScopedPointer<QObject> raiz(componente.create());
+        QVERIFY(raiz);
+        ventana.setServidorListo(true);
+        QCoreApplication::processEvents();
+        emit api.feedListo(QVariantList{});
+        QCoreApplication::processEvents();
+
+        auto descubrir = [](int id, const QString &titulo) {
+            QVariantMap item;
+            item.insert(QStringLiteral("anilistId"), id);
+            item.insert(QStringLiteral("title"), titulo);
+            item.insert(QStringLiteral("cover"), QStringLiteral("/api/anilist/image/cover/%1").arg(id));
+            item.insert(QStringLiteral("score"), 86);
+            return item;
+        };
+        emit api.descubrimientoTopListo(QVariantList{descubrir(1, QStringLiteral("Top Uno"))});
+        emit api.descubrimientoPopularListo(QVariantList{descubrir(2, QStringLiteral("Popular Dos"))});
+        emit api.descubrimientoPeliculasListo(QVariantList{descubrir(3, QStringLiteral("Película Tres"))});
+        QCoreApplication::processEvents();
+
+        QCOMPARE(raiz->property("top100").toList().size(), 1);
+        QCOMPARE(raiz->property("popular").toList().size(), 1);
+        QCOMPARE(raiz->property("peliculas").toList().size(), 1);
+        QVERIFY(hayTextoVisible(raiz.data(), QStringLiteral("Top 100 de AniList")));
+        QVERIFY(hayTextoVisible(raiz.data(), QStringLiteral("Popular ahora")));
+        QVERIFY(hayTextoVisible(raiz.data(), QStringLiteral("Películas más vistas")));
+        QVERIFY(hayTextoVisible(raiz.data(), QStringLiteral("Top Uno")));
+        QVERIFY(hayTextoVisible(raiz.data(), QStringLiteral("Popular Dos")));
+        QVERIFY(hayTextoVisible(raiz.data(), QStringLiteral("Película Tres")));
+
+        QVariantMap lista;
+        lista.insert(QStringLiteral("id"), 7);
+        lista.insert(QStringLiteral("name"), QStringLiteral("Finde"));
+        lista.insert(QStringLiteral("itemCount"), 1);
+        emit api.listasCargadas(QVariantList{lista}, QString(), QString());
+        QCoreApplication::processEvents();
+        QCOMPARE(raiz->property("listas").toList().size(), 1);
+        QVERIFY(hayTextoVisible(raiz.data(), QStringLiteral("Finde")));
+
+        QVariantMap itemLista = descubrir(4, QStringLiteral("Dentro de la lista"));
+        QVariantMap detalle;
+        detalle.insert(QStringLiteral("id"), 7);
+        detalle.insert(QStringLiteral("name"), QStringLiteral("Finde"));
+        detalle.insert(QStringLiteral("items"), QVariantList{itemLista});
+        emit api.listaDetalleListo(detalle);
+        QCoreApplication::processEvents();
+        QCOMPARE(raiz->property("listas").toList().first().toMap()
+                     .value(QStringLiteral("items")).toList().size(), 1);
+        QVERIFY(hayTextoVisible(raiz.data(), QStringLiteral("Dentro de la lista")));
+
+        emit api.descubrimientoFallido(QStringLiteral("AniList no responde"));
+        QCoreApplication::processEvents();
+        QCOMPARE(raiz->property("descubrimientoError").toString(), QStringLiteral("AniList no responde"));
+        QVERIFY(hayTextoVisible(raiz.data(),
+                                QStringLiteral("No se pudo cargar el descubrimiento de AniList: AniList no responde")));
+        QVERIFY(hayTextoVisible(raiz.data(), QStringLiteral("Popular Dos")));
     }
 
     void piezaMuestraMetaProgresoYQuitarSinCambiarAlto() {

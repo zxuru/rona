@@ -37,6 +37,11 @@ Item {
     // Episodios vistos del título: número (como texto) -> { finished, ratio, ... }.
     property var episodiosVistos: ({})
     property string descargandoClave: ""
+    property var listasFicha: []
+    property bool dialogoListasAbierto: false
+    property bool ocupadoLista: false
+    property bool agregarAListaNueva: false
+    property string errorLista: ""
 
     readonly property string claveActual: proveedor.length > 0 && referencia.length > 0
         ? proveedor + String.fromCharCode(31) + referencia : ""
@@ -247,6 +252,30 @@ Item {
         api.marcarQuieroVer({ providerId: pagina.proveedor, value: pagina.referencia }, nuevo)
     }
 
+    function alternarLista(lista) {
+        if (!lista || !lista.id || pagina.ocupadoLista) return
+        pagina.ocupadoLista = true
+        pagina.errorLista = ""
+        if (lista.contains === true) {
+            api.quitarDeLista(lista.id, pagina.proveedor, pagina.referencia)
+        } else {
+            api.agregarALista(lista.id, { providerId: pagina.proveedor, value: pagina.referencia })
+        }
+    }
+
+    function crearListaDesdeFicha() {
+        if (pagina.ocupadoLista) return
+        var nombre = campoNuevaListaFicha.text.trim()
+        if (nombre.length === 0) {
+            pagina.errorLista = Textos.t("listas.nombreVacio")
+            return
+        }
+        pagina.ocupadoLista = true
+        pagina.agregarAListaNueva = true
+        pagina.errorLista = ""
+        api.crearLista(nombre)
+    }
+
     function alternarVisto() {
         if (pagina.ocupadoVisto || pagina.proveedor.length === 0 || pagina.referencia.length === 0) return
         var nuevo = !pagina.marcadoVisto
@@ -274,12 +303,20 @@ Item {
         pagina.esperandoFavorito = false
         pagina.esperandoQuieroVer = false
         pagina.esperandoVisto = false
+        pagina.listasFicha = []
+        pagina.ocupadoLista = false
+        pagina.agregarAListaNueva = false
+        pagina.errorLista = ""
+        pagina.dialogoListasAbierto = false
     }
 
     function recargarBiblioteca() {
         if (pagina.proveedor.length === 0 || pagina.referencia.length === 0) return
         api.cargarBiblioteca()
         api.cargarEpisodiosVistos(pagina.proveedor, pagina.referencia)
+        if (typeof api.cargarListas === "function") {
+            api.cargarListas(pagina.proveedor, pagina.referencia)
+        }
     }
 
     function reintentarCarga() {
@@ -375,6 +412,32 @@ Item {
                 if (fila && fila.number !== undefined) mapa[String(fila.number)] = fila
             }
             pagina.episodiosVistos = mapa
+        }
+        function onListasCargadas(listas, proveedor, referencia) {
+            if (proveedor !== pagina.proveedor || referencia !== pagina.referencia) return
+            pagina.listasFicha = listas || []
+        }
+        function onListaFallida(mensaje) {
+            pagina.ocupadoLista = false
+            pagina.agregarAListaNueva = false
+            if (pagina.dialogoListasAbierto) {
+                pagina.errorLista = mensaje || Textos.t("app.noServidor")
+            }
+        }
+        function onListaCreada(lista) {
+            if (pagina.agregarAListaNueva && pagina.dialogoListasAbierto && lista && lista.id) {
+                pagina.agregarAListaNueva = false
+                campoNuevaListaFicha.text = ""
+                api.agregarALista(lista.id, { providerId: pagina.proveedor, value: pagina.referencia })
+            }
+        }
+        function onListasCambiadas() {
+            pagina.ocupadoLista = false
+            pagina.agregarAListaNueva = false
+            if (pagina.visible && pagina.proveedor.length > 0 && pagina.referencia.length > 0
+                    && typeof api.cargarListas === "function") {
+                api.cargarListas(pagina.proveedor, pagina.referencia)
+            }
         }
         function onDescargaCreada(id) { pagina.descargandoClave = "" }
         function onDescargaFallida(mensaje) { pagina.descargandoClave = "" }
@@ -843,6 +906,22 @@ Item {
                                 enabled: !pagina.ocupadoVisto && pagina.proveedor.length > 0 && pagina.referencia.length > 0
                                 onPulsado: pagina.alternarVisto()
                             }
+                            Comp.Boton {
+                                objectName: "botonListasFicha"
+                                icono: "lista"
+                                texto: Textos.t("ficha.anadirLista")
+                                variante: "secundaria"
+                                pequeno: true
+                                enabled: pagina.proveedor.length > 0 && pagina.referencia.length > 0
+                                onPulsado: {
+                                    pagina.errorLista = ""
+                                    pagina.agregarAListaNueva = false
+                                    pagina.dialogoListasAbierto = true
+                                    if (typeof api.cargarListas === "function") {
+                                        api.cargarListas(pagina.proveedor, pagina.referencia)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -1105,6 +1184,189 @@ Item {
             }
 
             Item { width: 1; height: 20 }
+        }
+    }
+
+    Dialog {
+        id: dialogoListas
+        objectName: "dialogoListasFicha"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(460, pagina.width - 60)
+        modal: true
+        padding: 0
+        closePolicy: Popup.CloseOnEscape
+        onClosed: {
+            pagina.dialogoListasAbierto = false
+            pagina.ocupadoLista = false
+            pagina.agregarAListaNueva = false
+        }
+
+        background: Rectangle {
+            radius: 16
+            color: Tema.superficie
+            border.color: Tema.bordeFuerte
+            border.width: 1
+        }
+
+        contentItem: Item {
+            implicitWidth: 400
+            implicitHeight: columnaListasFicha.implicitHeight + 44
+
+            ColumnLayout {
+                id: columnaListasFicha
+                anchors.fill: parent
+                anchors.margins: 22
+                spacing: 12
+
+                Text {
+                    Layout.fillWidth: true
+                    text: Textos.t("ficha.listasTitulo")
+                    color: Tema.texto
+                    font.family: Tema.fuente
+                    font.pixelSize: 20
+                    font.bold: true
+                }
+                Text {
+                    Layout.fillWidth: true
+                    text: Textos.t("ficha.listasAyuda")
+                    color: Tema.textoMuted
+                    font.family: Tema.fuente
+                    font.pixelSize: 12
+                    wrapMode: Text.WordWrap
+                }
+
+                Text {
+                    visible: pagina.listasFicha.length === 0
+                    Layout.fillWidth: true
+                    text: Textos.t("ficha.listaVacia")
+                    color: Tema.textoDim
+                    font.family: Tema.fuente
+                    font.pixelSize: 13
+                    wrapMode: Text.WordWrap
+                }
+
+                Repeater {
+                    model: pagina.listasFicha
+                    delegate: Rectangle {
+                        id: opcionLista
+                        property var lista: modelData
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 44
+                        radius: 10
+                        color: lista && lista.contains === true ? Tema.acentoSuave
+                            : (ratonOpcion.containsMouse ? Tema.elevada : Tema.fondoSuave)
+                        border.color: lista && lista.contains === true ? Tema.acento : Tema.regla
+                        border.width: 1
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 12
+                            anchors.rightMargin: 12
+                            spacing: 10
+                            Comp.Icono {
+                                visible: opcionLista.lista && opcionLista.lista.contains === true
+                                nombre: "visto"
+                                tamano: 16
+                                color: Tema.acentoClaro
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: opcionLista.lista ? String(opcionLista.lista.name || "") : ""
+                                color: Tema.texto
+                                font.family: Tema.fuente
+                                font.pixelSize: 14
+                                font.bold: true
+                                elide: Text.ElideRight
+                            }
+                            Text {
+                                text: opcionLista.lista && Number(opcionLista.lista.itemCount) === 1
+                                    ? Textos.t("listas.resumenUno")
+                                    : Textos.t("listas.resumen", { n: opcionLista.lista ? Number(opcionLista.lista.itemCount) || 0 : 0 })
+                                color: Tema.textoMuted
+                                font.family: Tema.fuente
+                                font.pixelSize: 11
+                            }
+                        }
+
+                        MouseArea {
+                            id: ratonOpcion
+                            objectName: "opcionListaFicha_" + index
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: pagina.alternarLista(opcionLista.lista)
+                        }
+                    }
+                }
+
+                Text {
+                    visible: pagina.errorLista.length > 0
+                    Layout.fillWidth: true
+                    text: pagina.errorLista
+                    color: Tema.peligro
+                    font.family: Tema.fuente
+                    font.pixelSize: 12
+                    wrapMode: Text.WordWrap
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    TextField {
+                        id: campoNuevaListaFicha
+                        objectName: "campoNuevaListaFicha"
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 40
+                        leftPadding: 12
+                        rightPadding: 12
+                        verticalAlignment: TextInput.AlignVCenter
+                        placeholderText: Textos.t("ficha.listaNuevaPlaceholder")
+                        color: Tema.texto
+                        placeholderTextColor: Tema.textoMuted
+                        selectionColor: Tema.acento
+                        selectedTextColor: Tema.textoSobreAcento
+                        font.family: Tema.fuente
+                        font.pixelSize: 13
+                        maximumLength: 60
+                        background: Rectangle {
+                            radius: 10
+                            color: Tema.fondoSuave
+                            border.color: campoNuevaListaFicha.activeFocus ? Tema.acento : Tema.regla
+                            border.width: 1
+                        }
+                        onAccepted: pagina.crearListaDesdeFicha()
+                    }
+                    Comp.Boton {
+                        objectName: "botonCrearListaFicha"
+                        texto: Textos.t("ficha.crearLista")
+                        destacado: true
+                        pequeno: true
+                        enabled: !pagina.ocupadoLista
+                        onPulsado: pagina.crearListaDesdeFicha()
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Item { Layout.fillWidth: true }
+                    Comp.Boton {
+                        objectName: "botonCerrarListasFicha"
+                        texto: Textos.t("ficha.cerrar")
+                        variante: "fantasma"
+                        pequeno: true
+                        onPulsado: dialogoListas.close()
+                    }
+                }
+            }
+        }
+    }
+
+    onDialogoListasAbiertoChanged: {
+        if (dialogoListasAbierto) {
+            dialogoListas.open()
+        } else if (dialogoListas.opened) {
+            dialogoListas.close()
         }
     }
 }

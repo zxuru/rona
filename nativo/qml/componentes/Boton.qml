@@ -3,9 +3,10 @@ import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import ".."
 
-// Botón común con tres variantes: primaria (acento), secundaria (superficie) e
-// icono (sólo símbolo, mínimo 36×36). Tiene hover, pressed, disabled, anillo de
-// foco de teclado de 2 px en Tema.acento y tooltip con el atajo si lo hay.
+// Botón común con las variantes del cliente WinUI: primaria (degradado naranja),
+// secundaria (superficie con borde), fantasma (sin fondo hasta el hover), activo
+// (marca encendida) e icono (sólo símbolo, mínimo 36×36). Mantiene hover,
+// pressed, disabled, anillo de foco de teclado y tooltip.
 Basic.Button {
     id: control
     property string texto: ""
@@ -27,30 +28,32 @@ Basic.Button {
     readonly property bool esPrimario: varianteEfectiva === "primaria"
     readonly property bool esIcono: varianteEfectiva === "icono"
     readonly property bool esActivo: varianteEfectiva === "activo"
+    readonly property bool esFantasma: varianteEfectiva === "fantasma"
     readonly property int tamanoIcono: iconoTamano > 0
         ? iconoTamano : (esIcono ? (grande ? 24 : 20) : (pequeno ? 16 : 18))
     readonly property color colorTexto: esPrimario
-        ? Tema.textoSobreAcento : (esActivo ? Tema.acento : (sobreVideo ? "#f8f5ef" : Tema.texto))
-    readonly property color colorFondo: esIcono
+        ? Tema.textoSobreAcento
+        : (esActivo ? Tema.acentoClaro
+            : (esFantasma ? (hovered ? Tema.texto : Tema.textoDim)
+                : (sobreVideo ? "#f8f5ef" : Tema.texto)))
+    readonly property color colorFondo: esIcono || esFantasma
         ? (down
-            ? (sobreVideo ? "#40ffffff" : Tema.presionado)
-            : (hovered ? (sobreVideo ? "#26ffffff" : Tema.elevada) : "transparent"))
+            ? (sobreVideo ? "#40ffffff" : Tema.superficiePulsada)
+            : (hovered ? (sobreVideo ? "#26ffffff" : Tema.hover) : "transparent"))
         : (esPrimario
-            ? (down ? Tema.acentoFuerte : (hovered ? Qt.lighter(Tema.acento, 1.12) : Tema.acento))
+            ? Tema.acento
             : esActivo
-                ? Qt.rgba(Tema.acento.r, Tema.acento.g, Tema.acento.b,
-                          down ? 0.26 : (hovered ? 0.2 : 0.12))
+                ? Tema.acentoSuave
                 : sobreVideo
                     ? (down ? "#40ffffff" : (hovered ? "#2effffff" : "#1affffff"))
-                    : (down ? Tema.presionado
+                    : (down ? Tema.superficiePulsada
                             : (hovered
-                                ? (Tema.nombre === "light" ? Qt.lighter(Tema.elevada, 1.04)
-                                                           : Qt.lighter(Tema.elevada, 1.18))
+                                ? (Tema.nombre === "light" ? "#F4EADF" : "#2C2138")
                                 : Tema.elevada)))
-    readonly property color colorSimbolo: esIcono && hovered && enabled
-        ? (sobreVideo ? "#ffffff" : Tema.acento) : colorTexto
-    readonly property color colorBorde: esPrimario || esIcono
-        ? "transparent" : (esActivo ? Tema.acento : (sobreVideo ? "#38ffffff" : Tema.bordeFuerte))
+    readonly property color colorSimbolo: (esIcono || esFantasma) && hovered && enabled
+        ? (sobreVideo ? "#ffffff" : Tema.acentoClaro) : colorTexto
+    readonly property color colorBorde: esPrimario || esIcono || esFantasma
+        ? "transparent" : (esActivo ? Tema.acento : (sobreVideo ? "#38ffffff" : Tema.regla))
     readonly property string textoTooltip: {
         if (atajo.length > 0) {
             return texto + (ayuda.length > 0 ? " · " + ayuda : "") + "  (" + atajo + ")"
@@ -68,7 +71,7 @@ Basic.Button {
     bottomPadding: 0
     hoverEnabled: true
     focusPolicy: Qt.StrongFocus
-    opacity: enabled ? 1 : 0.45
+    opacity: enabled ? 1 : 0.38
     Accessible.role: Accessible.Button
     Accessible.name: texto
     Accessible.description: atajo.length > 0 ? atajo : ayuda
@@ -78,10 +81,18 @@ Basic.Button {
     background: Item {
         Rectangle {
             anchors.fill: parent
-            radius: 9
-            color: control.colorFondo
+            radius: 10
+            color: control.esPrimario ? "transparent" : control.colorFondo
             border.color: control.colorBorde
-            border.width: control.esPrimario || control.esIcono ? 0 : 1
+            border.width: control.esPrimario || control.esIcono || control.esFantasma ? 0 : 1
+            gradient: control.esPrimario ? gradientePrimario : null
+            opacity: control.esPrimario ? (control.down ? 0.76 : (control.hovered ? 0.9 : 1)) : 1
+
+            Gradient {
+                id: gradientePrimario
+                GradientStop { position: 0.0; color: Tema.acentoClaro }
+                GradientStop { position: 1.0; color: Tema.acentoFuerte }
+            }
             Behavior on color { ColorAnimation { duration: 110 } }
         }
 
@@ -89,7 +100,7 @@ Basic.Button {
         Rectangle {
             anchors.fill: parent
             anchors.margins: -3
-            radius: 12
+            radius: 13
             color: "transparent"
             border.color: Tema.acento
             border.width: 2

@@ -15,6 +15,7 @@
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickStyle>
+#include <QQuickWindow>
 #include <QScopedPointer>
 #include <QSignalSpy>
 #include <QTest>
@@ -42,12 +43,17 @@ public:
 
 class VentanaFalsa : public QObject {
     Q_OBJECT
-    Q_PROPERTY(bool servidorListo READ servidorListo CONSTANT)
+    Q_PROPERTY(bool servidorListo READ servidorListo WRITE setServidorListo NOTIFY servidorListoChanged)
     Q_PROPERTY(bool adultosActivo READ adultosActivo WRITE setAdultosActivo NOTIFY adultosActivoChanged)
 
 public:
     explicit VentanaFalsa(QObject *parent = nullptr) : QObject(parent) {}
-    bool servidorListo() const { return false; }
+    bool servidorListo() const { return m_servidorListo; }
+    void setServidorListo(bool valor) {
+        if (m_servidorListo == valor) return;
+        m_servidorListo = valor;
+        emit servidorListoChanged();
+    }
     bool adultosActivo() const { return m_adultosActivo; }
     void setAdultosActivo(bool valor) {
         if (m_adultosActivo == valor) return;
@@ -57,9 +63,11 @@ public:
 
 signals:
     void adultosActivoChanged();
+    void servidorListoChanged();
 
 private:
     bool m_adultosActivo = false;
+    bool m_servidorListo = false;
 };
 
 class ApiPantallasFalsa : public QObject {
@@ -84,6 +92,17 @@ public:
     QList<qint64> eliminadas;
     QList<QVariantMap> quitados;
     QList<QVariantMap> parches;
+    QList<qint64> historialesPedidos;
+    QList<QVariantMap> listasAgregadas;
+    QStringList listasCreadas;
+    QList<QPair<qint64, QString>> listasRenombradas;
+    QList<qint64> listasEliminadas;
+    QList<qint64> listasPedidas;
+    QStringList listasQuitadas;
+    QStringList consultasListas;
+    int vecesDescubrimiento = 0;
+    int vecesPerfil = 0;
+    int vecesListas = 0;
     int vecesBiblioteca = 0;
     int vecesEpisodiosVistos = 0;
     int vecesAjustes = 0;
@@ -92,6 +111,23 @@ public:
     int vecesFicha = 0;
 
     Q_INVOKABLE void cargarAjustes() { vecesAjustes++; }
+    Q_INVOKABLE void cargarDescubrimiento() { vecesDescubrimiento++; }
+    Q_INVOKABLE void cargarHistorial(int pagina = 1) { historialesPedidos.append(pagina); }
+    Q_INVOKABLE void cargarPerfil() { vecesPerfil++; }
+    Q_INVOKABLE void cargarListas(const QString &proveedor = QString(), const QString &referencia = QString()) {
+        vecesListas++;
+        consultasListas.append(proveedor + QStringLiteral("/") + referencia);
+    }
+    Q_INVOKABLE void cargarLista(qint64 id) { listasPedidas.append(id); }
+    Q_INVOKABLE void crearLista(const QString &nombre) { listasCreadas.append(nombre); }
+    Q_INVOKABLE void renombrarLista(qint64 id, const QString &nombre) {
+        listasRenombradas.append({id, nombre});
+    }
+    Q_INVOKABLE void eliminarLista(qint64 id) { listasEliminadas.append(id); }
+    Q_INVOKABLE void agregarALista(qint64, const QVariantMap &ref) { listasAgregadas.append(ref); }
+    Q_INVOKABLE void quitarDeLista(qint64, const QString &proveedor, const QString &ref) {
+        listasQuitadas.append(proveedor + QStringLiteral("/") + ref);
+    }
     Q_INVOKABLE void actualizarAjustes(const QVariantMap &cambios) { parches.append(cambios); }
     Q_INVOKABLE void cargarBiblioteca() { vecesBiblioteca++; }
     Q_INVOKABLE void cargarFicha(const QString &, const QString &) { vecesFicha++; }
@@ -121,6 +157,22 @@ public:
 
 signals:
     void feedListo(const QVariantList &items);
+    void descubrimientoTopListo(const QVariantList &items);
+    void descubrimientoPopularListo(const QVariantList &items);
+    void descubrimientoPeliculasListo(const QVariantList &items);
+    void descubrimientoFallido(const QString &mensaje);
+    void historialCargado(const QVariantList &items, int pagina, bool hayMas);
+    void historialCargaFallida(const QString &mensaje);
+    void perfilListo(const QVariantMap &perfil);
+    void perfilFallido(const QString &mensaje);
+    void listasCargadas(const QVariantList &listas, const QString &proveedor,
+                        const QString &referencia);
+    void listaDetalleListo(const QVariantMap &lista);
+    void listaCreada(const QVariantMap &lista);
+    void listaRenombrada(const QVariantMap &lista);
+    void listaEliminada(qint64 id);
+    void listasCambiadas();
+    void listaFallida(const QString &mensaje);
     void recomendacionesListas(const QVariantList &items, bool coldStart);
     void recomendacionesFallidas(const QString &mensaje);
     void tendenciasListas(const QVariantList &items);
@@ -275,6 +327,19 @@ bool pulsar(QObject *raiz, const QString &nombre) {
     if (!QMetaObject::invokeMethod(boton, "pulsado")) return false;
     QCoreApplication::processEvents();
     return true;
+}
+
+// Monta la página en una ventana real para que los Popup/Dialog tengan Overlay
+// y se puedan probar abriéndolos con los mismos botones que usa una persona.
+bool montarEnVentana(QObject *raiz, QQuickWindow &ventana) {
+    auto *vista = qobject_cast<QQuickItem *>(raiz);
+    if (vista == nullptr) return false;
+    ventana.resize(1100, 820);
+    vista->setParentItem(ventana.contentItem());
+    vista->setWidth(1100);
+    vista->setHeight(820);
+    ventana.show();
+    return QTest::qWaitForWindowExposed(&ventana);
 }
 
 QVariantMap refMapa(const QString &proveedor, const QString &valor) {
@@ -795,28 +860,335 @@ private slots:
         QCoreApplication::processEvents();
         QCOMPARE(contarPorNombre(pagina.raiz.data(), QStringLiteral("esqueletoInicio"), true), 0);
 
-        // La tarjeta de continuar enseña progreso y minutos restantes reales, y
-        // el botón de quitar es un icono que no cambia el alto de la tarjeta.
-        QVERIFY(hayTextoVisible(pagina.raiz.data(), QStringLiteral("Ep. 3 · 19 min restantes")));
-        QObject *quitar = hijo(pagina.raiz.data(), QStringLiteral("botonQuitarHistorial"));
-        QVERIFY2(quitar != nullptr, "la tarjeta de Continuar viendo no trae «Quitar del historial»");
-        QVERIFY(visible(quitar));
-        QCOMPARE(quitar->property("texto").toString(), QStringLiteral("Quitar del historial"));
-        QCOMPARE(quitar->property("opacity").toReal(), 0.0);
-        QVERIFY(QMetaObject::invokeMethod(quitar, "pulsado"));
+        // La tarjeta ancha de Continuar viendo enseña episodio y minutos restantes
+        // reales; quitar emite la baja del episodio igual que antes.
+        QVERIFY(hayTextoVisible(pagina.raiz.data(), QStringLiteral("Episodio 3")));
+        QVERIFY(hayTextoVisible(pagina.raiz.data(), QStringLiteral("19 min restantes")));
+        QObject *fila = hijo(pagina.raiz.data(), QStringLiteral("filaContinuar"));
+        QVERIFY2(fila != nullptr, "no se encontró la fila de Continuar viendo");
+        QVERIFY(QMetaObject::invokeMethod(fila, "quitar", Q_ARG(QVariant, QVariant(item))));
         QCoreApplication::processEvents();
         QCOMPARE(pagina.api.quitados.size(), 1);
         QCOMPARE(pagina.api.quitados.first(),
                  refMapa(QStringLiteral("fixture"), QStringLiteral("aurora-nocturna#3")));
 
-        // La fila «Quiero ver» aparece sólo cuando el servidor devuelve títulos.
-        QVERIFY(!hayTextoVisible(pagina.raiz.data(), QStringLiteral("Quiero ver")));
+        // «Quiero ver» está siempre visible, con su pista cuando no hay nada; en
+        // cuanto llega un título se pinta su tarjeta.
+        QVERIFY(hayTextoVisible(pagina.raiz.data(), QStringLiteral("Quiero ver")));
+        QVERIFY(hayTextoVisible(pagina.raiz.data(),
+                                QStringLiteral("Todavía no has guardado nada en Quiero ver")));
+        QVERIFY(!hayTextoVisible(pagina.raiz.data(), QStringLiteral("Otra serie")));
         QVariantMap pendiente;
         pendiente.insert(QStringLiteral("ref"), refMapa(QStringLiteral("fixture"), QStringLiteral("otra")));
         pendiente.insert(QStringLiteral("title"), QStringLiteral("Otra serie"));
         emit pagina.api.quieroVerListos(QVariantList{pendiente});
         QCoreApplication::processEvents();
-        QVERIFY(hayTextoVisible(pagina.raiz.data(), QStringLiteral("Quiero ver")));
+        QVERIFY(hayTextoVisible(pagina.raiz.data(), QStringLiteral("Otra serie")));
+    }
+
+    void fichaAnadeYQuitaListasYCreaUna() {
+        Pagina pagina;
+        QString error;
+        QVERIFY2(pagina.cargar(m_temporal.path(), QStringLiteral("Ficha.qml"), &error),
+                 qPrintable(error));
+        QQuickWindow ventanaPrueba;
+        QVERIFY(montarEnVentana(pagina.raiz.data(), ventanaPrueba));
+        pagina.raiz->setProperty("proveedor", QStringLiteral("fixture"));
+        pagina.raiz->setProperty("referencia", QStringLiteral("aurora-nocturna"));
+        QCoreApplication::processEvents();
+
+        QVariantMap fichaDatos;
+        fichaDatos.insert(QStringLiteral("title"), QStringLiteral("Aurora Nocturna"));
+        fichaDatos.insert(QStringLiteral("format"), QStringLiteral("series"));
+        fichaDatos.insert(QStringLiteral("status"), QStringLiteral("finished"));
+        emit pagina.api.fichaLista(fichaDatos);
+        QCoreApplication::processEvents();
+        QVERIFY(pagina.api.consultasListas.contains(QStringLiteral("fixture/aurora-nocturna")));
+
+        QVERIFY(pulsar(pagina.raiz.data(), QStringLiteral("botonListasFicha")));
+        QCoreApplication::processEvents();
+        QObject *dialogo = hijo(pagina.raiz.data(), QStringLiteral("dialogoListasFicha"));
+        QVERIFY(dialogo != nullptr && dialogo->property("opened").toBool());
+        QVERIFY(hayTextoVisible(pagina.raiz.data(), QStringLiteral("Todavía no tienes listas. Crea la primera aquí abajo.")));
+
+        QVariantMap lista;
+        lista.insert(QStringLiteral("id"), 7);
+        lista.insert(QStringLiteral("name"), QStringLiteral("Finde"));
+        lista.insert(QStringLiteral("itemCount"), 2);
+        lista.insert(QStringLiteral("contains"), false);
+        emit pagina.api.listasCargadas(QVariantList{lista}, QStringLiteral("fixture"),
+                                       QStringLiteral("aurora-nocturna"));
+        QCoreApplication::processEvents();
+        QVERIFY(hayTextoVisible(pagina.raiz.data(), QStringLiteral("Finde")));
+
+        QVERIFY(QMetaObject::invokeMethod(pagina.raiz.data(), "alternarLista",
+                                          Q_ARG(QVariant, QVariant(lista))));
+        QCoreApplication::processEvents();
+        QCOMPARE(pagina.api.listasAgregadas.size(), 1);
+        QCOMPARE(pagina.api.listasAgregadas.first(),
+                 refMapa(QStringLiteral("fixture"), QStringLiteral("aurora-nocturna")));
+
+        emit pagina.api.listasCambiadas();
+        QCoreApplication::processEvents();
+        lista.insert(QStringLiteral("contains"), true);
+        emit pagina.api.listasCargadas(QVariantList{lista}, QStringLiteral("fixture"),
+                                       QStringLiteral("aurora-nocturna"));
+        QCoreApplication::processEvents();
+        const QVariantMap listaMarcada = pagina.raiz->property("listasFicha").toList().first().toMap();
+        QCOMPARE(listaMarcada.value(QStringLiteral("contains")).toBool(), true);
+
+        QVERIFY(QMetaObject::invokeMethod(pagina.raiz.data(), "alternarLista",
+                                          Q_ARG(QVariant, QVariant(listaMarcada))));
+        QCoreApplication::processEvents();
+        QCOMPARE(pagina.api.listasQuitadas,
+                 QStringList({QStringLiteral("fixture/aurora-nocturna")}));
+        emit pagina.api.listasCambiadas();
+        QCoreApplication::processEvents();
+
+        QObject *campo = hijo(pagina.raiz.data(), QStringLiteral("campoNuevaListaFicha"));
+        QVERIFY(campo != nullptr);
+        QVERIFY(campo->setProperty("text", QStringLiteral("Nueva")));
+        QVERIFY(pulsar(pagina.raiz.data(), QStringLiteral("botonCrearListaFicha")));
+        QCOMPARE(pagina.api.listasCreadas, QStringList({QStringLiteral("Nueva")}));
+        QVariantMap nueva;
+        nueva.insert(QStringLiteral("id"), 8);
+        nueva.insert(QStringLiteral("name"), QStringLiteral("Nueva"));
+        nueva.insert(QStringLiteral("itemCount"), 0);
+        emit pagina.api.listaCreada(nueva);
+        QCoreApplication::processEvents();
+        QCOMPARE(pagina.api.listasAgregadas.size(), 2);
+        QCOMPARE(pagina.api.listasAgregadas.last(),
+                 refMapa(QStringLiteral("fixture"), QStringLiteral("aurora-nocturna")));
+        emit pagina.api.listasCambiadas();
+        QCoreApplication::processEvents();
+
+        QVERIFY(pulsar(pagina.raiz.data(), QStringLiteral("botonCerrarListasFicha")));
+        QCoreApplication::processEvents();
+        QVERIFY(!dialogo->property("opened").toBool());
+    }
+
+    void historialPaginaCargaQuitaYCargaMas() {
+        Pagina pagina;
+        QString error;
+        QVERIFY2(pagina.cargar(m_temporal.path(), QStringLiteral("Historial.qml"), &error),
+                 qPrintable(error));
+        pagina.ventana.setServidorListo(true);
+        QCoreApplication::processEvents();
+        QCOMPARE(pagina.api.historialesPedidos, QList<qint64>({1}));
+        QVERIFY(hayTextoVisible(pagina.raiz.data(), QStringLiteral("Cargando tu historial…")));
+
+        QVariantMap item;
+        item.insert(QStringLiteral("id"), 1);
+        item.insert(QStringLiteral("animeRef"),
+                    refMapa(QStringLiteral("fixture"), QStringLiteral("aurora-nocturna")));
+        item.insert(QStringLiteral("episodeRef"),
+                    refMapa(QStringLiteral("fixture"), QStringLiteral("aurora-nocturna#3")));
+        item.insert(QStringLiteral("title"), QStringLiteral("Aurora Nocturna"));
+        item.insert(QStringLiteral("episodeNumber"), 3);
+        item.insert(QStringLiteral("positionS"), 300);
+        item.insert(QStringLiteral("durationS"), 1440);
+        item.insert(QStringLiteral("ratio"), 0.2);
+        item.insert(QStringLiteral("finished"), false);
+        item.insert(QStringLiteral("watchedAt"), QStringLiteral("2026-12-29T12:00:00Z"));
+        QVariantList primera;
+        primera.append(item);
+        emit pagina.api.historialCargado(primera, 1, true);
+        QCoreApplication::processEvents();
+
+        QVERIFY(hayTextoVisible(pagina.raiz.data(), QStringLiteral("Aurora Nocturna")));
+        QVERIFY(hayTextoVisible(pagina.raiz.data(), QStringLiteral("Ep. 3")));
+        QVERIFY(hayTextoQueContenga(pagina.raiz.data(), QStringLiteral("19 min restantes")));
+
+        QObject *tarjeta = hijo(pagina.raiz.data(), QStringLiteral("tarjetaHistorial_0"));
+        QVERIFY(tarjeta != nullptr);
+        QVERIFY(QMetaObject::invokeMethod(tarjeta, "quitar"));
+        QCoreApplication::processEvents();
+        QCOMPARE(pagina.api.quitados.size(), 1);
+        QCOMPARE(pagina.api.quitados.first(),
+                 refMapa(QStringLiteral("fixture"), QStringLiteral("aurora-nocturna#3")));
+
+        QVERIFY(pulsar(pagina.raiz.data(), QStringLiteral("botonCargarMasHistorial")));
+        QCOMPARE(pagina.api.historialesPedidos, QList<qint64>({1, 2}));
+
+        QVariantMap segundo = item;
+        segundo.insert(QStringLiteral("id"), 2);
+        segundo.insert(QStringLiteral("title"), QStringLiteral("Otra serie"));
+        segundo.insert(QStringLiteral("finished"), true);
+        QVariantList dos;
+        dos.append(segundo);
+        emit pagina.api.historialCargado(dos, 2, false);
+        QCoreApplication::processEvents();
+        QVERIFY(hayTextoVisible(pagina.raiz.data(), QStringLiteral("Otra serie")));
+        QVERIFY(hayTextoVisible(pagina.raiz.data(), QStringLiteral("Aurora Nocturna")));
+        QVERIFY(!visible(hijo(pagina.raiz.data(), QStringLiteral("contenedorCargarMasHistorial"))));
+    }
+
+    void listasCreaYRenombraConDialogo() {
+        Pagina pagina;
+        QString error;
+        QVERIFY2(pagina.cargar(m_temporal.path(), QStringLiteral("Listas.qml"), &error),
+                 qPrintable(error));
+        QQuickWindow ventanaPrueba;
+        QVERIFY(montarEnVentana(pagina.raiz.data(), ventanaPrueba));
+        pagina.ventana.setServidorListo(true);
+        QCoreApplication::processEvents();
+        QCOMPARE(pagina.api.vecesListas, 1);
+        emit pagina.api.listasCargadas(QVariantList{}, QString(), QString());
+        QCoreApplication::processEvents();
+        QVERIFY(hayTextoVisible(pagina.raiz.data(), QStringLiteral("Aún no tienes listas")));
+
+        QVariantMap lista;
+        lista.insert(QStringLiteral("id"), 7);
+        lista.insert(QStringLiteral("name"), QStringLiteral("Finde"));
+        lista.insert(QStringLiteral("itemCount"), 2);
+        emit pagina.api.listasCargadas(QVariantList{lista}, QString(), QString());
+        QCoreApplication::processEvents();
+        QVERIFY(hayTextoVisible(pagina.raiz.data(), QStringLiteral("Finde")));
+        QVERIFY(hayTextoVisible(pagina.raiz.data(), QStringLiteral("2 títulos")));
+
+        QVERIFY(pulsar(pagina.raiz.data(), QStringLiteral("botonNuevaLista")));
+        QCoreApplication::processEvents();
+        QObject *dialogo = hijo(pagina.raiz.data(), QStringLiteral("dialogoLista"));
+        QVERIFY(dialogo != nullptr && dialogo->property("opened").toBool());
+        QObject *campo = hijo(pagina.raiz.data(), QStringLiteral("campoNombreLista"));
+        QVERIFY(campo != nullptr);
+        QVERIFY(campo->setProperty("text", QStringLiteral("Nueva")));
+        QVERIFY(pulsar(pagina.raiz.data(), QStringLiteral("botonConfirmarLista")));
+        QCoreApplication::processEvents();
+        QCOMPARE(pagina.api.listasCreadas, QStringList({QStringLiteral("Nueva")}));
+
+        QVariantMap nueva;
+        nueva.insert(QStringLiteral("id"), 8);
+        nueva.insert(QStringLiteral("name"), QStringLiteral("Nueva"));
+        nueva.insert(QStringLiteral("itemCount"), 0);
+        emit pagina.api.listaCreada(nueva);
+        emit pagina.api.listasCambiadas();
+        QCoreApplication::processEvents();
+        QCOMPARE(pagina.api.vecesListas, 2);
+
+        QVERIFY(pulsar(pagina.raiz.data(), QStringLiteral("botonRenombrarLista_7")));
+        QCoreApplication::processEvents();
+        QVERIFY(dialogo->property("opened").toBool());
+        campo = hijo(pagina.raiz.data(), QStringLiteral("campoNombreLista"));
+        QVERIFY(campo != nullptr);
+        QVERIFY(campo->setProperty("text", QStringLiteral("Finde largo")));
+        QVERIFY(pulsar(pagina.raiz.data(), QStringLiteral("botonConfirmarLista")));
+        QCoreApplication::processEvents();
+        QCOMPARE(pagina.api.listasRenombradas.size(), 1);
+        QCOMPARE(pagina.api.listasRenombradas.first().first, qint64(7));
+        QCOMPARE(pagina.api.listasRenombradas.first().second, QStringLiteral("Finde largo"));
+    }
+
+    void listaDetalleQuitaTituloRenombraYElimina() {
+        Pagina pagina;
+        QString error;
+        QVERIFY2(pagina.cargar(m_temporal.path(), QStringLiteral("ListaDetalle.qml"), &error),
+                 qPrintable(error));
+        QQuickWindow ventanaPrueba;
+        QVERIFY(montarEnVentana(pagina.raiz.data(), ventanaPrueba));
+        QVERIFY(pagina.raiz->setProperty("listaId", 7));
+        pagina.ventana.setServidorListo(true);
+        QCoreApplication::processEvents();
+        QCOMPARE(pagina.api.listasPedidas, QList<qint64>({7}));
+
+        QVariantMap item;
+        item.insert(QStringLiteral("ref"),
+                    refMapa(QStringLiteral("fixture"), QStringLiteral("aurora-nocturna")));
+        item.insert(QStringLiteral("title"), QStringLiteral("Aurora Nocturna"));
+        QVariantList items;
+        items.append(item);
+        QVariantMap detalle;
+        detalle.insert(QStringLiteral("id"), 7);
+        detalle.insert(QStringLiteral("name"), QStringLiteral("Finde"));
+        detalle.insert(QStringLiteral("items"), items);
+        emit pagina.api.listaDetalleListo(detalle);
+        QCoreApplication::processEvents();
+        QVERIFY(hayTextoVisible(pagina.raiz.data(), QStringLiteral("Finde")));
+        QVERIFY(hayTextoVisible(pagina.raiz.data(), QStringLiteral("Aurora Nocturna")));
+
+        QObject *tarjeta = hijo(pagina.raiz.data(), QStringLiteral("tarjetaLista_0"));
+        QVERIFY(tarjeta != nullptr);
+        QVERIFY(QMetaObject::invokeMethod(tarjeta, "quitar"));
+        QCoreApplication::processEvents();
+        QCOMPARE(pagina.api.listasQuitadas,
+                 QStringList({QStringLiteral("fixture/aurora-nocturna")}));
+
+        QVERIFY(pulsar(pagina.raiz.data(), QStringLiteral("botonRenombrarEstaLista")));
+        QCoreApplication::processEvents();
+        QObject *dialogo = hijo(pagina.raiz.data(), QStringLiteral("dialogoListaDetalle"));
+        QVERIFY(dialogo != nullptr && dialogo->property("opened").toBool());
+        QObject *campo = hijo(pagina.raiz.data(), QStringLiteral("campoNombreListaDetalle"));
+        QVERIFY(campo != nullptr);
+        QVERIFY(campo->setProperty("text", QStringLiteral("Finde largo")));
+        QVERIFY(pulsar(pagina.raiz.data(), QStringLiteral("botonConfirmarDialogoLista")));
+        QCoreApplication::processEvents();
+        QCOMPARE(pagina.api.listasRenombradas.size(), 1);
+        QCOMPARE(pagina.api.listasRenombradas.first().first, qint64(7));
+        QCOMPARE(pagina.api.listasRenombradas.first().second, QStringLiteral("Finde largo"));
+        QVariantMap renombrada = detalle;
+        renombrada.insert(QStringLiteral("name"), QStringLiteral("Finde largo"));
+        emit pagina.api.listaRenombrada(renombrada);
+        QCoreApplication::processEvents();
+        QVERIFY(hayTextoVisible(pagina.raiz.data(), QStringLiteral("Finde largo")));
+
+        QSignalSpy eliminada(pagina.raiz.data(), SIGNAL(eliminada()));
+        QVERIFY(pulsar(pagina.raiz.data(), QStringLiteral("botonEliminarEstaLista")));
+        QCoreApplication::processEvents();
+        QVERIFY(dialogo->property("opened").toBool());
+        QVERIFY(pulsar(pagina.raiz.data(), QStringLiteral("botonConfirmarDialogoLista")));
+        QCoreApplication::processEvents();
+        QCOMPARE(pagina.api.listasEliminadas, QList<qint64>({7}));
+        emit pagina.api.listaEliminada(7);
+        QCoreApplication::processEvents();
+        QCOMPARE(eliminada.count(), 1);
+    }
+
+    void perfilPintaSeccionesYAbreHistorial() {
+        Pagina pagina;
+        QString error;
+        QVERIFY2(pagina.cargar(m_temporal.path(), QStringLiteral("Perfil.qml"), &error),
+                 qPrintable(error));
+        pagina.ventana.setServidorListo(true);
+        QCoreApplication::processEvents();
+        QCOMPARE(pagina.api.vecesPerfil, 1);
+        QVERIFY(hayTextoVisible(pagina.raiz.data(), QStringLiteral("Cargando tu perfil…")));
+
+        auto resumen = [](const QString &titulo, const QString &valor) {
+            QVariantMap item;
+            item.insert(QStringLiteral("ref"), refMapa(QStringLiteral("fixture"), valor));
+            item.insert(QStringLiteral("title"), titulo);
+            return item;
+        };
+        QVariantMap historialItem;
+        historialItem.insert(QStringLiteral("animeRef"), refMapa(QStringLiteral("fixture"), QStringLiteral("u")));
+        historialItem.insert(QStringLiteral("episodeRef"), refMapa(QStringLiteral("fixture"), QStringLiteral("u#1")));
+        historialItem.insert(QStringLiteral("title"), QStringLiteral("Última serie"));
+        historialItem.insert(QStringLiteral("episodeNumber"), 1);
+        historialItem.insert(QStringLiteral("ratio"), 0.5);
+        historialItem.insert(QStringLiteral("finished"), false);
+        historialItem.insert(QStringLiteral("watchedAt"), QStringLiteral("2026-12-29T12:00:00Z"));
+        QVariantMap historial;
+        historial.insert(QStringLiteral("items"), QVariantList{historialItem});
+        historial.insert(QStringLiteral("page"), 1);
+        historial.insert(QStringLiteral("hasMore"), false);
+        QVariantMap datos;
+        datos.insert(QStringLiteral("favorites"), QVariantList{resumen(QStringLiteral("Favorita A"), QStringLiteral("a"))});
+        datos.insert(QStringLiteral("planToWatch"), QVariantList{resumen(QStringLiteral("Pendiente B"), QStringLiteral("b"))});
+        datos.insert(QStringLiteral("watched"), QVariantList{resumen(QStringLiteral("Vista C"), QStringLiteral("c"))});
+        datos.insert(QStringLiteral("history"), historial);
+        emit pagina.api.perfilListo(datos);
+        QCoreApplication::processEvents();
+
+        QVERIFY(hayTextoVisible(pagina.raiz.data(), QStringLiteral("Favorita A")));
+        QVERIFY(hayTextoVisible(pagina.raiz.data(), QStringLiteral("Pendiente B")));
+        QVERIFY(hayTextoVisible(pagina.raiz.data(), QStringLiteral("Vista C")));
+        QVERIFY(hayTextoVisible(pagina.raiz.data(), QStringLiteral("Última serie")));
+        QVERIFY(hayTextoVisible(pagina.raiz.data(), QStringLiteral("Favoritos")));
+        QVERIFY(hayTextoVisible(pagina.raiz.data(), QStringLiteral("Últimas reproducciones")));
+
+        QSignalSpy espia(pagina.raiz.data(), SIGNAL(abrirHistorial()));
+        QVERIFY(pulsar(pagina.raiz.data(), QStringLiteral("botonVerHistorial")));
+        QCOMPARE(espia.count(), 1);
     }
 
 private:

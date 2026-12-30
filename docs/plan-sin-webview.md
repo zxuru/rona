@@ -155,6 +155,33 @@ Eliminado del árbol de la rama:
   comprobación del plazo nuevo la da por vigente hasta cumplir el día, así que no se repite la
   consulta.
 
+### 7. Interfaz Qt alineada con WinUI (30 de diciembre de 2026)
+
+- **Base**: `origin/main` en `v0.22.0` (`d93e205`). Se partió de la release publicada, no de
+  `feat/sin-webview`; la rama antigua ya no existe en el remoto.
+- **Tema y ventana**: `tema.js` pasa a la paleta de `nativo-win` (tinta ciruela, crema, naranja
+  `#FF6A3D` y degradado de fondo) manteniendo Oscuro/Claro/Sistema. `Main.qml` usa barra lateral
+  agrupada y colapsable (232 ↔ 72 px), barra superior con buscador (lupa, borrar y Enter), tarjeta
+  lateral de progreso y arranque centrado con icono.
+- **Componentes**: `TarjetaAnime` (170×244, título a cuatro líneas, rango y nota), `TarjetaContinuar`
+  (356×140 con botón de reproducción y halo), `TarjetaHistorial` (progreso, estado y fecha),
+  `CarruselAnime`, `CarruselContinuar`, `ItemNavegacion`; `Boton` estrena variante fantasma y
+  degradado primario.
+- **Pantallas**: Inicio con Continuar viendo, Quiero ver, Mis listas, Novedades, Top 100, Popular
+  ahora, Películas más vistas y, debajo, recomendaciones/géneros/tendencias/favoritos; nuevas
+  páginas Historial, Mis listas, ListaDetalle y Perfil; Ficha con «Añadir a lista» y creación de
+  lista; Buscar y Ajustes/Descargas con los tokens nuevos.
+- **API Qt**: `cargarDescubrimiento`, `cargarHistorial`, `cargarPerfil`, `cargarListas`,
+  `cargarLista`, `crearLista`, `renombrarLista`, `eliminarLista`, `agregarALista` y
+  `quitarDeLista`. `Portadas` acepta además rutas locales `/api/anilist/image/...` con cookie.
+- **Pruebas**: 90 casos nativos en las 9 suites (integración 18, reproductor 14, Inicio 9, Buscar 4,
+  Pantallas 12, Escritorio 11, API 9, Consumo 7, Servidor 6); `typecheck`, `lint` y
+  `version:check` limpios; `bun test` 2997 pasan, 1 omitida. Capturas offscreen de Inicio, Historial,
+  Listas y Perfil con servidor real de fixture.
+- **No portado aún a Qt**: salto automático/cuenta atrás del siguiente episodio, selector de
+  proveedor y miniaturas de episodio en la ficha, acciones avanzadas de Descargas, actualizador
+  nativo y bandeja en Windows. No se compiló Windows en esta tanda.
+
 ## Fases pendientes (lista de trabajo)
 
 ### Fase 1. Paridad de escritorio (Linux)
@@ -182,6 +209,12 @@ Eliminado del árbol de la rama:
       `ajustesSeLeenYSeParcheanContraElContratoReal`, `servidorBloqueadoExponeElModoYNoDejaCambiarlo`
       y `prueba-pantallas`; `locked` es de sólo lectura y lo fija `RONA_LOCKED`. Discord y el
       alta/instalación de plugins o repositorios no se ofrecen.
+- [x] Interfaz Qt alineada con WinUI: barra lateral agrupada y colapsable, buscador superior,
+  Inicio con descubrimiento y listas, Historial, Mis listas, Perfil y «Añadir a lista» en la ficha.
+  Medido en `prueba-api` (descubrimiento, historial, perfil y listas), `prueba-inicio`,
+  `prueba-pantallas` y `listasPerfilEHistorialContraElContratoReal`; capturas offscreen con el
+  servidor real. Queda pendiente la paridad de salto automático/cuenta atrás, miniaturas y acciones
+  avanzadas de Descargas.
 - [x] Bajo consumo en Linux (batería): por defecto decodificación VAAPI en la GPU integrada
       (`QT_FFMPEG_DECODING_HW_DEVICE_TYPES=vaapi`), sin codificadores hardware
       (`QT_FFMPEG_ENCODING_HW_DEVICE_TYPES=,`) y proveedores EGL limitados a Mesa, respetando

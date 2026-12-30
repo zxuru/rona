@@ -82,6 +82,49 @@ void Api::pedirLista(const QString &ruta, const QString &clave,
     });
 }
 
+void Api::pedirMapa(const QString &ruta, void (Api::*senalOk)(const QVariantMap &),
+                    void (Api::*senalError)(const QString &), int statusEsperado) {
+    QNetworkReply *reply = m_red.get(peticion(ruta));
+    connect(reply, &QNetworkReply::finished, this,
+            [this, reply, senalOk, senalError, statusEsperado]() {
+                const QByteArray cuerpo = reply->readAll();
+                const int status =
+                    reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+                reply->deleteLater();
+                if (status != statusEsperado) {
+                    (this->*senalError)(mensajeDeError(status, cuerpo));
+                    return;
+                }
+                (this->*senalOk)(QJsonDocument::fromJson(cuerpo).object().toVariantMap());
+            });
+}
+
+void Api::accionLista(const QString &metodo, const QString &ruta, const QJsonObject &cuerpo,
+                      void (Api::*senalOk)(const QVariantMap &), qint64 id) {
+    QNetworkRequest req = peticion(ruta, true, 10000);
+    req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
+    const QByteArray datos = QJsonDocument(cuerpo).toJson(QJsonDocument::Compact);
+    QNetworkReply *reply = metodo == QLatin1String("PATCH")
+        ? m_red.sendCustomRequest(req, "PATCH", datos)
+        : m_red.post(req, datos);
+    connect(reply, &QNetworkReply::finished, this, [this, reply, senalOk, id]() {
+        const QByteArray respuesta = reply->readAll();
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        reply->deleteLater();
+        Q_UNUSED(id);
+        if (status != 200 && status != 201 && status != 204) {
+            const QString mensaje = mensajeDeError(status, respuesta);
+            emit listaFallida(mensaje);
+            emit error(mensaje);
+            return;
+        }
+        if (senalOk != nullptr && status != 204) {
+            (this->*senalOk)(QJsonDocument::fromJson(respuesta).object().toVariantMap());
+        }
+        emit listasCambiadas();
+    });
+}
+
 void Api::cargarInicio() {
     pedirLista(QStringLiteral("/api/feed"), QStringLiteral("items"), &Api::feedListo);
     pedirLista(QStringLiteral("/api/trending"), QStringLiteral("items"), &Api::tendenciasListas);
@@ -108,6 +151,145 @@ void Api::cargarInicio() {
         emit recomendacionesListas(
             objeto.value(QStringLiteral("items")).toArray().toVariantList(),
             objeto.value(QStringLiteral("coldStart")).toBool());
+    });
+}
+
+void Api::cargarDescubrimiento() {
+    auto pedir = [this](const QString &ruta, void (Api::*senal)(const QVariantList &)) {
+        QNetworkReply *reply = m_red.get(peticion(ruta));
+        connect(reply, &QNetworkReply::finished, this, [this, reply, senal]() {
+            const QByteArray cuerpo = reply->readAll();
+            const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            reply->deleteLater();
+            if (status != 200) {
+                emit descubrimientoFallido(mensajeDeError(status, cuerpo));
+                return;
+            }
+            const QJsonArray items =
+                QJsonDocument::fromJson(cuerpo).object().value(QStringLiteral("items")).toArray();
+            (this->*senal)(items.toVariantList());
+        });
+    };
+    pedir(QStringLiteral("/api/discover/top100"), &Api::descubrimientoTopListo);
+    pedir(QStringLiteral("/api/discover/trending"), &Api::descubrimientoPopularListo);
+    pedir(QStringLiteral("/api/discover/movies?limit=30"), &Api::descubrimientoPeliculasListo);
+}
+
+void Api::cargarHistorial(int pagina) {
+    const int objetivo = qMax(1, pagina);
+    const QString ruta = QStringLiteral("/api/watch/history?page=%1").arg(objetivo);
+    QNetworkReply *reply = m_red.get(peticion(ruta));
+    connect(reply, &QNetworkReply::finished, this, [this, reply, objetivo]() {
+        const QByteArray cuerpo = reply->readAll();
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        reply->deleteLater();
+        if (status != 200) {
+            emit historialCargaFallida(mensajeDeError(status, cuerpo));
+            return;
+        }
+        const QJsonObject objeto = QJsonDocument::fromJson(cuerpo).object();
+        emit historialCargado(objeto.value(QStringLiteral("items")).toArray().toVariantList(),
+                              objeto.value(QStringLiteral("page")).toInt(objetivo),
+                              objeto.value(QStringLiteral("hasMore")).toBool());
+    });
+}
+
+void Api::cargarPerfil() {
+    pedirMapa(QStringLiteral("/api/profile"), &Api::perfilListo, &Api::perfilFallido);
+}
+
+void Api::cargarListas(const QString &proveedor, const QString &referencia) {
+    QUrl destino = url(QStringLiteral("/api/lists"));
+    if (!proveedor.isEmpty() && !referencia.isEmpty()) {
+        QUrlQuery consulta;
+        consulta.addQueryItem(QStringLiteral("providerId"), proveedor);
+        consulta.addQueryItem(QStringLiteral("ref"), referencia);
+        destino.setQuery(consulta);
+    }
+    QNetworkReply *reply = m_red.get(peticionUrl(destino, false, 15000));
+    connect(reply, &QNetworkReply::finished, this,
+            [this, reply, proveedor, referencia]() {
+                const QByteArray cuerpo = reply->readAll();
+                const int status =
+                    reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+                reply->deleteLater();
+                if (status != 200) {
+                    emit listaFallida(mensajeDeError(status, cuerpo));
+                    return;
+                }
+                const QJsonArray listas =
+                    QJsonDocument::fromJson(cuerpo).object().value(QStringLiteral("lists")).toArray();
+                emit listasCargadas(listas.toVariantList(), proveedor, referencia);
+            });
+}
+
+void Api::cargarLista(qint64 id) {
+    if (id <= 0) return;
+    pedirMapa(QStringLiteral("/api/lists/%1").arg(id), &Api::listaDetalleListo,
+              &Api::listaFallida);
+}
+
+void Api::crearLista(const QString &nombre) {
+    QJsonObject cuerpo;
+    cuerpo.insert(QStringLiteral("name"), nombre.trimmed());
+    accionLista(QStringLiteral("POST"), QStringLiteral("/api/lists"), cuerpo, &Api::listaCreada);
+}
+
+void Api::renombrarLista(qint64 id, const QString &nombre) {
+    if (id <= 0) return;
+    QJsonObject cuerpo;
+    cuerpo.insert(QStringLiteral("name"), nombre.trimmed());
+    accionLista(QStringLiteral("PATCH"), QStringLiteral("/api/lists/%1").arg(id), cuerpo,
+                &Api::listaRenombrada, id);
+}
+
+void Api::eliminarLista(qint64 id) {
+    if (id <= 0) return;
+    QNetworkRequest req = peticion(QStringLiteral("/api/lists/%1").arg(id), true, 10000);
+    QNetworkReply *reply = m_red.deleteResource(req);
+    connect(reply, &QNetworkReply::finished, this, [this, reply, id]() {
+        const QByteArray cuerpo = reply->readAll();
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        reply->deleteLater();
+        if (status != 204) {
+            const QString mensaje = mensajeDeError(status, cuerpo);
+            emit listaFallida(mensaje);
+            emit error(mensaje);
+            return;
+        }
+        emit listaEliminada(id);
+        emit listasCambiadas();
+    });
+}
+
+void Api::agregarALista(qint64 id, const QVariantMap &animeRef) {
+    if (id <= 0) return;
+    QJsonObject cuerpo;
+    cuerpo.insert(QStringLiteral("ref"), QJsonObject::fromVariantMap(animeRef));
+    accionLista(QStringLiteral("POST"), QStringLiteral("/api/lists/%1/items").arg(id), cuerpo,
+                nullptr, id);
+}
+
+void Api::quitarDeLista(qint64 id, const QString &proveedor, const QString &referencia) {
+    if (id <= 0) return;
+    QUrl destino = url(QStringLiteral("/api/lists/%1/items").arg(id));
+    QUrlQuery consulta;
+    consulta.addQueryItem(QStringLiteral("providerId"), proveedor);
+    consulta.addQueryItem(QStringLiteral("ref"), referencia);
+    destino.setQuery(consulta);
+    QNetworkReply *reply = m_red.deleteResource(peticionUrl(destino, true, 10000));
+    connect(reply, &QNetworkReply::finished, this, [this, reply, id]() {
+        const QByteArray cuerpo = reply->readAll();
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        reply->deleteLater();
+        Q_UNUSED(id);
+        if (status != 204) {
+            const QString mensaje = mensajeDeError(status, cuerpo);
+            emit listaFallida(mensaje);
+            emit error(mensaje);
+            return;
+        }
+        emit listasCambiadas();
     });
 }
 

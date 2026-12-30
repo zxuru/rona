@@ -896,6 +896,105 @@ private slots:
         restaurarEntorno();
     }
 
+    void listasPerfilEHistorialContraElContratoReal() {
+        const QVariantMap anime = refDe(QStringLiteral("fixture"), QStringLiteral("aurora-nocturna"));
+
+        // Dejamos favorito y «Quiero ver» puestos para que el Perfil real tenga datos.
+        {
+            QSignalSpy aplicada(&m_api, &Api::marcaAplicada);
+            QSignalSpy fallida(&m_api, &Api::marcaFallida);
+            m_api.marcarFavorito(anime, true);
+            QTRY_VERIFY_WITH_TIMEOUT(!aplicada.isEmpty() || !fallida.isEmpty(), 10000);
+            QVERIFY2(fallida.isEmpty(), fallida.isEmpty() ? "" : qPrintable(fallida.takeFirst().at(3).toString()));
+        }
+        {
+            QSignalSpy aplicada(&m_api, &Api::marcaAplicada);
+            QSignalSpy fallida(&m_api, &Api::marcaFallida);
+            m_api.marcarQuieroVer(anime, true);
+            QTRY_VERIFY_WITH_TIMEOUT(!aplicada.isEmpty() || !fallida.isEmpty(), 10000);
+            QVERIFY2(fallida.isEmpty(), fallida.isEmpty() ? "" : qPrintable(fallida.takeFirst().at(3).toString()));
+        }
+
+        QSignalSpy creada(&m_api, &Api::listaCreada);
+        QSignalSpy fallo(&m_api, &Api::listaFallida);
+        m_api.crearLista(QStringLiteral("Para el finde"));
+        QTRY_VERIFY_WITH_TIMEOUT(!creada.isEmpty() || !fallo.isEmpty(), 10000);
+        QVERIFY2(fallo.isEmpty(), fallo.isEmpty() ? "" : qPrintable(fallo.takeFirst().at(0).toString()));
+        const QVariantMap primera = creada.takeFirst().at(0).toMap();
+        const qint64 idA = primera.value(QStringLiteral("id")).toLongLong();
+        QVERIFY(idA > 0);
+        QCOMPARE(primera.value(QStringLiteral("name")).toString(), QStringLiteral("Para el finde"));
+
+        QSignalSpy cambios(&m_api, &Api::listasCambiadas);
+        m_api.agregarALista(idA, anime);
+        QTRY_VERIFY_WITH_TIMEOUT(cambios.count() >= 1, 10000);
+        QVERIFY(fallo.isEmpty());
+
+        QSignalSpy detalle(&m_api, &Api::listaDetalleListo);
+        m_api.cargarLista(idA);
+        QTRY_VERIFY_WITH_TIMEOUT(!detalle.isEmpty() || !fallo.isEmpty(), 10000);
+        QVERIFY(fallo.isEmpty());
+        const QVariantMap datosLista = detalle.takeFirst().at(0).toMap();
+        QCOMPARE(datosLista.value(QStringLiteral("id")).toLongLong(), idA);
+        QCOMPARE(datosLista.value(QStringLiteral("name")).toString(), QStringLiteral("Para el finde"));
+        QVERIFY(contieneRef(datosLista.value(QStringLiteral("items")).toList(), anime));
+
+        QSignalSpy listas(&m_api, &Api::listasCargadas);
+        m_api.cargarListas(QStringLiteral("fixture"), QStringLiteral("aurora-nocturna"));
+        QTRY_VERIFY_WITH_TIMEOUT(!listas.isEmpty() || !fallo.isEmpty(), 10000);
+        QVERIFY(fallo.isEmpty());
+        bool contiene = false;
+        for (const QVariant &valor : listas.takeFirst().at(0).toList()) {
+            const QVariantMap lista = valor.toMap();
+            if (lista.value(QStringLiteral("id")).toLongLong() == idA
+                && lista.value(QStringLiteral("contains")).toBool() == true) {
+                contiene = true;
+            }
+        }
+        QVERIFY2(contiene, "la lista recién creada no marca contains=true para la obra");
+
+        // Una segunda lista se renombra y se elimina; la primera queda poblada.
+        QSignalSpy creadaB(&m_api, &Api::listaCreada);
+        m_api.crearLista(QStringLiteral("Temporal"));
+        QTRY_VERIFY_WITH_TIMEOUT(!creadaB.isEmpty() || !fallo.isEmpty(), 10000);
+        QVERIFY(fallo.isEmpty());
+        const qint64 idB = creadaB.takeFirst().at(0).toMap().value(QStringLiteral("id")).toLongLong();
+        QVERIFY(idB > 0 && idB != idA);
+
+        QSignalSpy renombrada(&m_api, &Api::listaRenombrada);
+        m_api.renombrarLista(idB, QStringLiteral("Temporal 2"));
+        QTRY_VERIFY_WITH_TIMEOUT(!renombrada.isEmpty() || !fallo.isEmpty(), 10000);
+        QVERIFY(fallo.isEmpty());
+        QCOMPARE(renombrada.takeFirst().at(0).toMap().value(QStringLiteral("name")).toString(),
+                 QStringLiteral("Temporal 2"));
+
+        QSignalSpy eliminada(&m_api, &Api::listaEliminada);
+        m_api.eliminarLista(idB);
+        QTRY_VERIFY_WITH_TIMEOUT(!eliminada.isEmpty() || !fallo.isEmpty(), 10000);
+        QVERIFY(fallo.isEmpty());
+        QCOMPARE(eliminada.takeFirst().at(0).toLongLong(), idB);
+
+        QSignalSpy perfil(&m_api, &Api::perfilListo);
+        QSignalSpy falloPerfil(&m_api, &Api::perfilFallido);
+        m_api.cargarPerfil();
+        QTRY_VERIFY_WITH_TIMEOUT(!perfil.isEmpty() || !falloPerfil.isEmpty(), 10000);
+        QVERIFY2(falloPerfil.isEmpty(), falloPerfil.isEmpty() ? "" : qPrintable(falloPerfil.takeFirst().at(0).toString()));
+        const QVariantMap datosPerfil = perfil.takeFirst().at(0).toMap();
+        QVERIFY(!datosPerfil.value(QStringLiteral("favorites")).toList().isEmpty());
+        QVERIFY(!datosPerfil.value(QStringLiteral("planToWatch")).toList().isEmpty());
+        QVERIFY(datosPerfil.value(QStringLiteral("history")).toMap()
+                    .value(QStringLiteral("items")).toList().size() >= 0);
+
+        QSignalSpy historial(&m_api, &Api::historialCargado);
+        QSignalSpy falloHistorial(&m_api, &Api::historialCargaFallida);
+        m_api.cargarHistorial(1);
+        QTRY_VERIFY_WITH_TIMEOUT(!historial.isEmpty() || !falloHistorial.isEmpty(), 10000);
+        QVERIFY2(falloHistorial.isEmpty(), falloHistorial.isEmpty() ? "" : qPrintable(falloHistorial.takeFirst().at(0).toString()));
+        const QList<QVariant> paginaHistorial = historial.takeFirst();
+        QVERIFY(!paginaHistorial.at(0).toList().isEmpty());
+        QCOMPARE(paginaHistorial.at(1).toInt(), 1);
+    }
+
     void cleanupTestCase() {
         m_servidor.detener();
     }

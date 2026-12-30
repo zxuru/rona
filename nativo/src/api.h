@@ -2,6 +2,7 @@
 
 #include <QByteArray>
 #include <QHash>
+#include <QJsonObject>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
@@ -26,6 +27,18 @@ public:
     Q_INVOKABLE void configurar(const QString &baseUrl, const QString &cookie);
 
     Q_INVOKABLE void cargarInicio();
+    Q_INVOKABLE void cargarDescubrimiento();
+    Q_INVOKABLE void cargarHistorial(int pagina = 1);
+    Q_INVOKABLE void cargarPerfil();
+    Q_INVOKABLE void cargarListas(const QString &proveedor = QString(),
+                                  const QString &referencia = QString());
+    Q_INVOKABLE void cargarLista(qint64 id);
+    Q_INVOKABLE void crearLista(const QString &nombre);
+    Q_INVOKABLE void renombrarLista(qint64 id, const QString &nombre);
+    Q_INVOKABLE void eliminarLista(qint64 id);
+    Q_INVOKABLE void agregarALista(qint64 id, const QVariantMap &animeRef);
+    Q_INVOKABLE void quitarDeLista(qint64 id, const QString &proveedor,
+                                   const QString &referencia);
     Q_INVOKABLE void buscar(const QString &texto);
     Q_INVOKABLE void cancelarBusqueda();
     Q_INVOKABLE void cargarFicha(const QString &proveedor, const QString &referencia);
@@ -76,6 +89,22 @@ public:
 
 signals:
     void feedListo(const QVariantList &items);
+    void descubrimientoTopListo(const QVariantList &items);
+    void descubrimientoPopularListo(const QVariantList &items);
+    void descubrimientoPeliculasListo(const QVariantList &items);
+    void descubrimientoFallido(const QString &mensaje);
+    void historialCargado(const QVariantList &items, int pagina, bool hayMas);
+    void historialCargaFallida(const QString &mensaje);
+    void perfilListo(const QVariantMap &perfil);
+    void perfilFallido(const QString &mensaje);
+    void listasCargadas(const QVariantList &listas, const QString &proveedor,
+                        const QString &referencia);
+    void listaDetalleListo(const QVariantMap &lista);
+    void listaCreada(const QVariantMap &lista);
+    void listaRenombrada(const QVariantMap &lista);
+    void listaEliminada(qint64 id);
+    void listasCambiadas();
+    void listaFallida(const QString &mensaje);
     void recomendacionesListas(const QVariantList &items, bool coldStart);
     void recomendacionesFallidas(const QString &mensaje);
     void tendenciasListas(const QVariantList &items);
@@ -122,6 +151,10 @@ private:
                               QVariantList acumulado);
     void pedirLista(const QString &ruta, const QString &clave,
                     void (Api::*senal)(const QVariantList &));
+    void pedirMapa(const QString &ruta, void (Api::*senalOk)(const QVariantMap &),
+                   void (Api::*senalError)(const QString &), int statusEsperado = 200);
+    void accionLista(const QString &metodo, const QString &ruta, const QJsonObject &cuerpo,
+                     void (Api::*senalOk)(const QVariantMap &), qint64 id = 0);
     void enviarMarca(const QString &tipo, const QString &ruta, const QString &claveLista,
                      void (Api::*senalLista)(const QVariantList &), const QVariantMap &animeRef,
                      bool valor);
